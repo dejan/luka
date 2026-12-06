@@ -34,14 +34,36 @@ Tauri 2 (Rust) · React 19 · shadcn/ui · Tailwind 4 · Motion · Blockly · Bu
 
 ## Develop
 
-You need [Bun](https://bun.sh), [Rust](https://rustup.rs) and the
-[Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+### macOS, step by step
 
 ```bash
+# 1. One-time tools
+xcode-select --install                                           # Apple's compilers (skip if already installed)
+curl -fsSL https://bun.sh/install | bash                         # Bun
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust
+# open a new terminal so bun and cargo are on your PATH
+
+# 2. Get the code
+git clone https://github.com/dejan/diagrammatic.git
+cd diagrammatic
 bun install
-bun run setup:arduino      # downloads arduino-cli + AVR core + libraries (~200 MB) into src-tauri/
-bun tauri dev              # run the desktop app
+
+# 3. Download arduino-cli, the AVR core, Servo and LiquidCrystal (~200 MB, once)
+bun run setup:arduino
+
+# 4. Run the app (hot-reloads when you edit files in src/)
+bun tauri dev
 ```
+
+The first `bun tauri dev` compiles the Rust side and takes a few minutes;
+after that it starts in seconds. Changes in `src/` reload instantly, and changes
+in `src-tauri/` rebuild and restart the app.
+
+### Windows
+
+Install the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
+(Microsoft C++ Build Tools and WebView2), [Bun](https://bun.sh) and
+[Rust](https://rustup.rs), then run steps 2 to 4 above.
 
 `bun run dev` runs only the web UI in a browser, which is handy for working on
 blocks and layout; uploading and the Serial Monitor need the desktop app.
