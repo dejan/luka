@@ -1,0 +1,410 @@
+import * as Blockly from 'blockly/core';
+
+/** Block colours, grouped the way the toolbox is grouped. */
+export const COLORS = {
+  program: '#F2A93B',
+  pins: '#4C97FF',
+  lights: '#E0475B',
+  time: '#9966FF',
+  inputs: '#2CB5A0',
+  motors: '#FF8C1A',
+  screen: '#40BF4A',
+  remote: '#E05A9A',
+  sound: '#CF63CF',
+  serial: '#5C68A6',
+  logic: '#5CB1D6',
+  loops: '#FFAB19',
+  math: '#59C059',
+  text: '#3FA796',
+  variables: '#FF8C1A',
+} as const;
+
+const DIGITAL_PINS: [string, string][] = Array.from({ length: 14 }, (_, i) => [
+  String(i),
+  String(i),
+]);
+const ANALOG_PINS: [string, string][] = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'].map((p) => [p, p]);
+const PWM_PINS: [string, string][] = ['3', '5', '6', '9', '10', '11'].map((p) => [p, p]);
+
+/**
+ * The 17-button "HX1838" mini remote sold with KY-022 receiver modules
+ * (NEC protocol). Values are IRremote's decodedIRData.command.
+ */
+export const MINI_REMOTE_BUTTONS: [string, string][] = [
+  ['OK', '28'], ['▲ up', '24'], ['▼ down', '82'], ['◀ left', '8'], ['▶ right', '90'],
+  ['1', '69'], ['2', '70'], ['3', '71'], ['4', '68'], ['5', '64'], ['6', '67'],
+  ['7', '7'], ['8', '21'], ['9', '9'], ['0', '25'], ['*', '22'], ['#', '13'],
+];
+
+/** The 21-button remote in many Uno starter kits (NEC protocol). */
+export const KIT_REMOTE_BUTTONS: [string, string][] = [
+  ['1', '12'], ['2', '24'], ['3', '94'], ['4', '8'], ['5', '28'], ['6', '90'],
+  ['7', '66'], ['8', '82'], ['9', '74'], ['0', '22'],
+  ['▶❙❙ play', '67'], ['⏮ back', '68'], ['⏭ forward', '64'],
+  ['VOL+', '21'], ['VOL−', '7'], ['CH+', '71'], ['CH', '70'], ['CH−', '69'],
+  ['EQ', '9'], ['100+', '25'], ['200+', '13'],
+];
+
+const pin = (name = 'PIN', options = DIGITAL_PINS) => ({
+  type: 'field_dropdown',
+  name,
+  options,
+});
+
+/** Default pin selection applied after JSON init (dropdowns default to the first option). */
+const DEFAULT_PINS: Record<string, Record<string, string>> = {
+  led_set: { PIN: '13' },
+  pin_digital_write: { PIN: '13' },
+  pin_digital_read: { PIN: '2' },
+  button_pressed: { PIN: '2' },
+  pin_analog_write: { PIN: '9' },
+  servo_write: { PIN: '9' },
+  tone_play: { PIN: '8' },
+  tone_stop: { PIN: '8' },
+  lcd_setup: { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' },
+  ir_setup: { PIN: '11' },
+};
+
+const definitions = [
+  // ── Program structure ─────────────────────────────────────────────
+  {
+    type: 'arduino_setup',
+    message0: '🚀 when Arduino starts %1 %2',
+    args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }],
+    colour: COLORS.program,
+    tooltip: 'Everything in here runs once, when the Arduino turns on.',
+  },
+  {
+    type: 'arduino_loop',
+    message0: '🔁 forever %1 %2',
+    args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }],
+    colour: COLORS.program,
+    tooltip: 'Everything in here repeats again and again, forever.',
+  },
+
+  // ── Lights ────────────────────────────────────────────────────────
+  {
+    type: 'led_set',
+    message0: '💡 turn LED on pin %1 %2',
+    args0: [
+      pin(),
+      { type: 'field_dropdown', name: 'STATE', options: [['ON', 'HIGH'], ['OFF', 'LOW']] },
+    ],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.lights,
+    tooltip: 'Turns an LED on or off. Pin 13 is the little LED on the board.',
+  },
+  {
+    type: 'led_brightness',
+    message0: '🔆 set LED on pin %1 brightness %2 %%',
+    args0: [pin('PIN', PWM_PINS), { type: 'input_value', name: 'VALUE', check: 'Number' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.lights,
+    tooltip: 'Sets how bright an LED is, from 0% (off) to 100% (full). Only pins with ~ work.',
+  },
+
+  // ── Pins ──────────────────────────────────────────────────────────
+  {
+    type: 'pin_digital_write',
+    message0: 'set digital pin %1 to %2',
+    args0: [
+      pin(),
+      { type: 'field_dropdown', name: 'STATE', options: [['HIGH', 'HIGH'], ['LOW', 'LOW']] },
+    ],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pins,
+    tooltip: 'Sets a pin to HIGH (5 volts) or LOW (0 volts).',
+  },
+  {
+    type: 'pin_digital_read',
+    message0: 'digital pin %1 is HIGH',
+    args0: [pin()],
+    output: 'Boolean',
+    colour: COLORS.pins,
+    tooltip: 'True when the pin reads HIGH (5 volts).',
+  },
+  {
+    type: 'pin_analog_write',
+    message0: 'set PWM pin %1 to %2',
+    args0: [pin('PIN', PWM_PINS), { type: 'input_value', name: 'VALUE', check: 'Number' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pins,
+    tooltip: 'Sends a value from 0 to 255 to a PWM pin (the ones marked ~).',
+  },
+  {
+    type: 'pin_analog_read',
+    message0: 'read analog pin %1',
+    args0: [pin('PIN', ANALOG_PINS)],
+    output: 'Number',
+    colour: COLORS.pins,
+    tooltip: 'Reads a number from 0 to 1023 from an analog pin (A0 to A5).',
+  },
+
+  // ── Inputs ────────────────────────────────────────────────────────
+  {
+    type: 'button_pressed',
+    message0: '🔘 button on pin %1 is pressed %2',
+    args0: [
+      pin(),
+      {
+        type: 'field_dropdown',
+        name: 'WIRING',
+        options: [
+          ['(wired to 5V)', 'PULLDOWN'],
+          ['(wired to GND)', 'PULLUP'],
+        ],
+      },
+    ],
+    output: 'Boolean',
+    colour: COLORS.inputs,
+    tooltip:
+      'True while the button is held down. Kit projects wire buttons to 5V with a 10k resistor to GND.',
+  },
+  {
+    type: 'sensor_read',
+    message0: '🎛️ %1 on pin %2',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'KIND',
+        options: [
+          ['knob (potentiometer)', 'POT'],
+          ['light sensor', 'LIGHT'],
+          ['temperature °C (TMP36)', 'TMP36'],
+        ],
+      },
+      pin('PIN', ANALOG_PINS),
+    ],
+    output: 'Number',
+    colour: COLORS.inputs,
+    tooltip: 'Reads a sensor. Knob and light give 0 to 1023, temperature gives degrees Celsius.',
+  },
+
+  // ── Time ──────────────────────────────────────────────────────────
+  {
+    type: 'time_wait',
+    message0: '⏱️ wait %1 %2',
+    args0: [
+      { type: 'input_value', name: 'AMOUNT', check: 'Number' },
+      {
+        type: 'field_dropdown',
+        name: 'UNIT',
+        options: [
+          ['seconds', 'S'],
+          ['milliseconds', 'MS'],
+        ],
+      },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.time,
+    tooltip: 'Pauses the program. 1 second = 1000 milliseconds.',
+  },
+  {
+    type: 'time_millis',
+    message0: 'milliseconds since start',
+    output: 'Number',
+    colour: COLORS.time,
+    tooltip: 'How many milliseconds have passed since the Arduino started.',
+  },
+
+  // ── Motors ────────────────────────────────────────────────────────
+  {
+    type: 'servo_write',
+    message0: '⚙️ turn servo on pin %1 to angle %2 °',
+    args0: [pin(), { type: 'input_value', name: 'ANGLE', check: 'Number' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.motors,
+    tooltip: 'Moves a servo motor to an angle from 0 to 180 degrees.',
+  },
+
+  // ── LCD screen ────────────────────────────────────────────────────
+  {
+    type: 'lcd_setup',
+    message0: '🖥️ LCD screen pins RS %1 E %2 D4 %3 D5 %4 D6 %5 D7 %6',
+    args0: [
+      pin('RS'),
+      pin('EN'),
+      pin('D4'),
+      pin('D5'),
+      pin('D6'),
+      pin('D7'),
+    ],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.screen,
+    tooltip:
+      'Optional: tells Arduino how the 16x2 LCD is wired. Without it, the starter kit wiring (12, 11, 5, 4, 3, 2) is used.',
+  },
+  {
+    type: 'lcd_print',
+    message0: '🖥️ LCD write %1',
+    args0: [{ type: 'input_value', name: 'TEXT' }],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.screen,
+    tooltip: 'Writes text or a number on the LCD screen where the cursor is.',
+  },
+  {
+    type: 'lcd_set_cursor',
+    message0: '🖥️ LCD go to column %1 row %2',
+    args0: [
+      { type: 'input_value', name: 'COL', check: 'Number' },
+      { type: 'input_value', name: 'ROW', check: 'Number' },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.screen,
+    tooltip: 'Moves the cursor. Columns go from 0 to 15, rows are 0 (top) and 1 (bottom).',
+  },
+  {
+    type: 'lcd_clear',
+    message0: '🖥️ LCD clear',
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.screen,
+    tooltip: 'Wipes everything off the LCD screen.',
+  },
+
+  // ── IR remote ─────────────────────────────────────────────────────
+  {
+    type: 'ir_setup',
+    message0: '📡 IR receiver on pin %1',
+    args0: [pin()],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.remote,
+    tooltip: 'Optional: tells Arduino which pin the IR receiver signal (S) is on. Without it, pin 11 is used.',
+  },
+  {
+    type: 'ir_button',
+    message0: '📡 remote button %1 pressed',
+    args0: [{ type: 'field_dropdown', name: 'CODE', options: MINI_REMOTE_BUTTONS }],
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'True once each time this button is pressed on the small 17-button remote (1–9, *, 0, #, arrows, OK).',
+  },
+  {
+    type: 'ir_button_21',
+    message0: '📡 21-button remote %1 pressed',
+    args0: [{ type: 'field_dropdown', name: 'CODE', options: KIT_REMOTE_BUTTONS }],
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'True once each time this button is pressed on the 21-button kit remote (with VOL and CH buttons).',
+  },
+  {
+    type: 'ir_code_pressed',
+    message0: '📡 remote button with code %1 pressed',
+    args0: [{ type: 'input_value', name: 'CODE', check: 'Number' }],
+    inputsInline: true,
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'For any remote: true once each time the button with this code is pressed. Use "find my remote\'s codes" to learn the codes.',
+  },
+  {
+    type: 'ir_any',
+    message0: '📡 any remote button pressed',
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'True once each time any remote button is pressed. Then "last remote code" tells you which one.',
+  },
+  {
+    type: 'ir_last_code',
+    message0: '📡 last remote code',
+    output: 'Number',
+    colour: COLORS.remote,
+    tooltip: 'The code of the last remote button that was pressed.',
+  },
+
+  // ── Sound ─────────────────────────────────────────────────────────
+  {
+    type: 'tone_play',
+    message0: '🎵 play note %1 Hz on pin %2 for %3 ms',
+    args0: [
+      { type: 'input_value', name: 'FREQ', check: 'Number' },
+      pin(),
+      { type: 'input_value', name: 'DURATION', check: 'Number' },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.sound,
+    tooltip: 'Plays a sound on a piezo buzzer. 440 Hz is the note A.',
+  },
+  {
+    type: 'tone_stop',
+    message0: '🔇 stop sound on pin %1',
+    args0: [pin()],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.sound,
+    tooltip: 'Stops the sound on a piezo buzzer.',
+  },
+
+  // ── Serial ────────────────────────────────────────────────────────
+  {
+    type: 'serial_print',
+    message0: '💬 send to computer %1',
+    args0: [{ type: 'input_value', name: 'TEXT' }],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.serial,
+    tooltip: 'Sends a line to the Serial Monitor so you can read it on the computer.',
+  },
+
+  // ── Math helpers ──────────────────────────────────────────────────
+  {
+    type: 'math_map',
+    message0: 'map %1 from %2 – %3 to %4 – %5',
+    args0: [
+      { type: 'input_value', name: 'VALUE', check: 'Number' },
+      { type: 'input_value', name: 'FROM_LOW', check: 'Number' },
+      { type: 'input_value', name: 'FROM_HIGH', check: 'Number' },
+      { type: 'input_value', name: 'TO_LOW', check: 'Number' },
+      { type: 'input_value', name: 'TO_HIGH', check: 'Number' },
+    ],
+    inputsInline: true,
+    output: 'Number',
+    colour: COLORS.math,
+    tooltip: 'Changes a number from one range to another, like 0–1023 to 0–180.',
+  },
+];
+
+let registered = false;
+
+export function registerBlocks() {
+  if (registered) return;
+  registered = true;
+  Blockly.common.defineBlocksWithJsonArray(definitions);
+
+  // Give pin dropdowns kit-friendly defaults instead of pin 0.
+  for (const [type, defaults] of Object.entries(DEFAULT_PINS)) {
+    const block = Blockly.Blocks[type];
+    const originalInit = block.init as (this: Blockly.Block) => void;
+    block.init = function (this: Blockly.Block) {
+      originalInit.call(this);
+      for (const [field, value] of Object.entries(defaults)) this.setFieldValue(value, field);
+    };
+  }
+
+  // The two program blocks are hats: nothing can attach above them.
+  for (const type of ['arduino_setup', 'arduino_loop']) {
+    const block = Blockly.Blocks[type];
+    const originalInit = block.init as (this: Blockly.Block) => void;
+    block.init = function (this: Blockly.Block) {
+      originalInit.call(this);
+      this.hat = 'cap';
+    };
+  }
+}
+
