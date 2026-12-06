@@ -30,7 +30,7 @@ bundled with the app.
 | Buttons & Sensors | button pressed (wired to 5V or GND), knob, light sensor, TMP36 temperature |
 | Servo | turn servo to angle |
 | LCD Screen | write, go to column/row, clear, wiring (defaults to the kit's 12, 11, 5, 4, 3, 2) |
-| IR Remote | starter-kit remote button pressed, any button pressed, last remote code, button with code (any remote), receiver pin (defaults to 11) |
+| IR Remote | 17-button mini remote button pressed (HX1838 / KY-022 kits: 1–9, *, 0, #, arrows, OK), 21-button kit remote button pressed, any button pressed, last remote code, button with code (any remote), receiver pin (defaults to 11) |
 | Sound | play note, stop sound |
 | Pins | digital write/read, PWM write, analog read |
 | Loops, Logic, Math, Text, Variables | the usual Blockly blocks, plus map and send to computer |

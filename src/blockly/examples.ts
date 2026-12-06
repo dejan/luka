@@ -171,7 +171,7 @@ export const examples: Example[] = [
     id: 'remote-led',
     name: 'Remote control LED',
     emoji: '📡',
-    description: 'VOL+ turns the LED on pin 13 on, VOL− turns it off. IR receiver on pin 11.',
+    description: '▲ turns the LED on pin 13 on, ▼ turns it off. IR receiver S pin on pin 11.',
     workspace: {
       blocks: {
         languageVersion: 0,
@@ -181,14 +181,14 @@ export const examples: Example[] = [
             {
               type: 'controls_if',
               inputs: {
-                IF0: { block: { type: 'ir_button', fields: { CODE: '21' } } },
+                IF0: { block: { type: 'ir_button', fields: { CODE: '24' } } },
                 DO0: chain(led('13', 'HIGH'))!,
               },
             } as BlockJson,
             {
               type: 'controls_if',
               inputs: {
-                IF0: { block: { type: 'ir_button', fields: { CODE: '7' } } },
+                IF0: { block: { type: 'ir_button', fields: { CODE: '82' } } },
                 DO0: chain(led('13', 'LOW'))!,
               },
             } as BlockJson,

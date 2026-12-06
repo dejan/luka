@@ -287,6 +287,7 @@ g.forBlock['ir_button'] = (block: B) => {
   useIr(block);
   return [`irPressed(${block.getFieldValue('CODE')})`, Order.POSTFIX];
 };
+g.forBlock['ir_button_21'] = g.forBlock['ir_button'];
 g.forBlock['ir_code_pressed'] = (block: B) => {
   useIr(block);
   return [`irPressed(${value(block, 'CODE', Order.NONE)})`, Order.POSTFIX];

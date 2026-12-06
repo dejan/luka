@@ -109,9 +109,16 @@ test('IR remote blocks', async () => {
   const code = kitchenSink('tone');
   expect(code).toContain('#include <IRremote.hpp>');
   expect(code).toContain('IrReceiver.begin(11, DISABLE_LED_FEEDBACK);');
-  expect(code).toContain('irPressed(12)');
+  expect(code).toContain('irPressed(28)'); // OK on the mini remote
+  expect(code).toContain('irPressed(12)'); // 1 on the 21-button remote
   expect(code).toContain('irAnyPressed()');
   expect(code).not.toContain('tone(');
   const example = sketchFor(examples.find((e) => e.id === 'remote-codes')!.workspace);
   expect(example).toContain('Serial.println(String("Button code: ") + String(irCode));');
+});
+
+test('remote control LED uses the mini remote arrows', () => {
+  const code = sketchFor(examples.find((e) => e.id === 'remote-led')!.workspace);
+  expect(code).toContain('if (irPressed(24)) {');
+  expect(code).toContain('if (irPressed(82)) {');
 });

@@ -27,9 +27,16 @@ const ANALOG_PINS: [string, string][] = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'].map
 const PWM_PINS: [string, string][] = ['3', '5', '6', '9', '10', '11'].map((p) => [p, p]);
 
 /**
- * The 21-button remote in most Uno starter kits (NEC protocol).
- * Values are IRremote's decodedIRData.command.
+ * The 17-button "HX1838" mini remote sold with KY-022 receiver modules
+ * (NEC protocol). Values are IRremote's decodedIRData.command.
  */
+export const MINI_REMOTE_BUTTONS: [string, string][] = [
+  ['OK', '28'], ['▲ up', '24'], ['▼ down', '82'], ['◀ left', '8'], ['▶ right', '90'],
+  ['1', '69'], ['2', '70'], ['3', '71'], ['4', '68'], ['5', '64'], ['6', '67'],
+  ['7', '7'], ['8', '21'], ['9', '9'], ['0', '25'], ['*', '22'], ['#', '13'],
+];
+
+/** The 21-button remote in many Uno starter kits (NEC protocol). */
 export const KIT_REMOTE_BUTTONS: [string, string][] = [
   ['1', '12'], ['2', '24'], ['3', '94'], ['4', '8'], ['5', '28'], ['6', '90'],
   ['7', '66'], ['8', '82'], ['9', '74'], ['0', '22'],
@@ -282,10 +289,18 @@ const definitions = [
   {
     type: 'ir_button',
     message0: '📡 remote button %1 pressed',
+    args0: [{ type: 'field_dropdown', name: 'CODE', options: MINI_REMOTE_BUTTONS }],
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'True once each time this button is pressed on the small 17-button remote (1–9, *, 0, #, arrows, OK).',
+  },
+  {
+    type: 'ir_button_21',
+    message0: '📡 21-button remote %1 pressed',
     args0: [{ type: 'field_dropdown', name: 'CODE', options: KIT_REMOTE_BUTTONS }],
     output: 'Boolean',
     colour: COLORS.remote,
-    tooltip: 'True once each time this button on the starter kit remote is pressed.',
+    tooltip: 'True once each time this button is pressed on the 21-button kit remote (with VOL and CH buttons).',
   },
   {
     type: 'ir_code_pressed',
