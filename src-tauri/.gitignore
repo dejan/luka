@@ -1,0 +1,5 @@
+/target/
+/gen/schemas
+# Produced by `bun run setup:arduino`; too big for git.
+/binaries/arduino-cli-*
+/resources/arduino-data/

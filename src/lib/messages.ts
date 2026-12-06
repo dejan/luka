@@ -1,0 +1,16 @@
+/** Turns arduino-cli output into a short, kid-friendly explanation. */
+export function explainFailure(output: string): string {
+  const text = output.toLowerCase();
+  if (text.includes('not in sync') || text.includes('programmer is not responding'))
+    return "The Arduino didn't answer. Check that the right board and port are picked, then try again.";
+  if (text.includes('access is denied') || text.includes('resource busy') || text.includes('permission denied'))
+    return 'Another program is using the Arduino. Close the other program (or the Serial Monitor) and try again.';
+  if (text.includes('no such file or directory') && text.includes('/dev/'))
+    return 'The Arduino was unplugged. Plug it back in and pick its port again.';
+  if (text.includes('could not open port') || text.includes("can't open device"))
+    return "The Arduino's port couldn't be opened. Unplug it, plug it back in and try again.";
+  if (text.includes('sketch too big') || text.includes('text section exceeds'))
+    return 'The program is too big for this board. Try removing some blocks.';
+  if (text.includes('error:')) return 'The program has a mistake the Arduino could not understand. See the details below.';
+  return 'Something went wrong. See the details below.';
+}
