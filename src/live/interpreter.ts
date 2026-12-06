@@ -36,6 +36,11 @@ const UNSUPPORTED: Record<string, string> = {
   lcd_print: 'The LCD screen',
   lcd_set_cursor: 'The LCD screen',
   lcd_clear: 'The LCD screen',
+  ir_setup: 'The IR remote',
+  ir_button: 'The IR remote',
+  ir_code_pressed: 'The IR remote',
+  ir_any: 'The IR remote',
+  ir_last_code: 'The IR remote',
   tone_play: 'Sound',
   tone_stop: 'Sound',
 };

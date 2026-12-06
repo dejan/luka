@@ -103,3 +103,15 @@ test('every toolbox block generates code', async () => {
   expect(code).toContain('lcd.clear();');
   expect(code).toContain('noTone(8);');
 });
+
+test('IR remote blocks', async () => {
+  const { kitchenSink } = await import('../../scripts/sketches');
+  const code = kitchenSink('tone');
+  expect(code).toContain('#include <IRremote.hpp>');
+  expect(code).toContain('IrReceiver.begin(11, DISABLE_LED_FEEDBACK);');
+  expect(code).toContain('irPressed(12)');
+  expect(code).toContain('irAnyPressed()');
+  expect(code).not.toContain('tone(');
+  const example = sketchFor(examples.find((e) => e.id === 'remote-codes')!.workspace);
+  expect(example).toContain('Serial.println(String("Button code: ") + String(irCode));');
+});

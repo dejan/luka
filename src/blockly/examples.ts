@@ -5,6 +5,7 @@
 
 type BlockJson = {
   type: string;
+  extraState?: object;
   fields?: Record<string, unknown>;
   inputs?: Record<string, { block?: BlockJson; shadow?: BlockJson }>;
   next?: { block: BlockJson };
@@ -161,6 +162,74 @@ export const examples: Example[] = [
             { type: 'lcd_print', inputs: { TEXT: { ...t(''), ...v('var-seconds') } } },
             wait(1),
             { type: 'math_change', fields: { VAR: { id: 'var-seconds' } }, inputs: { DELTA: n(1) } },
+          ],
+        ),
+      },
+    },
+  },
+  {
+    id: 'remote-led',
+    name: 'Remote control LED',
+    emoji: '📡',
+    description: 'VOL+ turns the LED on pin 13 on, VOL− turns it off. IR receiver on pin 11.',
+    workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [],
+          [
+            {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'ir_button', fields: { CODE: '21' } } },
+                DO0: chain(led('13', 'HIGH'))!,
+              },
+            } as BlockJson,
+            {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'ir_button', fields: { CODE: '7' } } },
+                DO0: chain(led('13', 'LOW'))!,
+              },
+            } as BlockJson,
+          ],
+        ),
+      },
+    },
+  },
+  {
+    id: 'remote-codes',
+    name: "Find my remote's codes",
+    emoji: '🔍',
+    description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',
+    workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'serial_print', inputs: { TEXT: t('Press a button on your remote...') } }],
+          [
+            {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'ir_any' } },
+                DO0: chain({
+                  type: 'serial_print',
+                  inputs: {
+                    TEXT: {
+                      ...t(''),
+                      block: {
+                        type: 'text_join',
+                        extraState: { itemCount: 2 },
+                        inputs: {
+                          ADD0: { block: { type: 'text', fields: { TEXT: 'Button code: ' } } },
+                          ADD1: { block: { type: 'ir_last_code' } },
+                        },
+                      },
+                    },
+                  },
+                })!,
+              },
+            } as BlockJson,
           ],
         ),
       },

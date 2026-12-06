@@ -64,6 +64,19 @@ export const toolbox = {
     },
     {
       kind: 'category',
+      name: 'IR Remote',
+      colour: COLORS.remote,
+      contents: [
+        block('ir_button'),
+        block('ir_button', undefined, { CODE: '21' }),
+        block('ir_any'),
+        block('ir_last_code'),
+        block('ir_code_pressed', { CODE: num(0) }),
+        block('ir_setup'),
+      ],
+    },
+    {
+      kind: 'category',
       name: 'Sound',
       colour: COLORS.sound,
       contents: [

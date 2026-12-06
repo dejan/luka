@@ -9,6 +9,7 @@ export const COLORS = {
   inputs: '#2CB5A0',
   motors: '#FF8C1A',
   screen: '#40BF4A',
+  remote: '#E05A9A',
   sound: '#CF63CF',
   serial: '#5C68A6',
   logic: '#5CB1D6',
@@ -24,6 +25,18 @@ const DIGITAL_PINS: [string, string][] = Array.from({ length: 14 }, (_, i) => [
 ]);
 const ANALOG_PINS: [string, string][] = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5'].map((p) => [p, p]);
 const PWM_PINS: [string, string][] = ['3', '5', '6', '9', '10', '11'].map((p) => [p, p]);
+
+/**
+ * The 21-button remote in most Uno starter kits (NEC protocol).
+ * Values are IRremote's decodedIRData.command.
+ */
+export const KIT_REMOTE_BUTTONS: [string, string][] = [
+  ['1', '12'], ['2', '24'], ['3', '94'], ['4', '8'], ['5', '28'], ['6', '90'],
+  ['7', '66'], ['8', '82'], ['9', '74'], ['0', '22'],
+  ['▶❙❙ play', '67'], ['⏮ back', '68'], ['⏭ forward', '64'],
+  ['VOL+', '21'], ['VOL−', '7'], ['CH+', '71'], ['CH', '70'], ['CH−', '69'],
+  ['EQ', '9'], ['100+', '25'], ['200+', '13'],
+];
 
 const pin = (name = 'PIN', options = DIGITAL_PINS) => ({
   type: 'field_dropdown',
@@ -42,6 +55,7 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   tone_play: { PIN: '8' },
   tone_stop: { PIN: '8' },
   lcd_setup: { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' },
+  ir_setup: { PIN: '11' },
 };
 
 const definitions = [
@@ -253,6 +267,48 @@ const definitions = [
     nextStatement: null,
     colour: COLORS.screen,
     tooltip: 'Wipes everything off the LCD screen.',
+  },
+
+  // ── IR remote ─────────────────────────────────────────────────────
+  {
+    type: 'ir_setup',
+    message0: '📡 IR receiver on pin %1',
+    args0: [pin()],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.remote,
+    tooltip: 'Optional: tells Arduino which pin the IR receiver signal (S) is on. Without it, pin 11 is used.',
+  },
+  {
+    type: 'ir_button',
+    message0: '📡 remote button %1 pressed',
+    args0: [{ type: 'field_dropdown', name: 'CODE', options: KIT_REMOTE_BUTTONS }],
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'True once each time this button on the starter kit remote is pressed.',
+  },
+  {
+    type: 'ir_code_pressed',
+    message0: '📡 remote button with code %1 pressed',
+    args0: [{ type: 'input_value', name: 'CODE', check: 'Number' }],
+    inputsInline: true,
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'For any remote: true once each time the button with this code is pressed. Use "find my remote\'s codes" to learn the codes.',
+  },
+  {
+    type: 'ir_any',
+    message0: '📡 any remote button pressed',
+    output: 'Boolean',
+    colour: COLORS.remote,
+    tooltip: 'True once each time any remote button is pressed. Then "last remote code" tells you which one.',
+  },
+  {
+    type: 'ir_last_code',
+    message0: '📡 last remote code',
+    output: 'Number',
+    colour: COLORS.remote,
+    tooltip: 'The code of the last remote button that was pressed.',
   },
 
   // ── Sound ─────────────────────────────────────────────────────────

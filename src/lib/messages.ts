@@ -9,6 +9,8 @@ export function explainFailure(output: string): string {
     return 'The Arduino was unplugged. Plug it back in and pick its port again.';
   if (text.includes('could not open port') || text.includes("can't open device"))
     return "The Arduino's port couldn't be opened. Unplug it, plug it back in and try again.";
+  if (text.includes('multiple definition of `__vector_7') || text.includes("multiple definition of '__vector_7"))
+    return "The IR remote and sound blocks can't be used in the same program, because they need the same timer inside the Arduino. Remove one of them.";
   if (text.includes('sketch too big') || text.includes('text section exceeds'))
     return 'The program is too big for this board. Try removing some blocks.';
   if (text.includes('error:')) return 'The program has a mistake the Arduino could not understand. See the details below.';

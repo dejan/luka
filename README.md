@@ -12,13 +12,13 @@ bundled with the app.
   press Run to run the whole program from the computer, with the running block
   lit up. Diagrammatic puts StandardFirmata on the board the first time (one
   click) and drives the pins over USB. Lights, pins, buttons, sensors, servo,
-  wait, loops, logic, math and variables work live; the LCD and sound blocks
-  need Upload mode.
+  wait, loops, logic, math and variables work live; the LCD, IR remote and
+  sound blocks need Upload mode.
 - **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
 - **Examples** for the starter kit: Blink, Traffic light, Button and LED,
-  Knob turns servo, LCD counter.
+  Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
 
 ## Blocks
 
@@ -30,6 +30,7 @@ bundled with the app.
 | Buttons & Sensors | button pressed (wired to 5V or GND), knob, light sensor, TMP36 temperature |
 | Servo | turn servo to angle |
 | LCD Screen | write, go to column/row, clear, wiring (defaults to the kit's 12, 11, 5, 4, 3, 2) |
+| IR Remote | starter-kit remote button pressed, any button pressed, last remote code, button with code (any remote), receiver pin (defaults to 11) |
 | Sound | play note, stop sound |
 | Pins | digital write/read, PWM write, analog read |
 | Loops, Logic, Math, Text, Variables | the usual Blockly blocks, plus map and send to computer |

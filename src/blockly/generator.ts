@@ -22,8 +22,10 @@ const RESERVED =
   'word,void,unsigned,signed,const,static,volatile,String,string,sizeof,new,delete,class,' +
   'struct,union,enum,public,private,protected,this,auto,register,typedef,namespace,using,' +
   'pinMode,digitalWrite,digitalRead,analogRead,analogWrite,delay,millis,micros,tone,noTone,' +
-  'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd';
+  'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,' +
+  'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature';
 
+export const DEFAULT_IR_PIN = '11';
 export const DEFAULT_LCD_PINS = { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' };
 
 export class ArduinoGenerator extends Blockly.CodeGenerator {
@@ -233,6 +235,69 @@ g.forBlock['lcd_set_cursor'] = (block: B) => {
 g.forBlock['lcd_clear'] = (block: B) => {
   useLcd(block);
   return 'lcd.clear();\n';
+};
+
+// ── IR remote ──────────────────────────────────────────────────────────
+function useIr(block: B) {
+  const setupBlock = block.workspace.getBlocksByType('ir_setup', false).find((b) => b.isEnabled());
+  const pin = setupBlock ? setupBlock.getFieldValue('PIN') : DEFAULT_IR_PIN;
+  g.addInclude('IRremote.hpp');
+  g.addGlobal(
+    'ir',
+    [
+      'long irCode = -1;',
+      'bool irFresh = false;',
+      'unsigned long irAt = 0;',
+      '',
+      '// Checks the IR receiver for a new button press (key repeats are ignored).',
+      'void irPoll() {',
+      '  if (IrReceiver.decode()) {',
+      '    if (!(IrReceiver.decodedIRData.flags & IRDATA_FLAGS_IS_REPEAT)) {',
+      '      irCode = IrReceiver.decodedIRData.command;',
+      '      irFresh = true;',
+      '      irAt = millis();',
+      '    }',
+      '    IrReceiver.resume();',
+      '  }',
+      '  if (irFresh && millis() - irAt > 500) irFresh = false;',
+      '}',
+      '',
+      'bool irAnyPressed() {',
+      '  irPoll();',
+      '  if (!irFresh) return false;',
+      '  irFresh = false;',
+      '  return true;',
+      '}',
+      '',
+      'bool irPressed(long code) {',
+      '  irPoll();',
+      '  if (!irFresh || irCode != code) return false;',
+      '  irFresh = false;',
+      '  return true;',
+      '}',
+    ].join('\n'),
+  );
+  g.addSetup('ir', `IrReceiver.begin(${pin}, DISABLE_LED_FEEDBACK);`);
+}
+g.forBlock['ir_setup'] = (block: B) => {
+  useIr(block);
+  return '';
+};
+g.forBlock['ir_button'] = (block: B) => {
+  useIr(block);
+  return [`irPressed(${block.getFieldValue('CODE')})`, Order.POSTFIX];
+};
+g.forBlock['ir_code_pressed'] = (block: B) => {
+  useIr(block);
+  return [`irPressed(${value(block, 'CODE', Order.NONE)})`, Order.POSTFIX];
+};
+g.forBlock['ir_any'] = (block: B) => {
+  useIr(block);
+  return ['irAnyPressed()', Order.POSTFIX];
+};
+g.forBlock['ir_last_code'] = (block: B) => {
+  useIr(block);
+  return ['irCode', Order.ATOMIC];
 };
 
 // ── Sound ──────────────────────────────────────────────────────────────

@@ -14,8 +14,12 @@ function sketchFor(json: object) {
   return code;
 }
 
-/** One program that contains every toolbox block. */
-export function kitchenSink(): string {
+/**
+ * One program that contains every toolbox block. The IR remote and sound
+ * blocks share a hardware timer and can't be combined, so `exclude` picks
+ * which one to leave out.
+ */
+export function kitchenSink(exclude: 'ir' | 'tone' = 'ir'): string {
   const ws = new Blockly.Workspace();
   ws.getVariableMap().createVariable('count', '', 'v1');
   const setup = ws.newBlock('arduino_setup');
@@ -29,7 +33,7 @@ export function kitchenSink(): string {
   const repeat = ws.newBlock('controls_repeat_ext');
   for (const category of toolbox.contents as { contents?: ToolboxItem[] }[]) {
     for (const item of category.contents ?? []) {
-      if (item.type.startsWith('arduino_')) continue;
+      if (item.type.startsWith('arduino_') || item.type.startsWith(exclude + '_')) continue;
       const block = Blockly.serialization.blocks.append(
         { type: item.type, inputs: item.inputs, fields: item.fields } as Blockly.serialization.blocks.State,
         ws,
@@ -61,7 +65,10 @@ export function kitchenSink(): string {
 }
 
 export async function sketchesForVerification(): Promise<Record<string, string>> {
-  const out: Record<string, string> = { kitchen_sink: kitchenSink() };
+  const out: Record<string, string> = {
+    kitchen_sink: kitchenSink('ir'),
+    kitchen_sink_ir: kitchenSink('tone'),
+  };
   for (const ex of examples) out[ex.id.replace(/-/g, '_')] = sketchFor(ex.workspace);
   return out;
 }
