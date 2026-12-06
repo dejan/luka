@@ -18,7 +18,9 @@ export function useSimSound(board: SimBoard, enabled: boolean) {
       osc = null;
     };
     const sync = () => {
-      const tone = board.snapshot().tone;
+      const snap = board.snapshot();
+      // Only when a buzzer is really wired to the pin that's playing.
+      const tone = snap.electrics.buzzing.size > 0 ? snap.tone : null;
       if (tone === playing) return;
       playing = tone;
       stop();

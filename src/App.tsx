@@ -52,7 +52,9 @@ import { LiveRunner, LiveUnsupported } from '@/live/interpreter';
 import { LiveSession, NeedsFirmata } from '@/live/session';
 import type { LiveBoard } from '@/live/board';
 import { SimBoard } from '@/sim/board';
-import { type Part, partsFromWorkspace, partsKey, SENSOR_DEFAULTS } from '@/sim/parts';
+import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
+import { autoCircuit } from '@/sim/autowire';
+import type { Circuit } from '@/sim/circuit';
 import { useSimSound } from '@/sim/sound';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
@@ -61,6 +63,19 @@ const AUTOSAVE_KEY = 'diagrammatic.autosave';
 
 // three.js is big, so the 3D view only loads when the Simulator is opened.
 const SimulatorPanel = lazy(() => import('@/sim/SimulatorPanel').then((m) => ({ default: m.SimulatorPanel })));
+
+/** For a project saved before the Simulator had circuits: wire up what its blocks use. */
+function circuitFor(workspace: object, fqbn: string): Circuit {
+  const ws = new Blockly.Workspace();
+  try {
+    Blockly.serialization.workspaces.load(workspace, ws);
+    return autoCircuit(partsFromWorkspace(ws, fqbn), fqbn.includes(':mega') ? 54 : fqbn.includes(':leonardo') ? 18 : 14);
+  } catch {
+    return { parts: [], wires: [] };
+  } finally {
+    ws.dispose();
+  }
+}
 
 function loadAutosave() {
   try {
@@ -106,6 +121,17 @@ export default function App() {
   const sim = useMemo(() => new SimBoard(board), [board]);
   const [simParts, setSimParts] = useState<Part[]>([]);
   const [simSound, setSimSound] = useState(true);
+  const [circuit, setCircuit] = useState<Circuit>(
+    () => autosave?.circuit ?? circuitFor(autosave?.workspace ?? defaultWorkspace, autosave?.board ?? BOARDS[0].fqbn),
+  );
+  useEffect(() => sim.setCircuit(circuit), [sim, circuit]);
+  const editCircuit = useCallback((c: Circuit) => {
+    setCircuit(c);
+    setDirty(true);
+  }, []);
+  useEffect(() => {
+    sim.setUsedPins(simParts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
+  }, [sim, simParts]);
   useSimSound(sim, simSound && mode === 'sim');
   const updateSimParts = useCallback(
     (ws: Blockly.Workspace) => {
@@ -114,12 +140,6 @@ export default function App() {
     },
     [board],
   );
-  // Sensors start at a sensible reading: knob in the middle, a lit room, 22 °C.
-  useEffect(() => {
-    for (const p of simParts) {
-      if (p.kind === 'sensor' && !sim.hasAnalog(p.pin)) sim.setAnalog(p.pin, SENSOR_DEFAULTS[p.sensor]);
-    }
-  }, [sim, simParts]);
   useEffect(() => {
     const ws = editor.current?.workspace();
     if (ws) updateSimParts(ws);
@@ -139,10 +159,10 @@ export default function App() {
   useEffect(() => {
     const id = setTimeout(() => {
       const ws = editor.current?.save();
-      if (ws) localStorage.setItem(AUTOSAVE_KEY, serializeProject(name, board, ws));
+      if (ws) localStorage.setItem(AUTOSAVE_KEY, serializeProject(name, board, ws, circuit));
     }, 500);
     return () => clearTimeout(id);
-  }, [code, name, board]);
+  }, [code, name, board, circuit]);
 
   // ── Ports ─────────────────────────────────────────────────────────
   const refreshPorts = useCallback(async () => {
@@ -174,9 +194,10 @@ export default function App() {
   }, [refreshPorts]);
 
   // ── Project files ─────────────────────────────────────────────────
-  function loadProject(projectName: string, workspace: object, path: string | null, fqbn?: string) {
+  function loadProject(projectName: string, workspace: object, path: string | null, fqbn?: string, saved?: Circuit) {
     baseline.current = null;
     editor.current?.load(workspace);
+    setCircuit(saved ?? circuitFor(workspace, fqbn ?? board));
     setName(projectName);
     setFilePath(path);
     if (fqbn) setBoard(fqbn);
@@ -198,7 +219,7 @@ export default function App() {
       const file = await openFile();
       if (!file) return;
       const project = parseProject(file.contents);
-      loadProject(isDesktop ? nameFromPath(file.path) : project.name, project.workspace, isDesktop ? file.path : null, project.board);
+      loadProject(isDesktop ? nameFromPath(file.path) : project.name, project.workspace, isDesktop ? file.path : null, project.board, project.circuit);
     } catch (e) {
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -208,7 +229,7 @@ export default function App() {
     const ws = editor.current?.save();
     if (!ws) return;
     try {
-      const path = await saveFile(serializeProject(name, board, ws), fileNameFor(name), filePath);
+      const path = await saveFile(serializeProject(name, board, ws, circuit), fileNameFor(name), filePath);
       if (!path) return;
       if (isDesktop) {
         setFilePath(path);
@@ -221,7 +242,7 @@ export default function App() {
     } catch (e) {
       setStatus({ kind: 'error', message: `Could not save: ${e}` });
     }
-  }, [name, board, filePath]);
+  }, [name, board, filePath, circuit]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -642,7 +663,15 @@ export default function App() {
               {mode === 'sim' && (
                 <TabsContent value="sim" forceMount hidden={tab !== 'sim'} className="min-h-0">
                   <Suspense fallback={<div className="p-4 text-sm font-semibold text-muted-foreground">Building the 3D board…</div>}>
-                    <SimulatorPanel board={sim} parts={simParts} dark={dark} sound={simSound} setSound={setSimSound} />
+                    <SimulatorPanel
+                      board={sim}
+                      circuit={circuit}
+                      setCircuit={editCircuit}
+                      blockParts={simParts}
+                      dark={dark}
+                      sound={simSound}
+                      setSound={setSimSound}
+                    />
                   </Suspense>
                 </TabsContent>
               )}

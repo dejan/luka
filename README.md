@@ -14,13 +14,23 @@ bundled with the app.
   click) and drives the pins over USB. Lights, pins, buttons, sensors, servo,
   wait, loops, logic, math and variables work live; the LCD, IR remote and
   sound blocks need Upload mode.
-- **Simulator**: no Arduino or parts at hand? Switch to Simulator and press
-  Run. A 3D Arduino Uno (three.js) runs the blocks, and the parts the program
-  uses (LEDs, buttons, knob, light and temperature sensors, servo, buzzer, LCD
-  screen, IR receiver) appear on a breadboard, already wired to the right pins.
-  Click the buttons and turn the knob in 3D, or use the sliders and the
-  on-screen remote. Every block works here, including the LCD, sound and IR
-  remote, and it runs in the browser too (`bun run dev`).
+- **Simulator**: no Arduino or parts at hand? Switch to Simulator. A 3D
+  Arduino Uno and breadboard (three.js) run the blocks.
+  - **Build circuit**: take LEDs, resistors, a button, knob, light and
+    temperature sensors, a buzzer, IR receiver, servo or LCD screen from the
+    tray, push them into breadboard holes, and run wires between holes, Arduino
+    pins and pads. Move, turn and remove them as you like. The circuit is
+    saved with the project.
+  - **The simulator follows the wiring**: an LED lights only if it goes from a
+    pin to GND, a button only reads if it's wired to its pin, and so on.
+    Mistakes get a hint in plain words ("the LED is the wrong way round",
+    "add a 220 Ω resistor", "nothing is plugged into pin 4").
+  - **Wire it for me** builds a correct circuit from the blocks, laid out the
+    way the kit book does it, so it can be copied onto a real breadboard.
+    Examples start with one.
+  - **Play**: click the buttons and turn the knob in 3D, or use the sliders
+    and the on-screen remote. Every block works here, including the LCD, sound
+    and IR remote, and it runs in the browser too (`bun run dev`).
 - **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
@@ -107,9 +117,12 @@ src/live/firmata.ts        Firmata protocol client (Live mode)
 src/live/interpreter.ts    runs blocks directly against the board (Live mode and Simulator)
 src/live/board.ts          what the interpreter needs from a board, real or simulated
 src/sim/board.ts           the pretend Uno: pins, servo, LCD, buzzer, IR remote
+src/sim/circuit.ts         the circuit the user builds: parts in holes, wires
+src/sim/electrics.ts       what the circuit does: nets, LEDs, pin reads, hints
 src/sim/parts.ts           works out which parts a program uses and their pins
-src/sim/scene.ts           the three.js scene: Uno, breadboard, parts and wires
-src/sim/SimulatorPanel.tsx the Simulator tab, with sliders and the on-screen remote
+src/sim/autowire.ts        "Wire it for me": a correct circuit for those parts
+src/sim/scene.ts           the three.js scene, and building the circuit in 3D
+src/sim/SimulatorPanel.tsx the Simulator tab: Play/Build, part tray, hints, remote
 src-tauri/src/serial.rs    serial monitor and the Live mode USB link
 scripts/setup-arduino.ts   fetches and installs the bundled Arduino tools
 ```

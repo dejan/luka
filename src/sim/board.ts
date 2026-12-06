@@ -1,49 +1,67 @@
 /**
  * A pretend Arduino Uno that lives in the computer. The Live runner drives it
- * exactly like a real board, and the 3D view draws whatever it is doing.
+ * exactly like a real board. What the pins read, and what the parts do,
+ * comes from the circuit the user built (see electrics.ts).
  */
 import { analogPinOffset } from '@/live/firmata';
 import type { LiveBoard } from '@/live/board';
+import { DEFAULT_LCD_PINS } from '@/blockly/generator';
+import { type Circuit, emptyCircuit } from './circuit';
+import { type Electrics, evaluate } from './electrics';
 
 export type PinMode = 'unset' | 'output' | 'pwm' | 'servo' | 'input' | 'pullup' | 'analog';
 
 export type Tone = { pin: number; hz: number; until: number };
 
-/** A read-only picture of the board, for drawing. */
+/** A read-only picture of the board and circuit, for drawing. */
 export type SimSnapshot = {
   /** Output level of each pin, 0 (off) to 255 (fully on). */
   levels: number[];
   modes: PinMode[];
-  servos: Map<number, number>;
-  pressed: Set<number>;
-  analog: Map<number, number>;
   lcd: { rows: [string, string]; col: number; row: number };
   tone: Tone | null;
-  irPin: number;
   irFlash: number;
+  circuit: Circuit;
+  pressed: Set<string>;
+  values: Map<string, number>;
+  electrics: Electrics;
 };
 
 const LCD_COLS = 16;
 const blankRow = () => ' '.repeat(LCD_COLS);
 const IR_FRESH_MS = 500;
+const lcdDefaults = () => ({
+  RS: Number(DEFAULT_LCD_PINS.RS),
+  EN: Number(DEFAULT_LCD_PINS.EN),
+  D4: Number(DEFAULT_LCD_PINS.D4),
+  D5: Number(DEFAULT_LCD_PINS.D5),
+  D6: Number(DEFAULT_LCD_PINS.D6),
+  D7: Number(DEFAULT_LCD_PINS.D7),
+});
 
 export class SimBoard implements LiveBoard {
   private levels: number[];
   private modes: PinMode[];
   private servos = new Map<number, number>();
-  private pressed = new Set<number>();
-  private analog = new Map<number, number>();
   private lcdRows: [string, string] = [blankRow(), blankRow()];
   private cursor = { col: 0, row: 0 };
+  private lcdPins = lcdDefaults();
   private currentTone: Tone | null = null;
   private toneTimer: ReturnType<typeof setTimeout> | undefined;
   private irPin = 11;
   private irState = { code: 0, fresh: false, at: 0, flash: 0 };
+  private circuit: Circuit = emptyCircuit();
+  private usedPins: number[] = [];
+  private pressed = new Set<string>();
+  private values = new Map<string, number>();
   private listeners = new Set<() => void>();
   private snap: SimSnapshot | null = null;
+  private elec: Electrics | null = null;
+  readonly analogOffset: number;
 
   constructor(readonly fqbn = 'arduino:avr:uno') {
-    const count = analogPinOffset(fqbn) + 6;
+    this.analogOffset = analogPinOffset(fqbn);
+    const count = this.analogOffset + 6;
     this.levels = Array(count).fill(0);
     this.modes = Array(count).fill('unset');
   }
@@ -55,20 +73,41 @@ export class SimBoard implements LiveBoard {
   };
   private changed() {
     this.snap = null;
+    this.elec = null;
     for (const l of this.listeners) l();
   }
+
+  /** What the circuit does right now. */
+  electrics(): Electrics {
+    this.elec ??= evaluate(
+      this.circuit,
+      {
+        modes: this.modes,
+        levels: this.levels,
+        servos: this.servos,
+        tone: this.currentTone,
+        irPin: this.irPin,
+        lcdPins: this.lcdPins,
+        analogOffset: this.analogOffset,
+      },
+      { pressed: this.pressed, values: this.values },
+      this.usedPins,
+    );
+    return this.elec;
+  }
+
   /** The same object until something changes, so React can use it directly. */
   snapshot = (): SimSnapshot => {
     this.snap ??= {
       levels: [...this.levels],
       modes: [...this.modes],
-      servos: new Map(this.servos),
-      pressed: new Set(this.pressed),
-      analog: new Map(this.analog),
       lcd: { rows: [...this.lcdRows] as [string, string], col: this.cursor.col, row: this.cursor.row },
       tone: this.currentTone,
-      irPin: this.irPin,
       irFlash: this.irState.flash,
+      circuit: this.circuit,
+      pressed: new Set(this.pressed),
+      values: new Map(this.values),
+      electrics: this.electrics(),
     };
     return this.snap;
   };
@@ -79,37 +118,55 @@ export class SimBoard implements LiveBoard {
     this.modes.fill('unset');
     this.lcdRows = [blankRow(), blankRow()];
     this.cursor = { col: 0, row: 0 };
+    this.lcdPins = lcdDefaults();
     this.irState.fresh = false;
     this.stopTone();
     this.changed();
   }
 
-  // ── Things the user does to the pretend parts ──────────────────────
-  setPressed(pin: number, down: boolean) {
-    if (down === this.pressed.has(pin)) return;
-    if (down) this.pressed.add(pin);
-    else this.pressed.delete(pin);
+  // ── The circuit and the things the user does to it ─────────────────
+  setCircuit(circuit: Circuit) {
+    if (circuit === this.circuit) return;
+    this.circuit = circuit;
+    const ids = new Set(circuit.parts.map((p) => p.id));
+    for (const id of [...this.pressed]) if (!ids.has(id)) this.pressed.delete(id);
     this.changed();
   }
-  setAnalog(pin: number, value: number) {
-    this.analog.set(pin, Math.max(0, Math.min(1023, Math.round(value))));
+  /** Pins the program uses, so the hints can point out ones with nothing plugged in. */
+  setUsedPins(pins: number[]) {
+    if (pins.join() === this.usedPins.join()) return;
+    this.usedPins = pins;
     this.changed();
   }
-  hasAnalog(pin: number) {
-    return this.analog.has(pin);
+  setPressed(partId: string, down: boolean) {
+    if (down === this.pressed.has(partId)) return;
+    if (down) this.pressed.add(partId);
+    else this.pressed.delete(partId);
+    this.changed();
   }
-  getAnalog(pin: number) {
-    return this.analog.get(pin) ?? 0;
+  /** Knob position, light level or temperature reading of a part (0–1023). */
+  setValue(partId: string, value: number) {
+    this.values.set(partId, Math.max(0, Math.min(1023, Math.round(value))));
+    this.changed();
   }
+  hasValue(partId: string) {
+    return this.values.has(partId);
+  }
+  getValue(partId: string) {
+    return this.values.get(partId) ?? 0;
+  }
+  /** A remote button press. Returns false when no IR receiver is wired up to hear it. */
   pressRemote(code: number) {
+    if (!this.electrics().irOk) return false;
     this.irState = { code, fresh: true, at: Date.now(), flash: this.irState.flash + 1 };
     this.changed();
+    return true;
   }
 
   // ── LiveBoard ──────────────────────────────────────────────────────
   pinNumber(pin: string | number): number {
     if (typeof pin === 'number') return pin;
-    if (/^A\d+$/i.test(pin)) return analogPinOffset(this.fqbn) + Number(pin.slice(1));
+    if (/^A\d+$/i.test(pin)) return this.analogOffset + Number(pin.slice(1));
     return Number(pin);
   }
 
@@ -128,31 +185,26 @@ export class SimBoard implements LiveBoard {
   }
   async servoWrite(pin: number, angle: number) {
     const a = Math.max(0, Math.min(180, Math.round(angle)));
+    if (this.modes[pin] === 'servo' && this.servos.get(pin) === a) return;
     this.modes[pin] = 'servo';
-    if (this.servos.get(pin) === a) return;
+    this.levels[pin] = 0;
     this.servos.set(pin, a);
     this.changed();
   }
   async digitalRead(pin: number, pullup = false) {
-    if (this.modes[pin] !== (pullup ? 'pullup' : 'input')) {
-      this.modes[pin] = pullup ? 'pullup' : 'input';
-      this.levels[pin] = 0;
-      this.changed();
-    }
-    // A button wired to GND pulls the pin LOW when pressed; one wired to 5V pulls it HIGH.
-    const down = this.pressed.has(pin);
-    return pullup ? !down : down;
+    if (this.modes[pin] !== (pullup ? 'pullup' : 'input')) this.set(pin, pullup ? 'pullup' : 'input', 0);
+    return this.electrics().readDigital(pin, pullup);
   }
   async analogRead(pin: number) {
-    if (this.modes[pin] !== 'analog') {
-      this.modes[pin] = 'analog';
-      this.changed();
-    }
-    return this.analog.get(pin) ?? 0;
+    if (this.modes[pin] !== 'analog') this.set(pin, 'analog', 0);
+    return this.electrics().readAnalog(pin);
   }
 
   lcd = {
-    setup: () => {},
+    setup: (pins: { RS: number; EN: number; D4: number; D5: number; D6: number; D7: number }) => {
+      this.lcdPins = { ...pins };
+      this.changed();
+    },
     print: (text: string) => {
       const { row } = this.cursor;
       let line = this.lcdRows[row];
