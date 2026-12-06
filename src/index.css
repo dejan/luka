@@ -94,6 +94,13 @@
   }
 }
 
+/* Tailwind's preflight makes every <svg> display:block, which beats SVG's
+   display="none" attribute. Blockly hides scrollbars and other parts with that
+   attribute, so without this the drawer's scrollbar stays on screen. */
+.injectionDiv svg[display='none'] {
+  display: none;
+}
+
 /* Blockly: bigger, friendlier toolbox rows */
 .blocklyToolboxCategory {
   @apply rounded-lg mx-1 my-0.5;
