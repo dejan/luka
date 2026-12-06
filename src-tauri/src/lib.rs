@@ -24,10 +24,12 @@ pub fn run() {
             write_text_file,
             arduino::list_ports,
             arduino::compile_sketch,
+            arduino::upload_firmata,
             arduino::arduino_cli_version,
             serial::serial_open,
             serial::serial_close,
             serial::serial_write,
+            serial::serial_write_bytes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Diagrammatic");

@@ -11,9 +11,11 @@ type Props = {
   port: string | null;
   connected: boolean;
   setConnected: (v: boolean) => void;
+  /** In Live mode the app owns the USB connection and shows its own messages. */
+  live?: { text: string; clear: () => void };
 };
 
-export function SerialMonitor({ port, connected, setConnected }: Props) {
+export function SerialMonitor({ port, connected, setConnected, live }: Props) {
   const [baud, setBaud] = useState(9600);
   const [text, setText] = useState('');
   const [input, setInput] = useState('');
@@ -38,6 +40,8 @@ export function SerialMonitor({ port, connected, setConnected }: Props) {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [text]);
+
+  if (live) return <LiveMessages {...live} />;
 
   async function toggle() {
     setError(null);
@@ -111,6 +115,30 @@ export function SerialMonitor({ port, connected, setConnected }: Props) {
           <Send />
         </Button>
       </form>
+    </div>
+  );
+}
+
+function LiveMessages({ text, clear }: { text: string; clear: () => void }) {
+  const scroller = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return (
+    <div className="flex h-full flex-col gap-2 p-3 pt-1">
+      <div className="flex items-center gap-2">
+        <p className="text-sm font-semibold text-muted-foreground">⚡ Live mode messages</p>
+        <Button size="sm" variant="ghost" className="ml-auto" onClick={clear}>
+          <Trash2 /> Clear
+        </Button>
+      </div>
+      <pre
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-auto rounded-lg border bg-card p-3 font-mono text-[13px] whitespace-pre-wrap select-text"
+      >
+        {text || <span className="text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
+      </pre>
     </div>
   );
 }

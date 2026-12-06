@@ -139,14 +139,44 @@ pub async fn compile_sketch(
     fqbn: String,
     port: Option<String>,
 ) -> Result<CompileResult, String> {
+    let sketch_dir = cache_dir(&app)?.join("sketch");
+    std::fs::create_dir_all(&sketch_dir).map_err(|e| e.to_string())?;
+    std::fs::write(sketch_dir.join("sketch.ino"), &code).map_err(|e| e.to_string())?;
+    run_compile(&app, &serial, sketch_dir, fqbn, port).await
+}
+
+/// Uploads StandardFirmata (bundled with the Firmata library), which lets
+/// Live mode drive the board's pins from the computer.
+#[tauri::command]
+pub async fn upload_firmata(
+    app: AppHandle,
+    serial: State<'_, SerialState>,
+    fqbn: String,
+    port: String,
+) -> Result<CompileResult, String> {
+    let sketch_dir = arduino_data_dir(&app)?
+        .join("user")
+        .join("libraries")
+        .join("Firmata")
+        .join("examples")
+        .join("StandardFirmata");
+    if !sketch_dir.exists() {
+        return Err("StandardFirmata is missing. Run `bun run setup:arduino` and rebuild.".into());
+    }
+    run_compile(&app, &serial, sketch_dir, fqbn, Some(port)).await
+}
+
+async fn run_compile(
+    app: &AppHandle,
+    serial: &SerialState,
+    sketch_dir: PathBuf,
+    fqbn: String,
+    port: Option<String>,
+) -> Result<CompileResult, String> {
     // A serial monitor holding the port would make the upload fail.
     if let Some(port) = &port {
         serial.close_if(port);
     }
-
-    let sketch_dir = cache_dir(&app)?.join("sketch");
-    std::fs::create_dir_all(&sketch_dir).map_err(|e| e.to_string())?;
-    std::fs::write(sketch_dir.join("sketch.ino"), &code).map_err(|e| e.to_string())?;
 
     let mut args: Vec<String> = vec!["compile".into(), "--fqbn".into(), fqbn, "--no-color".into()];
     if let Some(port) = port {
@@ -154,7 +184,7 @@ pub async fn compile_sketch(
     }
     args.push(sketch_dir.to_string_lossy().into_owned());
 
-    let (mut rx, _child) = arduino_cli(&app)?
+    let (mut rx, _child) = arduino_cli(app)?
         .args(args)
         .spawn()
         .map_err(|e| format!("Could not start arduino-cli: {e}"))?;

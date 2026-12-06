@@ -4,14 +4,19 @@ import {
   Code2,
   FilePlus2,
   FolderOpen,
+  Play,
+  Square,
+  Unplug,
+  Zap,
   RefreshCw,
   Save,
   Terminal,
   Upload,
   Usb,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodePanel } from '@/components/CodePanel';
@@ -40,7 +45,10 @@ import {
   saveFile,
   serialClose,
   serialOpen,
+  uploadFirmata,
 } from '@/lib/backend';
+import { LiveRunner, LiveUnsupported } from '@/live/interpreter';
+import { LiveSession, NeedsFirmata } from '@/live/session';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
 
@@ -78,6 +86,13 @@ export default function App() {
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(440);
   const busy = status.kind === 'busy';
+
+  // Live mode: the board runs StandardFirmata and blocks run from the computer.
+  const [mode, setMode] = useState<'upload' | 'live'>('upload');
+  const [live, setLive] = useState<LiveSession | null>(null);
+  const [running, setRunning] = useState(false);
+  const [liveText, setLiveText] = useState('');
+  const runner = useRef<{ runner: LiveRunner; rootId: string | null } | null>(null);
 
   // ── Code generation + autosave ────────────────────────────────────
   // The workspace as last loaded or saved; "dirty" means it differs from this.
@@ -231,6 +246,119 @@ export default function App() {
     }
   }
 
+  // ── Live mode ─────────────────────────────────────────────────────
+  async function connectLive() {
+    if (!isDesktop) {
+      setStatus({ kind: 'error', message: 'Live mode needs the Diagrammatic desktop app.' });
+      return;
+    }
+    if (!port) {
+      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port. 🔌' });
+      return;
+    }
+    setSerialConnected(false);
+    setLog([]);
+    setShowLog(false);
+    setStatus({ kind: 'busy', message: 'Connecting to the Arduino…' });
+    try {
+      let session: LiveSession;
+      try {
+        session = await LiveSession.connect(port, board);
+      } catch (e) {
+        if (!(e instanceof NeedsFirmata)) throw e;
+        setStatus({ kind: 'idle' });
+        const ok = await confirmDialog(
+          'Live mode needs a small helper program on your Arduino. Put it on the board now? It takes about 10 seconds.',
+        );
+        if (!ok) return;
+        setStatus({ kind: 'busy', message: 'Getting your Arduino ready for Live mode…' });
+        const result = await uploadFirmata(board, port, (line) => setLog((l) => [...l, line]));
+        if (!result.success) {
+          setStatus({ kind: 'error', message: explainFailure(result.output) });
+          return;
+        }
+        session = await LiveSession.connect(port, board);
+      }
+      setLive(session);
+      setStatus({ kind: 'success', message: 'Live mode is on! Click any block to run it. ⚡' });
+      setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 2500);
+    } catch (e) {
+      setStatus({
+        kind: 'error',
+        message: e instanceof NeedsFirmata ? "The Arduino didn't answer. Unplug it, plug it back in and try again." : String(e),
+      });
+    }
+  }
+
+  async function stopRunning() {
+    runner.current?.runner.stop();
+    runner.current = null;
+    setRunning(false);
+    await live?.resetPins();
+  }
+
+  async function disconnectLive() {
+    runner.current?.runner.stop();
+    runner.current = null;
+    setRunning(false);
+    await live?.disconnect();
+    setLive(null);
+  }
+
+  async function switchMode(next: 'upload' | 'live') {
+    if (next === mode) return;
+    if (mode === 'live') await disconnectLive();
+    if (next === 'live' && serialConnected) {
+      await serialClose();
+      setSerialConnected(false);
+    }
+    setMode(next);
+  }
+
+  /** Starts a run; any run already going is stopped first. */
+  async function startRun(rootId: string | null, run: (r: LiveRunner) => Promise<unknown>) {
+    if (!live) return;
+    runner.current?.runner.stop();
+    const ws = editor.current?.workspace();
+    const r = new LiveRunner(live.firmata, {
+      highlight: (id) => ws?.highlightBlock(id),
+      print: (text) => setLiveText((t) => (t + text).slice(-100_000)),
+    });
+    runner.current = { runner: r, rootId };
+    setRunning(true);
+    try {
+      await run(r);
+    } catch (e) {
+      setStatus({ kind: 'error', message: e instanceof LiveUnsupported ? e.message : `Live mode stopped: ${e}` });
+    } finally {
+      if (runner.current?.runner === r) {
+        runner.current = null;
+        setRunning(false);
+      }
+    }
+  }
+
+  function runWholeProgram() {
+    const ws = editor.current?.workspace();
+    if (ws) startRun(null, (r) => r.runProgram(ws));
+  }
+
+  function handleBlockClick(block: Blockly.BlockSvg) {
+    if (mode !== 'live' || !live) return;
+    const root = block.getRootBlock();
+    // Clicking the stack that is running stops it, like Scratch.
+    if (runner.current && runner.current.rootId === root.id) {
+      stopRunning();
+      return;
+    }
+    startRun(root.id, async (r) => {
+      const value = await r.runClicked(block);
+      if (value !== undefined) {
+        setStatus({ kind: 'success', message: `${root.toString()} → ${typeof value === 'boolean' ? (value ? 'yes' : 'no') : value}` });
+      }
+    });
+  }
+
   // ── Resizable side panel ──────────────────────────────────────────
   function startResize(e: React.PointerEvent) {
     const startX = e.clientX;
@@ -334,21 +462,79 @@ export default function App() {
               <RefreshCw className={scanning ? 'animate-spin' : ''} />
             </IconButton>
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="outline" onClick={() => run(false)} disabled={busy}>
-                  <CheckCheck />
-                  Check
+            <div className="flex rounded-lg bg-muted p-[3px]" role="radiogroup" aria-label="Mode">
+              {(['upload', 'live'] as const).map((m) => (
+                <button
+                  key={m}
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => switchMode(m)}
+                  disabled={busy}
+                  className={cn(
+                    'relative flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-bold text-muted-foreground transition-colors',
+                    mode === m && 'text-foreground',
+                  )}
+                >
+                  {mode === m && (
+                    <motion.span
+                      layoutId="mode-pill"
+                      className="absolute inset-0 rounded-md bg-card shadow-sm"
+                      transition={{ type: 'spring', stiffness: 500, damping: 35 }}
+                    />
+                  )}
+                  <span className="relative flex items-center gap-1.5">
+                    {m === 'upload' ? <Upload className="size-4" /> : <Zap className="size-4" />}
+                    {m === 'upload' ? 'Upload' : 'Live'}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {mode === 'upload' ? (
+              <>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="outline" onClick={() => run(false)} disabled={busy}>
+                      <CheckCheck />
+                      Check
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Check the program without uploading</TooltipContent>
+                </Tooltip>
+                <motion.div whileHover={{ scale: busy ? 1 : 1.04 }} whileTap={{ scale: 0.95 }}>
+                  <Button variant="success" size="lg" onClick={() => run(true)} disabled={busy}>
+                    <Upload className="size-5" />
+                    Upload
+                  </Button>
+                </motion.div>
+              </>
+            ) : !live ? (
+              <motion.div whileHover={{ scale: busy ? 1 : 1.04 }} whileTap={{ scale: 0.95 }}>
+                <Button size="lg" onClick={connectLive} disabled={busy}>
+                  <Zap className="size-5" />
+                  Connect
                 </Button>
-              </TooltipTrigger>
-              <TooltipContent>Check the program without uploading</TooltipContent>
-            </Tooltip>
-            <motion.div whileHover={{ scale: busy ? 1 : 1.04 }} whileTap={{ scale: 0.95 }}>
-              <Button variant="success" size="lg" onClick={() => run(true)} disabled={busy}>
-                <Upload className="size-5" />
-                Upload
-              </Button>
-            </motion.div>
+              </motion.div>
+            ) : (
+              <>
+                <IconButton label="Disconnect" onClick={disconnectLive}>
+                  <Unplug />
+                </IconButton>
+                {running ? (
+                  <Button variant="destructive" size="lg" onClick={stopRunning}>
+                    <Square className="size-5 fill-current" />
+                    Stop
+                  </Button>
+                ) : (
+                  <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }}>
+                    <Button variant="success" size="lg" onClick={runWholeProgram}>
+                      <Play className="size-5 fill-current" />
+                      Run
+                    </Button>
+                  </motion.div>
+                )}
+              </>
+            )}
           </div>
         </header>
 
@@ -360,7 +546,24 @@ export default function App() {
               initial={autosave?.workspace ?? defaultWorkspace}
               dark={dark}
               onChange={handleChange}
+              onBlockClick={handleBlockClick}
             />
+            <AnimatePresence>
+              {mode === 'live' && (
+                <motion.div
+                  initial={{ y: -20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: -20, opacity: 0 }}
+                  className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full border bg-card/95 px-4 py-1.5 text-sm font-bold shadow-md"
+                >
+                  {live
+                    ? running
+                      ? '⚡ Running on the Arduino… click the block again or press Stop to stop'
+                      : '⚡ Live: click any block to run it on the Arduino right now'
+                    : '⚡ Live mode: press Connect to drive the Arduino from here'}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
           <div
             onPointerDown={startResize}
@@ -381,7 +584,12 @@ export default function App() {
                 <CodePanel code={code} />
               </TabsContent>
               <TabsContent value="serial" forceMount hidden={tab !== 'serial'} className="min-h-0">
-                <SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} />
+                <SerialMonitor
+                  port={port}
+                  connected={serialConnected}
+                  setConnected={setSerialConnected}
+                  live={mode === 'live' ? { text: liveText, clear: () => setLiveText('') } : undefined}
+                />
               </TabsContent>
             </Tabs>
           </aside>

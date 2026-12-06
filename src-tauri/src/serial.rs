@@ -39,7 +39,9 @@ pub fn serial_open(
     state: State<'_, SerialState>,
     port: String,
     baud: u32,
+    binary: Option<bool>,
 ) -> Result<(), String> {
+    let binary = binary.unwrap_or(false);
     state.close();
     let writer = serialport::new(&port, baud)
         .timeout(Duration::from_millis(100))
@@ -54,6 +56,10 @@ pub fn serial_open(
         while !thread_stop.load(Ordering::SeqCst) {
             match reader.read(&mut buf) {
                 Ok(0) => {}
+                Ok(n) if binary => {
+                    // Live mode speaks Firmata, a binary protocol.
+                    let _ = app.emit("serial-bytes", buf[..n].to_vec());
+                }
                 Ok(n) => {
                     let _ = app.emit("serial-data", String::from_utf8_lossy(&buf[..n]).to_string());
                 }
@@ -85,5 +91,13 @@ pub fn serial_write(state: State<'_, SerialState>, data: String) -> Result<(), S
             .write_all(data.as_bytes())
             .map_err(|e| e.to_string()),
         None => Err("The Serial Monitor is not connected.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn serial_write_bytes(state: State<'_, SerialState>, data: Vec<u8>) -> Result<(), String> {
+    match &mut *state.0.lock().unwrap() {
+        Some(conn) => conn.writer.write_all(&data).map_err(|e| e.to_string()),
+        None => Err("The board is not connected.".into()),
     }
 }

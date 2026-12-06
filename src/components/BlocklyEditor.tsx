@@ -12,16 +12,20 @@ type Props = {
   dark: boolean;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
+  /** Called when a block is clicked (not dragged). */
+  onBlockClick?: (block: Blockly.BlockSvg) => void;
 };
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, onChange },
+  { initial, dark, onChange, onBlockClick },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const ws = useRef<Blockly.WorkspaceSvg | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onBlockClickRef = useRef(onBlockClick);
+  onBlockClickRef.current = onBlockClick;
 
   useImperativeHandle(ref, () => ({
     load(json) {
@@ -60,6 +64,12 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     // Grey out blocks that aren't inside "when Arduino starts" or "forever".
     workspace.addChangeListener(Blockly.Events.disableOrphans);
     workspace.addChangeListener((e: Blockly.Events.Abstract) => {
+      if (e.type === Blockly.Events.CLICK) {
+        const click = e as Blockly.Events.Click;
+        const block = click.targetType === 'block' && click.blockId ? workspace.getBlockById(click.blockId) : null;
+        if (block) onBlockClickRef.current?.(block);
+        return;
+      }
       if (e.isUiEvent) return;
       onChangeRef.current(workspace);
     });
