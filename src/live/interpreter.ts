@@ -4,7 +4,7 @@
  * the block that is running and stop at any moment.
  */
 import type * as BlocklyTypes from 'blockly/core';
-import type { Firmata } from './firmata';
+import type { LiveBoard } from './board';
 
 type Block = BlocklyTypes.Block;
 type Value = number | boolean | string;
@@ -31,19 +31,20 @@ const toNumber = (v: Value) => (typeof v === 'number' ? v : typeof v === 'boolea
 const toText = (v: Value) => (typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
 const isTruthy = (v: Value) => (typeof v === 'string' ? v.length > 0 : Boolean(v));
 
-const UNSUPPORTED: Record<string, string> = {
-  lcd_setup: 'The LCD screen',
-  lcd_print: 'The LCD screen',
-  lcd_set_cursor: 'The LCD screen',
-  lcd_clear: 'The LCD screen',
-  ir_setup: 'The IR remote',
-  ir_button: 'The IR remote',
-  ir_button_21: 'The IR remote',
-  ir_code_pressed: 'The IR remote',
-  ir_any: 'The IR remote',
-  ir_last_code: 'The IR remote',
-  tone_play: 'Sound',
-  tone_stop: 'Sound',
+/** Blocks that need a part Firmata can't drive; the simulator can. */
+const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound'; what: string }> = {
+  lcd_setup: { part: 'lcd', what: 'The LCD screen' },
+  lcd_print: { part: 'lcd', what: 'The LCD screen' },
+  lcd_set_cursor: { part: 'lcd', what: 'The LCD screen' },
+  lcd_clear: { part: 'lcd', what: 'The LCD screen' },
+  ir_setup: { part: 'ir', what: 'The IR remote' },
+  ir_button: { part: 'ir', what: 'The IR remote' },
+  ir_button_21: { part: 'ir', what: 'The IR remote' },
+  ir_code_pressed: { part: 'ir', what: 'The IR remote' },
+  ir_any: { part: 'ir', what: 'The IR remote' },
+  ir_last_code: { part: 'ir', what: 'The IR remote' },
+  tone_play: { part: 'sound', what: 'Sound' },
+  tone_stop: { part: 'sound', what: 'Sound' },
 };
 
 export class LiveRunner {
@@ -52,7 +53,7 @@ export class LiveRunner {
   private started = Date.now();
 
   constructor(
-    private board: Firmata,
+    private board: LiveBoard,
     private hooks: RunnerHooks = {},
   ) {}
 
@@ -108,8 +109,12 @@ export class LiveRunner {
   private checkSupported(roots: Block[]) {
     for (const root of roots) {
       for (const b of root.getDescendants(false)) {
-        const what = UNSUPPORTED[b.type];
-        if (what) throw new LiveUnsupported(`${what} only works in Upload mode. Switch to Upload to use it.`);
+        const need = NEEDS[b.type];
+        if (need && !this.board[need.part]) {
+          throw new LiveUnsupported(
+            `${need.what} only works in Upload mode or the Simulator. Switch to Upload to use it on the board.`,
+          );
+        }
       }
     }
   }
@@ -172,6 +177,33 @@ export class LiveRunner {
         const amount = await this.num(b, 'AMOUNT', 1);
         return this.wait(b.getFieldValue('UNIT') === 'S' ? amount * 1000 : amount);
       }
+      case 'lcd_setup': {
+        const p = (f: string) => board.pinNumber(b.getFieldValue(f));
+        board.lcd!.setup({ RS: p('RS'), EN: p('EN'), D4: p('D4'), D5: p('D5'), D6: p('D6'), D7: p('D7') });
+        return;
+      }
+      case 'lcd_print':
+        board.lcd!.print(toText(await this.valueOf(b, 'TEXT', '')));
+        return;
+      case 'lcd_set_cursor':
+        board.lcd!.setCursor(Math.trunc(await this.num(b, 'COL')), Math.trunc(await this.num(b, 'ROW')));
+        return;
+      case 'lcd_clear':
+        board.lcd!.clear();
+        return;
+      case 'ir_setup':
+        board.ir!.setup(pin());
+        return;
+      case 'tone_play': {
+        const hz = await this.num(b, 'FREQ', 440);
+        const ms = Math.max(0, await this.num(b, 'DURATION', 500));
+        board.sound!.play(pin(), hz, ms);
+        // Like the uploaded program, wait so notes in a row play one after another.
+        return this.wait(ms);
+      }
+      case 'tone_stop':
+        board.sound!.stop(pin());
+        return;
       case 'serial_print':
         this.hooks.print?.(toText(await this.valueOf(b, 'TEXT', '')) + '\n');
         return;
@@ -268,6 +300,15 @@ export class LiveRunner {
       }
       case 'time_millis':
         return Date.now() - this.started;
+      case 'ir_button':
+      case 'ir_button_21':
+        return board.ir!.pressed(Number(b.getFieldValue('CODE')));
+      case 'ir_code_pressed':
+        return board.ir!.pressed(await this.num(b, 'CODE'));
+      case 'ir_any':
+        return board.ir!.anyPressed();
+      case 'ir_last_code':
+        return board.ir!.lastCode();
       case 'logic_compare': {
         const a = await this.valueOf(b, 'A');
         const c = await this.valueOf(b, 'B');

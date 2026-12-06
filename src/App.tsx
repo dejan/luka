@@ -1,4 +1,5 @@
 import {
+  Box,
   BookOpen,
   CheckCheck,
   Code2,
@@ -15,7 +16,7 @@ import {
   Usb,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
@@ -49,10 +50,17 @@ import {
 } from '@/lib/backend';
 import { LiveRunner, LiveUnsupported } from '@/live/interpreter';
 import { LiveSession, NeedsFirmata } from '@/live/session';
+import type { LiveBoard } from '@/live/board';
+import { SimBoard } from '@/sim/board';
+import { type Part, partsFromWorkspace, partsKey, SENSOR_DEFAULTS } from '@/sim/parts';
+import { useSimSound } from '@/sim/sound';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
+
+// three.js is big, so the 3D view only loads when the Simulator is opened.
+const SimulatorPanel = lazy(() => import('@/sim/SimulatorPanel').then((m) => ({ default: m.SimulatorPanel })));
 
 function loadAutosave() {
   try {
@@ -88,21 +96,45 @@ export default function App() {
   const busy = status.kind === 'busy';
 
   // Live mode: the board runs StandardFirmata and blocks run from the computer.
-  const [mode, setMode] = useState<'upload' | 'live'>('upload');
+  // Simulator: the same, but against a pretend board drawn in 3D.
+  const [mode, setMode] = useState<Mode>('upload');
   const [live, setLive] = useState<LiveSession | null>(null);
   const [running, setRunning] = useState(false);
   const [liveText, setLiveText] = useState('');
   const runner = useRef<{ runner: LiveRunner; rootId: string | null } | null>(null);
+
+  const sim = useMemo(() => new SimBoard(board), [board]);
+  const [simParts, setSimParts] = useState<Part[]>([]);
+  const [simSound, setSimSound] = useState(true);
+  useSimSound(sim, simSound && mode === 'sim');
+  const updateSimParts = useCallback(
+    (ws: Blockly.Workspace) => {
+      const next = partsFromWorkspace(ws, board);
+      setSimParts((current) => (partsKey(current) === partsKey(next) ? current : next));
+    },
+    [board],
+  );
+  // Sensors start at a sensible reading: knob in the middle, a lit room, 22 °C.
+  useEffect(() => {
+    for (const p of simParts) {
+      if (p.kind === 'sensor' && !sim.hasAnalog(p.pin)) sim.setAnalog(p.pin, SENSOR_DEFAULTS[p.sensor]);
+    }
+  }, [sim, simParts]);
+  useEffect(() => {
+    const ws = editor.current?.workspace();
+    if (ws) updateSimParts(ws);
+  }, [updateSimParts]);
 
   // ── Code generation + autosave ────────────────────────────────────
   // The workspace as last loaded or saved; "dirty" means it differs from this.
   const baseline = useRef<string | null>(null);
   const handleChange = useCallback((ws: Blockly.WorkspaceSvg) => {
     setCode(arduinoGenerator.generateSketch(ws));
+    updateSimParts(ws);
     const current = JSON.stringify(Blockly.serialization.workspaces.save(ws));
     if (baseline.current === null) baseline.current = current;
     setDirty(current !== baseline.current);
-  }, []);
+  }, [updateSimParts]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -294,7 +326,8 @@ export default function App() {
     runner.current?.runner.stop();
     runner.current = null;
     setRunning(false);
-    await live?.resetPins();
+    if (mode === 'sim') sim.reset();
+    else await live?.resetPins();
   }
 
   async function disconnectLive() {
@@ -305,22 +338,37 @@ export default function App() {
     setLive(null);
   }
 
-  async function switchMode(next: 'upload' | 'live') {
+  async function switchMode(next: Mode) {
     if (next === mode) return;
     if (mode === 'live') await disconnectLive();
+    if (mode === 'sim') {
+      runner.current?.runner.stop();
+      runner.current = null;
+      setRunning(false);
+      sim.reset();
+      if (tab === 'sim') setTab('code');
+    }
     if (next === 'live' && serialConnected) {
       await serialClose();
       setSerialConnected(false);
     }
+    if (next === 'sim') {
+      setTab('sim');
+      setPanelWidth((w) => Math.max(w, window.innerWidth * 0.5));
+    }
     setMode(next);
   }
 
+  /** The board blocks run against: the simulator, or the real one in Live mode. */
+  const activeBoard: LiveBoard | null = mode === 'sim' ? sim : (live?.firmata ?? null);
+
   /** Starts a run; any run already going is stopped first. */
   async function startRun(rootId: string | null, run: (r: LiveRunner) => Promise<unknown>) {
-    if (!live) return;
+    if (!activeBoard) return;
     runner.current?.runner.stop();
+    if (!rootId && mode === 'sim') sim.reset(); // Run starts the pretend board fresh, like a real restart
     const ws = editor.current?.workspace();
-    const r = new LiveRunner(live.firmata, {
+    const r = new LiveRunner(activeBoard, {
       highlight: (id) => ws?.highlightBlock(id),
       print: (text) => setLiveText((t) => (t + text).slice(-100_000)),
     });
@@ -344,7 +392,7 @@ export default function App() {
   }
 
   function handleBlockClick(block: Blockly.BlockSvg) {
-    if (mode !== 'live' || !live) return;
+    if (mode === 'upload' || !activeBoard) return;
     const root = block.getRootBlock();
     // Clicking the stack that is running stops it, like Scratch.
     if (runner.current && runner.current.rootId === root.id) {
@@ -463,7 +511,7 @@ export default function App() {
             </IconButton>
 
             <div className="flex rounded-lg bg-muted p-[3px]" role="radiogroup" aria-label="Mode">
-              {(['upload', 'live'] as const).map((m) => (
+              {(['upload', 'live', 'sim'] as const).map((m) => (
                 <button
                   key={m}
                   role="radio"
@@ -483,8 +531,8 @@ export default function App() {
                     />
                   )}
                   <span className="relative flex items-center gap-1.5">
-                    {m === 'upload' ? <Upload className="size-4" /> : <Zap className="size-4" />}
-                    {m === 'upload' ? 'Upload' : 'Live'}
+                    {MODE_ICONS[m]}
+                    {MODE_LABELS[m]}
                   </span>
                 </button>
               ))}
@@ -508,7 +556,7 @@ export default function App() {
                   </Button>
                 </motion.div>
               </>
-            ) : !live ? (
+            ) : mode === 'live' && !live ? (
               <motion.div whileHover={{ scale: busy ? 1 : 1.04 }} whileTap={{ scale: 0.95 }}>
                 <Button size="lg" onClick={connectLive} disabled={busy}>
                   <Zap className="size-5" />
@@ -517,9 +565,11 @@ export default function App() {
               </motion.div>
             ) : (
               <>
-                <IconButton label="Disconnect" onClick={disconnectLive}>
-                  <Unplug />
-                </IconButton>
+                {mode === 'live' && (
+                  <IconButton label="Disconnect" onClick={disconnectLive}>
+                    <Unplug />
+                  </IconButton>
+                )}
                 {running ? (
                   <Button variant="destructive" size="lg" onClick={stopRunning}>
                     <Square className="size-5 fill-current" />
@@ -549,14 +599,18 @@ export default function App() {
               onBlockClick={handleBlockClick}
             />
             <AnimatePresence>
-              {mode === 'live' && (
+              {mode !== 'upload' && (
                 <motion.div
                   initial={{ y: -20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: -20, opacity: 0 }}
                   className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full border bg-card/95 px-4 py-1.5 text-sm font-bold shadow-md"
                 >
-                  {live
+                  {mode === 'sim'
+                    ? running
+                      ? '🧊 Running in the simulator… click the block again or press Stop to stop'
+                      : '🧊 Simulator: click any block or press Run, no Arduino needed'
+                    : live
                     ? running
                       ? '⚡ Running on the Arduino… click the block again or press Stop to stop'
                       : '⚡ Live: click any block to run it on the Arduino right now'
@@ -572,6 +626,11 @@ export default function App() {
           <aside style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-card">
             <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
               <TabsList className="m-2 mb-1 self-start">
+                {mode === 'sim' && (
+                  <TabsTrigger value="sim">
+                    <Box /> Simulator
+                  </TabsTrigger>
+                )}
                 <TabsTrigger value="code">
                   <Code2 /> Code
                 </TabsTrigger>
@@ -580,6 +639,13 @@ export default function App() {
                   {serialConnected && <span className="size-2 rounded-full bg-success" />}
                 </TabsTrigger>
               </TabsList>
+              {mode === 'sim' && (
+                <TabsContent value="sim" forceMount hidden={tab !== 'sim'} className="min-h-0">
+                  <Suspense fallback={<div className="p-4 text-sm font-semibold text-muted-foreground">Building the 3D board…</div>}>
+                    <SimulatorPanel board={sim} parts={simParts} dark={dark} sound={simSound} setSound={setSimSound} />
+                  </Suspense>
+                </TabsContent>
+              )}
               <TabsContent value="code" className="min-h-0">
                 <CodePanel code={code} />
               </TabsContent>
@@ -588,7 +654,7 @@ export default function App() {
                   port={port}
                   connected={serialConnected}
                   setConnected={setSerialConnected}
-                  live={mode === 'live' ? { text: liveText, clear: () => setLiveText('') } : undefined}
+                  live={mode !== 'upload' ? { text: liveText, clear: () => setLiveText('') } : undefined}
                 />
               </TabsContent>
             </Tabs>
@@ -606,6 +672,14 @@ export default function App() {
     </TooltipProvider>
   );
 }
+
+type Mode = 'upload' | 'live' | 'sim';
+const MODE_LABELS: Record<Mode, string> = { upload: 'Upload', live: 'Live', sim: 'Simulator' };
+const MODE_ICONS: Record<Mode, React.ReactNode> = {
+  upload: <Upload className="size-4" />,
+  live: <Zap className="size-4" />,
+  sim: <Box className="size-4" />,
+};
 
 function IconButton({
   label,

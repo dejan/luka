@@ -14,6 +14,13 @@ bundled with the app.
   click) and drives the pins over USB. Lights, pins, buttons, sensors, servo,
   wait, loops, logic, math and variables work live; the LCD, IR remote and
   sound blocks need Upload mode.
+- **Simulator**: no Arduino or parts at hand? Switch to Simulator and press
+  Run. A 3D Arduino Uno (three.js) runs the blocks, and the parts the program
+  uses (LEDs, buttons, knob, light and temperature sensors, servo, buzzer, LCD
+  screen, IR receiver) appear on a breadboard, already wired to the right pins.
+  Click the buttons and turn the knob in 3D, or use the sliders and the
+  on-screen remote. Every block works here, including the LCD, sound and IR
+  remote, and it runs in the browser too (`bun run dev`).
 - **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
@@ -73,10 +80,11 @@ Install the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
 [Rust](https://rustup.rs), then run steps 2 to 4 above.
 
 `bun run dev` runs only the web UI in a browser, which is handy for working on
-blocks and layout; uploading and the Serial Monitor need the desktop app.
+blocks and layout; uploading, Live mode and the Serial Monitor need the desktop app, but the
+Simulator works in the browser.
 
 ```bash
-bun test                       # code generator tests
+bun test                       # code generator, Live mode and simulator tests
 bun run setup:arduino --verify # also compiles every example and every block with arduino-cli
 bun tauri build                # build the installer for this OS (.dmg on macOS, .exe on Windows)
 ```
@@ -96,7 +104,12 @@ src/App.tsx                main screen
 src/lib/backend.ts         calls into Rust (falls back gracefully in a browser)
 src-tauri/src/arduino.rs   port detection, compile + upload via the arduino-cli sidecar
 src/live/firmata.ts        Firmata protocol client (Live mode)
-src/live/interpreter.ts    runs blocks directly against the board (Live mode)
+src/live/interpreter.ts    runs blocks directly against the board (Live mode and Simulator)
+src/live/board.ts          what the interpreter needs from a board, real or simulated
+src/sim/board.ts           the pretend Uno: pins, servo, LCD, buzzer, IR remote
+src/sim/parts.ts           works out which parts a program uses and their pins
+src/sim/scene.ts           the three.js scene: Uno, breadboard, parts and wires
+src/sim/SimulatorPanel.tsx the Simulator tab, with sliders and the on-screen remote
 src-tauri/src/serial.rs    serial monitor and the Live mode USB link
 scripts/setup-arduino.ts   fetches and installs the bundled Arduino tools
 ```
