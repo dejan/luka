@@ -122,3 +122,11 @@ test('remote control LED uses the mini remote arrows', () => {
   expect(code).toContain('if (irPressed(24)) {');
   expect(code).toContain('if (irPressed(82)) {');
 });
+
+test('fade example drives brightness from the loop variable', () => {
+  const code = sketchFor(examples.find((e) => e.id === 'fade')!.workspace);
+  expect(code).toContain('long i = 0;');
+  expect(code).toContain('for (i = 0; i <= 100; i += 5) {');
+  expect(code).toContain('for (i = 100; i >= 0; i -= 5) {');
+  expect(code).toContain('analogWrite(9, map(constrain(i, 0, 100), 0, 100, 0, 255));');
+});

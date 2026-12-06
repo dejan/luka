@@ -373,7 +373,16 @@ g.forBlock['controls_for'] = (block: B) => {
   const to = value(block, 'TO', Order.ASSIGNMENT);
   const by = value(block, 'BY', Order.ASSIGNMENT, '1');
   const body = g.statementToCode(block, 'DO');
-  // Count up or down depending on which end is bigger, like Scratch.
+  // With plain numbers the direction is known, so keep the code readable.
+  const isNum = (x: string) => /^-?\d+(\.\d+)?$/.test(x);
+  if (isNum(from) && isNum(to) && isNum(by)) {
+    const up = Number(from) <= Number(to);
+    const step = Math.abs(Number(by)) || 1;
+    return (
+      `for (${v} = ${from}; ${v} ${up ? '<=' : '>='} ${to}; ${v} ${up ? '+=' : '-='} ${step}) {\n${body}}\n`
+    );
+  }
+  // Otherwise count up or down depending on which end is bigger, like Scratch.
   return (
     `for (${v} = ${from}; (${from} <= ${to}) ? ${v} <= ${to} : ${v} >= ${to}; ` +
     `${v} += (${from} <= ${to}) ? abs(${by}) : -abs(${by})) {\n${body}}\n`

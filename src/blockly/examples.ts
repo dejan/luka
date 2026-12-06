@@ -49,6 +49,21 @@ const wait = (seconds: number): BlockJson => ({
   fields: { UNIT: 'S' },
 });
 
+/** count with i from → to by 5: set LED on pin 9 brightness i, wait 30 ms */
+const fadeLoop = (from: number, to: number): BlockJson => ({
+  type: 'controls_for',
+  fields: { VAR: { id: 'var-i' } },
+  inputs: {
+    FROM: n(from),
+    TO: n(to),
+    BY: n(5),
+    DO: chain(
+      { type: 'led_brightness', fields: { PIN: '9' }, inputs: { VALUE: { ...n(0), ...v('var-i') } } },
+      { type: 'time_wait', inputs: { AMOUNT: n(30) }, fields: { UNIT: 'MS' } },
+    )!,
+  },
+});
+
 export type Example = { id: string; name: string; emoji: string; description: string; workspace: object };
 
 export const examples: Example[] = [
@@ -79,6 +94,22 @@ export const examples: Example[] = [
             led('3', 'HIGH'), wait(1), led('3', 'LOW'),
             led('2', 'HIGH'), wait(3), led('2', 'LOW'),
           ],
+        ),
+      },
+    },
+  },
+  {
+    id: 'fade',
+    name: 'Fade an LED',
+    emoji: '🌗',
+    description: 'An LED on pin 9 slowly gets brighter, then dimmer, using the "count with i" loop.',
+    workspace: {
+      variables: [{ name: 'i', id: 'var-i' }],
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [],
+          [fadeLoop(0, 100), fadeLoop(100, 0)],
         ),
       },
     },

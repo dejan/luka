@@ -17,7 +17,7 @@ bundled with the app.
 - **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
-- **Examples** for the starter kit: Blink, Traffic light, Button and LED,
+- **Examples** for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
   Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
 
 ## Blocks
