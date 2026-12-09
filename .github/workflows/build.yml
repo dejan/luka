@@ -3,8 +3,15 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   pull_request:
+    paths-ignore: ['**.md']
   workflow_dispatch:
+
+# A newer push to the same branch or PR cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -16,8 +23,11 @@ jobs:
       - run: bun test
       - run: bun run build
 
+  # macOS runners bill at about 10x Linux, so the desktop bundles are built
+  # only on pushes to main and manual runs, not on every pull request.
   desktop:
     needs: test
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -49,3 +59,5 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
           if-no-files-found: error
+          # Installers are ~100 MB each; keep them a week instead of the 90-day default.
+          retention-days: 7
