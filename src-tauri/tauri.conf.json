@@ -16,13 +16,7 @@
         "width": 1360,
         "height": 860,
         "minWidth": 1000,
-        "minHeight": 640,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "trafficLightPosition": {
-          "x": 16,
-          "y": 21
-        }
+        "minHeight": 640
       }
     ],
     "security": {
@@ -31,11 +25,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": [
-      "dmg",
-      "app",
-      "nsis"
-    ],
+    "targets": ["dmg", "app", "nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -43,21 +33,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "externalBin": [
-      "binaries/arduino-cli"
-    ],
+    "externalBin": ["binaries/arduino-cli"],
     "resources": {
       "resources/arduino-data/": "arduino-data/"
     },
     "category": "Education",
     "shortDescription": "Program your Arduino with blocks",
-    "macOS": {
-      "minimumSystemVersion": "11.0"
-    },
-    "windows": {
-      "nsis": {
-        "installMode": "currentUser"
-      }
-    }
+    "macOS": { "minimumSystemVersion": "11.0" },
+    "windows": { "nsis": { "installMode": "currentUser" } }
   }
 }

@@ -19,9 +19,6 @@ const categories = toolbox.contents.filter((c): c is typeof c & Category => c.ki
  */
 export const SIDEBAR_SCALE = 0.6;
 
-/** Height in pixels of the sidebar's toolbar (search, collapse all) above the blocks. */
-export const SIDEBAR_TOOLBAR = 40;
-
 /** Space above the first section, in sidebar units. */
 const TOP_GAP = 6;
 
@@ -119,7 +116,6 @@ export const sectionNames = categories.map((c) => c.name);
 /**
  * The flyout that draws the sidebar. Compared with Blockly's vertical flyout it
  * - draws blocks at a fixed small scale, whatever the workspace zoom,
- * - starts SIDEBAR_TOOLBAR pixels down, leaving the top to the sidebar's toolbar,
  * - can be made wider than its blocks (the user dragged its edge), but never narrower,
  * - can be hidden, giving the workspace the whole width.
  */
@@ -169,24 +165,6 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
       this.targetWorkspace.resizeContents();
       this.targetWorkspace.recordDragTargets();
     }
-    this.report();
-  }
-
-  override getY() {
-    return SIDEBAR_TOOLBAR;
-  }
-
-  override position() {
-    if (!this.isVisible() || !this.targetWorkspace.isVisible()) return;
-    super.position();
-    // Below the toolbar: shorter by its height, so the last blocks can still be scrolled to.
-    const height = Math.max(this.targetWorkspace.getMetricsManager().getViewMetrics().height - SIDEBAR_TOOLBAR, 0);
-    this.height_ = height;
-    (this as unknown as { setBackgroundPath(w: number, h: number): void }).setBackgroundPath(
-      this.width_ - this.CORNER_RADIUS,
-      height - 2 * this.CORNER_RADIUS,
-    );
-    this.positionAt_(this.width_, height, this.getX(), this.getY());
     this.report();
   }
 
