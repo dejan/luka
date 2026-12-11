@@ -668,6 +668,7 @@ export default function App() {
             {virtual ? (
               <SimulatorView
                 ed={simEditor}
+                dark={dark}
                 running={running}
                 onPower={(on) => (on ? runVirtual() : stopVirtual())}
                 sound={simSound}

@@ -1,5 +1,5 @@
 import { Cable, Hand, Maximize, MousePointer2, Power, RotateCw, Sparkles, Trash2, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { confirmDialog } from '@/lib/backend';
@@ -27,7 +27,12 @@ type ViewProps = {
   onPower: (on: boolean) => void;
   sound: boolean;
   setSound: (on: boolean) => void;
+  dark: boolean;
 };
+
+// three.js is big: load the 3D view only when it's first shown.
+const View3D = lazy(() => import('./View3D'));
+const VIEW_KEY = 'diagrammatic.sim.view';
 
 /** TMP36: 10 mV per °C with 500 mV at 0 °C, read by a 10-bit, 5 V converter. */
 const celsiusFromRaw = (raw: number) => Math.round(((raw * 5) / 1024 - 0.5) * 100);
@@ -165,23 +170,43 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   };
 }
 
-export function SimulatorView({ ed, running, onPower, sound, setSound }: ViewProps) {
+export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: ViewProps) {
+  const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
+  useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view">
-        <Board2D
-          ref={view}
-          board={board}
-          snap={snap}
-          circuit={circuit}
-          tool={tool}
-          selected={selected}
-          onChange={setCircuit}
-          onSelect={setSelected}
-          onHover={setHover}
-          onPending={setPending}
-        />
+        {mode3d ? (
+          <Suspense fallback={null}>
+          <View3D
+            ref={view}
+            board={board}
+            snap={snap}
+            circuit={circuit}
+            dark={dark}
+            tool={tool}
+            selected={selected}
+            onChange={setCircuit}
+            onSelect={setSelected}
+            onHover={setHover}
+            onPending={setPending}
+          />
+          </Suspense>
+        ) : (
+          <Board2D
+            ref={view}
+            board={board}
+            snap={snap}
+            circuit={circuit}
+            tool={tool}
+            selected={selected}
+            onChange={setCircuit}
+            onSelect={setSelected}
+            onHover={setHover}
+            onPending={setPending}
+          />
+        )}
 
 
         {/* Power, sound and fit float over the bottom-left corner of the board. */}
@@ -202,6 +227,17 @@ export function SimulatorView({ ed, running, onPower, sound, setSound }: ViewPro
           <Tip label={sound ? 'Mute the buzzer' : 'Turn the buzzer sound on'} side="right">
             <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label={sound ? 'Mute' : 'Sound on'} onClick={() => setSound(!sound)}>
               {sound ? <Volume2 /> : <VolumeX />}
+            </Button>
+          </Tip>
+          <Tip label={mode3d ? 'Show in 2D' : 'Show in 3D'} side="right">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-[11px] font-semibold text-muted-foreground"
+              aria-label={mode3d ? 'Show in 2D' : 'Show in 3D'}
+              onClick={() => setMode3d(!mode3d)}
+            >
+              {mode3d ? '2D' : '3D'}
             </Button>
           </Tip>
           <Tip label="Fit to view" side="right">
