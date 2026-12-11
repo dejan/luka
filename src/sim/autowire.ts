@@ -1,0 +1,181 @@
+/**
+ * "Wire it for me": builds a correct circuit, the way the kit book does it,
+ * for the parts a program uses. Kids can copy it onto a real breadboard.
+ */
+import {
+  BB_COLS,
+  BB_X,
+  BB_W,
+  BB_D,
+  type Circuit,
+  type CircuitPart,
+  type Hole,
+  holeExists,
+  holeRef,
+  legHoles,
+  newId,
+  padRef,
+  unoPinName,
+  type Wire,
+} from './circuit';
+import type { Part } from './parts';
+
+export const WIRE = {
+  red: 0xd62828,
+  black: 0x1b1b1b,
+  signal: [0xf97316, 0x22c55e, 0x3b82f6, 0xeab308, 0xa855f7, 0x06b6d4, 0xec4899, 0x84cc16],
+};
+
+// Rows (see circuit.ts): 0 top +, 1 top −, 2–6 a–e, 7–11 f–j, 12 bottom −, 13 bottom +.
+const TOP_PLUS = 0;
+const TOP_GND = 1;
+const BOTTOM_GND = 12;
+const BOTTOM_PLUS = 13;
+
+export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
+  const circuit: Circuit = { parts: [], wires: [] };
+  const used = new Set<string>();
+  let signalColor = 0;
+  const nextColor = () => WIRE.signal[signalColor++ % WIRE.signal.length];
+
+  const wire = (a: string, b: string, color: number) => {
+    const w: Wire = { id: newId('wire'), a, b, color };
+    circuit.wires.push(w);
+    if (a.startsWith('bb:')) used.add(a);
+    if (b.startsWith('bb:')) used.add(b);
+  };
+  const part = (p: Omit<CircuitPart, 'id'>) => {
+    const full = { ...p, id: newId(p.kind) } as CircuitPart;
+    circuit.parts.push(full);
+    return full;
+  };
+  const take = (h: Hole) => {
+    used.add(holeRef(h));
+    return h;
+  };
+  /** The free rail hole nearest a column (rails skip every sixth hole). */
+  const railHole = (row: number, near: number): Hole => {
+    for (let d = 0; d < BB_COLS; d++) {
+      for (const c of [near + d, near - d]) {
+        if (holeExists(c, row) && !used.has(holeRef({ c, r: row }))) return take({ c, r: row });
+      }
+    }
+    return { c: near, r: row };
+  };
+  const toRail = (from: Hole, row: number) => wire(holeRef(take(from)), holeRef(railHole(row, from.c)), row === TOP_PLUS || row === BOTTOM_PLUS ? WIRE.red : WIRE.black);
+  const toPin = (pin: number, h: Hole) => wire(`uno:${unoPinName(pin, analogOffset)}`, holeRef(take(h)), nextColor());
+  const resistor = (ohms: number, at: Hole, to: Hole) => {
+    take(at);
+    take(to);
+    part({ kind: 'resistor', ohms, at, to });
+  };
+  const legsTaken = (p: CircuitPart) => {
+    for (const h of legHolesOf(p)) take(h);
+  };
+
+  let col = 2;
+  let topRails = { plus: false, gnd: false };
+
+  for (const p of parts) {
+    const c = col;
+    switch (p.kind) {
+      case 'led': {
+        // pin → + leg (long); − leg (short) → 220 Ω → a wire to the top GND rail
+        legsTaken(part({ kind: 'led', color: p.color, at: { c, r: 4 } }));
+        toPin(p.pin, { c, r: 2 });
+        resistor(220, { c: c + 1, r: 3 }, { c: c + 4, r: 3 });
+        toRail({ c: c + 4, r: 2 }, TOP_GND);
+        topRails.gnd = true;
+        col += 6;
+        break;
+      }
+      case 'buzzer': {
+        legsTaken(part({ kind: 'buzzer', at: { c, r: 4 } }));
+        toPin(p.pin, { c, r: 2 });
+        toRail({ c: c + 3, r: 2 }, TOP_GND);
+        topRails.gnd = true;
+        col += 6;
+        break;
+      }
+      case 'button': {
+        // straddles the middle gap: side 1 in column c, side 2 in column c+2
+        legsTaken(part({ kind: 'button', at: { c, r: 6 } }));
+        toPin(p.pin, { c: c + 2, r: 2 });
+        if (p.pullup) {
+          // INPUT_PULLUP: pressing joins the pin to GND
+          toRail({ c, r: 3 }, TOP_GND);
+          topRails.gnd = true;
+        } else {
+          // kit wiring: pressing joins the pin to 5V; a 10k resistor holds it at GND otherwise
+          toRail({ c, r: 3 }, TOP_PLUS);
+          topRails.plus = true;
+          resistor(10000, { c: c + 2, r: 10 }, railHole(BOTTOM_GND, c + 2));
+        }
+        col += 5;
+        break;
+      }
+      case 'sensor': {
+        if (p.sensor === 'LIGHT') {
+          // 5V → light sensor → pin row, with a 10k resistor from that row to GND
+          legsTaken(part({ kind: 'ldr', at: { c, r: 8 } }));
+          toRail({ c, r: 10 }, BOTTOM_PLUS);
+          toPin(p.pin, { c: c + 2, r: 7 });
+          resistor(10000, { c: c + 2, r: 10 }, railHole(BOTTOM_GND, c + 2));
+        } else {
+          // knob: outside legs to 5V and GND, middle to the pin. TMP36: +, out, −.
+          legsTaken(part({ kind: p.sensor === 'POT' ? 'pot' : 'tmp36', at: { c, r: 8 } }));
+          toRail({ c, r: 10 }, BOTTOM_PLUS);
+          toPin(p.pin, { c: c + 1, r: 7 });
+          toRail({ c: c + 2, r: 10 }, BOTTOM_GND);
+        }
+        col += 5;
+        break;
+      }
+      case 'ir': {
+        legsTaken(part({ kind: 'ir', at: { c, r: 8 } }));
+        toPin(p.pin, { c, r: 7 });
+        toRail({ c: c + 1, r: 10 }, BOTTOM_PLUS);
+        toRail({ c: c + 2, r: 10 }, BOTTOM_GND);
+        col += 5;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  const servos = parts.filter((p) => p.kind === 'servo');
+  servos.forEach((p, i) => {
+    if (p.kind !== 'servo') return;
+    const s = part({ kind: 'servo', pos: { x: BB_X + 2 + i * 4, z: BB_D + 2.6 } });
+    wire(padRef(s.id, 'signal'), `uno:${unoPinName(p.pin, analogOffset)}`, 0xf97316);
+    wire(padRef(s.id, '+'), holeRef(railHole(BOTTOM_PLUS, 2 + i * 15)), WIRE.red);
+    wire(padRef(s.id, '−'), holeRef(railHole(BOTTOM_GND, 2 + i * 15)), 0x5b3a1a);
+  });
+
+  const lcdPart = parts.find((p) => p.kind === 'lcd');
+  if (lcdPart && lcdPart.kind === 'lcd') {
+    const l = part({ kind: 'lcd', pos: { x: BB_X + BB_W / 2, z: -2.6 } });
+    const near = Math.floor(BB_COLS / 2);
+    for (const pad of ['VSS', 'V0', 'RW', 'K']) wire(padRef(l.id, pad), holeRef(railHole(TOP_GND, near)), WIRE.black);
+    for (const pad of ['VDD', 'A']) wire(padRef(l.id, pad), holeRef(railHole(TOP_PLUS, near)), WIRE.red);
+    const pins = lcdPart.pins;
+    for (const [pad, pin] of [['RS', pins.RS], ['E', pins.EN], ['D4', pins.D4], ['D5', pins.D5], ['D6', pins.D6], ['D7', pins.D7]] as const) {
+      wire(padRef(l.id, pad), `uno:${unoPinName(pin, analogOffset)}`, nextColor());
+    }
+    topRails = { plus: true, gnd: true };
+  }
+
+  if (circuit.parts.length > 0) {
+    // The Uno's 5V and GND go to the bottom rails, which are right next to its power pins.
+    wire('uno:GND1', holeRef(railHole(BOTTOM_GND, 0)), WIRE.black);
+    wire('uno:5V', holeRef(railHole(BOTTOM_PLUS, 0)), WIRE.red);
+    // Bridges from the bottom rails to the top ones, at the far right end.
+    const end = Math.min(BB_COLS - 2, col + 1);
+    if (topRails.gnd) wire(holeRef(railHole(BOTTOM_GND, end)), holeRef(railHole(TOP_GND, end)), WIRE.black);
+    if (topRails.plus) wire(holeRef(railHole(BOTTOM_PLUS, end - 1)), holeRef(railHole(TOP_PLUS, end - 1)), WIRE.red);
+  }
+  return circuit;
+}
+
+const legHolesOf = (p: CircuitPart) => legHoles(p).map((l) => l.hole);

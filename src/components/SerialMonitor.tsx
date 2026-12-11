@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { isDesktop, onSerialClosed, onSerialData, serialClose, serialOpen, serialWrite } from '@/lib/backend';
+import { onSimSerial } from '@/sim/serial';
 
 const BAUDS = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 const MAX_CHARS = 100_000;
@@ -11,9 +12,11 @@ type Props = {
   port: string | null;
   connected: boolean;
   setConnected: (v: boolean) => void;
+  /** Show what the virtual Arduino sends instead of a USB port. */
+  virtual?: boolean;
 };
 
-export function SerialMonitor({ port, connected, setConnected }: Props) {
+export function SerialMonitor({ port, connected, setConnected, virtual }: Props) {
   const [baud, setBaud] = useState(9600);
   const [text, setText] = useState('');
   const [input, setInput] = useState('');
@@ -33,6 +36,8 @@ export function SerialMonitor({ port, connected, setConnected }: Props) {
       closed.then((u) => u());
     };
   }, [setConnected]);
+
+  useEffect(() => onSimSerial((chunk) => setText((t) => (t + chunk).slice(-MAX_CHARS))), []);
 
   useEffect(() => {
     const el = scroller.current;
@@ -64,6 +69,10 @@ export function SerialMonitor({ port, connected, setConnected }: Props) {
   return (
     <div className="flex h-full flex-col gap-2 p-3 pt-1">
       <div className="flex items-center gap-2">
+        {virtual ? (
+          <span className="text-xs text-muted-foreground">From the virtual Arduino</span>
+        ) : (
+          <>
         <Button
           size="sm"
           variant={connected ? 'secondary' : 'default'}
@@ -85,12 +94,14 @@ export function SerialMonitor({ port, connected, setConnected }: Props) {
             ))}
           </SelectContent>
         </Select>
+          </>
+        )}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setText('')}>
           <Trash2 /> Clear
         </Button>
       </div>
       {error && <p className="text-[13px] text-destructive">{error}</p>}
-      {!port && !connected && (
+      {!virtual && !port && !connected && (
         <p className="text-xs text-muted-foreground">Plug in your Arduino with the USB cable.</p>
       )}
       <pre
@@ -99,7 +110,7 @@ export function SerialMonitor({ port, connected, setConnected }: Props) {
       >
         {text || <span className="font-sans text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
       </pre>
-      <form onSubmit={send} className="flex gap-2">
+      <form onSubmit={send} className="flex gap-2" hidden={virtual}>
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}

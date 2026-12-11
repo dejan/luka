@@ -7,16 +7,17 @@ import {
   FolderOpen,
   ListTree,
   Loader2,
+  Cpu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  Play,
   RefreshCw,
   Save,
   Sun,
   Terminal,
+  Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -51,10 +52,20 @@ import {
 } from '@/lib/backend';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
+import { SimBoard } from '@/sim/board';
+import { type Circuit, emptyCircuit } from '@/sim/circuit';
+import { BlockRunner } from '@/sim/interpreter';
+import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
+import { sendSimSerial } from '@/sim/serial';
+import { SimulatorPanel } from '@/sim/SimulatorPanel';
+import { useSimSound } from '@/sim/sound';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
 const PANEL_KEY = 'diagrammatic.panel';
 const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
+const DEVICE_KEY = 'diagrammatic.device';
+const SIM_SPLIT_KEY = 'diagrammatic.sim.split';
+const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 /** Width of the icon ribbon on the far left. */
 const RIBBON = 44;
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
@@ -98,6 +109,26 @@ export default function App() {
   portRef.current = port;
   const [scanning, setScanning] = useState(false);
 
+  // ── The virtual Arduino ───────────────────────────────────────────
+  /** Upload goes to the virtual Arduino next to the blocks instead of a USB board. */
+  const [virtual, setVirtual] = useState(() => {
+    const saved = localStorage.getItem(DEVICE_KEY);
+    return saved ? saved === 'virtual' : !isDesktop;
+  });
+  useEffect(() => localStorage.setItem(DEVICE_KEY, virtual ? 'virtual' : 'usb'), [virtual]);
+  const [simBoard] = useState(() => new SimBoard());
+  const [circuit, setCircuit] = useState<Circuit>(() => autosave?.circuit ?? emptyCircuit());
+  const circuitBaseline = useRef(JSON.stringify(circuit));
+  const [blockParts, setBlockParts] = useState<Part[]>([]);
+  const runner = useRef<BlockRunner | null>(null);
+  const [running, setRunning] = useState(false);
+  const [simSplit, setSimSplit] = useState(() => Number(localStorage.getItem(SIM_SPLIT_KEY)) || 0.5);
+  useEffect(() => localStorage.setItem(SIM_SPLIT_KEY, String(simSplit)), [simSplit]);
+  const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
+  useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
+  useSimSound(simBoard, virtual && simSound);
+  const splitHost = useRef<HTMLDivElement>(null);
+
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [log, setLog] = useState<string[]>([]);
   // The panel on the right: Code, Output and Serial Monitor. Collapsed until opened.
@@ -124,20 +155,26 @@ export default function App() {
   // ── Code generation + autosave ────────────────────────────────────
   // The workspace as last loaded or saved; "dirty" means it differs from this.
   const baseline = useRef<string | null>(null);
+  const [blocksDirty, setBlocksDirty] = useState(false);
   const handleChange = useCallback((ws: Blockly.WorkspaceSvg) => {
     setCode(arduinoGenerator.generateSketch(ws));
     const current = JSON.stringify(Blockly.serialization.workspaces.save(ws));
     if (baseline.current === null) baseline.current = current;
-    setDirty(current !== baseline.current);
-  }, []);
+    setBlocksDirty(current !== baseline.current);
+    // The parts the blocks use: for "Wire it for me" and the virtual Arduino's hints.
+    const parts = partsFromWorkspace(ws);
+    setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
+    simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
+  }, [simBoard]);
+  useEffect(() => setDirty(blocksDirty || JSON.stringify(circuit) !== circuitBaseline.current), [blocksDirty, circuit]);
 
   useEffect(() => {
     const id = setTimeout(() => {
       const ws = editor.current?.save();
-      if (ws) localStorage.setItem(AUTOSAVE_KEY, serializeProject(name, board, ws));
+      if (ws) localStorage.setItem(AUTOSAVE_KEY, serializeProject(name, board, ws, circuit));
     }, 500);
     return () => clearTimeout(id);
-  }, [code, name, board]);
+  }, [code, name, board, circuit]);
 
   // ── Ports ─────────────────────────────────────────────────────────
   /** Looks for USB boards, picks a port and (unless the user chose one) the board. Returns the chosen port. */
@@ -173,13 +210,17 @@ export default function App() {
   }, [refreshPorts]);
 
   // ── Project files ─────────────────────────────────────────────────
-  function loadProject(projectName: string, workspace: object, path: string | null, fqbn?: string) {
+  function loadProject(projectName: string, workspace: object, path: string | null, fqbn?: string, nextCircuit?: Circuit) {
+    stopVirtual();
     baseline.current = null;
     editor.current?.load(workspace);
+    const c = nextCircuit ?? emptyCircuit();
+    circuitBaseline.current = JSON.stringify(c);
+    setCircuit(c);
     setName(projectName);
     setFilePath(path);
     if (fqbn) setBoard(fqbn);
-    setDirty(false);
+    setBlocksDirty(false);
   }
 
   async function confirmDiscard() {
@@ -197,7 +238,7 @@ export default function App() {
       const file = await openFile();
       if (!file) return;
       const project = parseProject(file.contents);
-      loadProject(isDesktop ? nameFromPath(file.path) : project.name, project.workspace, isDesktop ? file.path : null, project.board);
+      loadProject(isDesktop ? nameFromPath(file.path) : project.name, project.workspace, isDesktop ? file.path : null, project.board, project.circuit);
     } catch (e) {
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     }
@@ -207,20 +248,22 @@ export default function App() {
     const ws = editor.current?.save();
     if (!ws) return;
     try {
-      const path = await saveFile(serializeProject(name, board, ws), fileNameFor(name), filePath);
+      const path = await saveFile(serializeProject(name, board, ws, circuit), fileNameFor(name), filePath);
       if (!path) return;
       if (isDesktop) {
         setFilePath(path);
         setName(nameFromPath(path));
       }
       baseline.current = JSON.stringify(ws);
+      circuitBaseline.current = JSON.stringify(circuit);
+      setBlocksDirty(false);
       setDirty(false);
       setStatus({ kind: 'success', message: 'Saved' });
       setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 1500);
     } catch (e) {
       setStatus({ kind: 'error', message: `Could not save: ${e}` });
     }
-  }, [name, board, filePath]);
+  }, [name, board, filePath, circuit]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -233,11 +276,45 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [save]);
 
-  // ── Run: compile and upload in one go ─────────────────────────────
+  // ── Upload: compile and upload in one go, or run on the virtual Arduino ──
   const boardName = BOARDS.find((b) => b.fqbn === board)?.name ?? 'Arduino';
+
+  function stopVirtual() {
+    runner.current?.stop();
+    runner.current = null;
+    setRunning(false);
+    simBoard.reset();
+  }
+
+  /** Runs the blocks on the virtual Arduino, from the start, like a fresh upload. */
+  function runVirtual() {
+    const ws = editor.current?.workspace();
+    if (!ws) return;
+    stopVirtual();
+    const r = new BlockRunner(simBoard, {
+      highlight: (id) => ws.highlightBlock(id),
+      print: sendSimSerial,
+    });
+    runner.current = r;
+    setRunning(true);
+    setStatus({ kind: 'success', message: 'Your program is running on the virtual Arduino.' });
+    setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 2000);
+    r.runProgram(ws)
+      .catch((e) => {
+        if (runner.current === r) setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+      })
+      .finally(() => {
+        if (runner.current === r) {
+          runner.current = null;
+          setRunning(false);
+        }
+      });
+  }
+  useEffect(() => () => runner.current?.stop(), []);
 
   async function run() {
     if (busy) return;
+    if (virtual) return runVirtual();
     if (!isDesktop) {
       setStatus({ kind: 'error', message: 'Running on a board needs the Diagrammatic desktop app.' });
       return;
@@ -267,7 +344,7 @@ export default function App() {
       } else if (!target) {
         setStatus({
           kind: 'notice',
-          message: 'Your program looks good. Plug in your Arduino with the USB cable and press Run again.',
+          message: 'Your program looks good. Plug in your Arduino with the USB cable and press Upload again, or pick the virtual Arduino at the top.',
         });
       } else {
         setStatus({ kind: 'success', message: `Done. Your program is running on the ${boardName}.` });
@@ -313,6 +390,26 @@ export default function App() {
     window.addEventListener('pointerup', up);
   }
 
+  function startSplitResize(e: React.PointerEvent) {
+    e.preventDefault();
+    const host = splitHost.current;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    const move = (ev: PointerEvent) =>
+      setSimSplit(Math.min(0.75, Math.max(0.25, (rect.right - ev.clientX) / rect.width)));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function chooseVirtual(on: boolean) {
+    if (!on) stopVirtual();
+    setVirtual(on);
+  }
+
   const selectedPort = ports.find((p) => p.address === port);
 
   return (
@@ -355,28 +452,49 @@ export default function App() {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <DropdownMenuTrigger asChild>
-                      <button className="flex h-7 max-w-72 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60" disabled={!isDesktop}>
-                        <span
-                          className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
-                        />
+                      <button className="flex h-7 max-w-72 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground">
+                        {virtual ? (
+                          <Cpu className="size-3.5 shrink-0" />
+                        ) : (
+                          <span
+                            className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
+                          />
+                        )}
                         <span className="truncate">
-                          {!isDesktop
-                            ? 'Desktop app only'
-                            : selectedPort
-                              ? `${boardName} · ${shortPort(selectedPort.address)}`
-                              : 'No Arduino plugged in'}
+                          {virtual
+                            ? 'Virtual Arduino Uno'
+                            : !isDesktop
+                              ? 'Desktop app only'
+                              : selectedPort
+                                ? `${boardName} · ${shortPort(selectedPort.address)}`
+                                : 'No Arduino plugged in'}
                         </span>
                         <ChevronDown className="size-3 opacity-60" />
                       </button>
                     </DropdownMenuTrigger>
                   </TooltipTrigger>
                   <TooltipContent>
-                    {selectedPort ? (boardAuto ? 'Found automatically. Click to change.' : 'Board and USB port') : 'Plug in your Arduino with the USB cable'}
+                    {virtual
+                      ? 'A pretend Arduino on a breadboard, next to your blocks'
+                      : selectedPort
+                        ? boardAuto
+                          ? 'Found automatically. Click to change.'
+                          : 'Board and USB port'
+                        : 'Plug in your Arduino with the USB cable'}
                   </TooltipContent>
                 </Tooltip>
                 <DropdownMenuContent align="end" className="w-72">
+                  <DropdownMenuLabel>Virtual</DropdownMenuLabel>
+                  <MenuChoice checked={virtual} onSelect={() => chooseVirtual(true)}>
+                    Virtual Arduino Uno
+                  </MenuChoice>
+                  <DropdownMenuSeparator />
                   <DropdownMenuLabel>Board</DropdownMenuLabel>
-                  <MenuChoice checked={boardAuto} onSelect={() => {
+                  {!isDesktop && (
+                    <p className="px-2 pb-1.5 text-xs text-muted-foreground">Real boards need the desktop app.</p>
+                  )}
+                  <MenuChoice disabled={!isDesktop} checked={!virtual && boardAuto} onSelect={() => {
+                    chooseVirtual(false);
                     setBoardAuto(true);
                     const detected = selectedPort?.fqbn;
                     if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
@@ -386,8 +504,10 @@ export default function App() {
                   {BOARDS.map((b) => (
                     <MenuChoice
                       key={b.fqbn}
-                      checked={!boardAuto && board === b.fqbn}
+                      disabled={!isDesktop}
+                      checked={!virtual && !boardAuto && board === b.fqbn}
                       onSelect={() => {
+                        chooseVirtual(false);
                         setBoardAuto(false);
                         setBoard(b.fqbn);
                       }}
@@ -401,12 +521,20 @@ export default function App() {
                     <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
                   )}
                   {ports.map((p) => (
-                    <MenuChoice key={p.address} checked={p.address === port} onSelect={() => setPort(p.address)}>
+                    <MenuChoice
+                      key={p.address}
+                      checked={!virtual && p.address === port}
+                      onSelect={() => {
+                        chooseVirtual(false);
+                        setPort(p.address);
+                      }}
+                    >
                       {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
                     </MenuChoice>
                   ))}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
+                    disabled={!isDesktop}
                     onSelect={(e) => {
                       e.preventDefault();
                       refreshPorts();
@@ -420,12 +548,19 @@ export default function App() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button onClick={run} disabled={busy} size="sm" className="h-7 min-w-20">
-                  {busy ? <Loader2 className="animate-spin" /> : <Play className="size-3.5 fill-current" />}
-                  {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Run'}
+                  {busy ? <Loader2 className="animate-spin" /> : <Upload className="size-3.5" />}
+                  {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Upload'}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
-                {selectedPort ? `Check the program and put it on the ${boardName}` : 'Check the program'} (Ctrl+Enter)
+                {virtual
+                  ? running
+                    ? 'Start the program again on the virtual Arduino'
+                    : 'Run the program on the virtual Arduino'
+                  : selectedPort
+                    ? `Check the program and put it on the ${boardName}`
+                    : 'Check the program'}{' '}
+                (Ctrl+Enter)
               </TooltipContent>
             </Tooltip>
             <IconButton
@@ -484,6 +619,7 @@ export default function App() {
 
         {/* ── Workspace + side panel ───────────────────────────────── */}
         <main className="relative flex min-h-0 flex-1">
+          <div ref={splitHost} className="flex min-w-0 flex-1">
           <div className="relative min-w-0 flex-1">
             <BlocklyEditor
               ref={editor}
@@ -498,6 +634,27 @@ export default function App() {
               onDetails={log.length ? () => showView('output') : undefined}
               onDismiss={() => setStatus({ kind: 'idle' })}
             />
+          </div>
+          {virtual && (
+            <>
+              <div
+                onPointerDown={startSplitResize}
+                className="relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
+              />
+              <section className="min-w-0 shrink-0" style={{ width: `${simSplit * 100}%` }} aria-label="Virtual Arduino">
+                <SimulatorPanel
+                  board={simBoard}
+                  circuit={circuit}
+                  setCircuit={setCircuit}
+                  blockParts={blockParts}
+                  running={running}
+                  onStop={stopVirtual}
+                  sound={simSound}
+                  setSound={setSimSound}
+                />
+              </section>
+            </>
+          )}
           </div>
           {/* Kept mounted while collapsed so the Serial Monitor keeps its connection and text. */}
           <div
@@ -520,7 +677,7 @@ export default function App() {
               <OutputPanel lines={log} clear={() => setLog([])} />
             </div>
             <div className="min-h-0 flex-1" hidden={view !== 'serial'}>
-              <SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} />
+              <SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} virtual={virtual} />
             </div>
           </aside>
           <nav className="flex w-11 shrink-0 flex-col items-center gap-1 border-l bg-background py-2" aria-label="Side panel">

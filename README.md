@@ -6,11 +6,16 @@ It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
 - **Blocks** on the left (Google Blockly), **real Arduino code** on the right.
-- **One Run button**: it checks the program and puts it on the board in one
+- **One Upload button**: it checks the program and puts it on the board in one
   click. The board and USB port are found automatically when you plug in
   (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by
-  hand from the menu next to Run. With nothing plugged in, Run just checks
-  the program.
+  hand from the menu next to Upload. With nothing plugged in, Upload just
+  checks the program.
+- **Virtual Arduino**: pick "Virtual Arduino Uno" in the device menu and a 2D
+  Uno with a breadboard opens next to the blocks. Build the circuit yourself
+  (parts, resistors and wires) or press "Wire it for me", then Upload runs the
+  program on it. Press buttons, turn knobs and use the remote; hints explain
+  wiring mistakes. The circuit is saved in the project file.
 - **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.

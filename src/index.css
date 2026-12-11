@@ -190,3 +190,29 @@ pattern[id^='blocklyGridPattern'] line {
 .blocklyWorkspaceSelectionRing {
   stroke: none !important;
 }
+
+/* The block the virtual Arduino is running right now. */
+.injectionDiv .blocklyHighlighted > .blocklyPath {
+  stroke: var(--success) !important;
+  stroke-width: 3px;
+}
+
+/* The virtual Arduino's buzzer: rings spreading out while it plays. */
+.sim-buzz {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sim-buzz 0.8s ease-out infinite;
+}
+.sim-buzz-late {
+  animation-delay: 0.4s;
+}
+@keyframes sim-buzz {
+  from {
+    transform: scale(0.85);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
