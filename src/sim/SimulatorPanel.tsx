@@ -1,4 +1,4 @@
-import { Cable, Hand, Maximize, MousePointer2, Play, RotateCw, Sparkles, Square, Trash2, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Cable, Hand, Maximize, MousePointer2, Power, RotateCw, Sparkles, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -17,8 +17,10 @@ type Props = {
   setCircuit: (c: Circuit) => void;
   /** The parts the blocks use, for "Wire it for me". */
   blockParts: Part[];
+  /** The program is running: the board is switched on. */
   running: boolean;
-  onStop: () => void;
+  /** Switch the board on (runs the program from the start) or off. */
+  onPower: (on: boolean) => void;
   sound: boolean;
   setSound: (on: boolean) => void;
 };
@@ -67,7 +69,7 @@ const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 function toolHint(tool: Tool, pending: boolean) {
   switch (tool.kind) {
     case 'select':
-      return 'Click a part or wire to pick it. Drag parts to move them. Delete removes, R turns an LED.';
+      return 'Click a part or wire to pick it, drag to move it. Hold a button to press it, scroll over a knob to turn it.';
     case 'place':
       return tool.part.kind === 'servo' || tool.part.kind === 'lcd'
         ? `Click on the desk to put the ${PART_NAMES[tool.part.kind]} down.`
@@ -79,10 +81,9 @@ function toolHint(tool: Tool, pending: boolean) {
   }
 }
 
-export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running, onStop, sound, setSound }: Props) {
+export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running, onPower, sound, setSound }: Props) {
   const view = useRef<Board2DHandle>(null);
   const snap = useSyncExternalStore(board.subscribe, board.snapshot);
-  const [mode, setMode] = useState<'play' | 'edit'>('play');
   const [tool, setTool] = useState<Tool>({ kind: 'select' });
   const [wireColor, setWireColor] = useState<number>(WIRE.signal[0]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -117,7 +118,6 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
   };
 
   useEffect(() => {
-    if (mode !== 'edit') return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.closest('input, textarea, [contenteditable], .blocklyWidgetDiv, .injectionDiv')) return;
@@ -134,7 +134,7 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, selected, pending]);
+  }, [selected, pending]);
 
   async function wireForMe() {
     if (blockParts.length === 0) return;
@@ -161,44 +161,28 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
     const same = parts.filter((x) => x.kind === p.kind);
     return same.length > 1 ? `${PART_NAMES[p.kind]} ${same.indexOf(p) + 1}` : PART_NAMES[p.kind];
   };
-  const hasControls = buttons.length + sensors.length > 0 || !!ir || issues.length > 0;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       <div className="flex h-10 shrink-0 items-center gap-1.5 border-b bg-background px-2 text-[13px]">
-        <div className="flex rounded-md bg-muted p-0.5" role="radiogroup" aria-label="Virtual Arduino mode">
-          {(['play', 'edit'] as const).map((m) => (
-            <button
-              key={m}
-              role="radio"
-              aria-checked={mode === m}
-              onClick={() => {
-                setMode(m);
-                setTool({ kind: 'select' });
-              }}
-              className={cn(
-                'flex h-6 items-center gap-1 rounded px-2 text-xs font-medium text-muted-foreground [&_svg]:size-3.5',
-                mode === m && 'bg-background text-foreground shadow-sm',
-              )}
-            >
-              {m === 'play' ? <Play /> : <Wrench />}
-              {m === 'play' ? 'Play' : 'Build'}
-            </button>
-          ))}
-        </div>
-        {running && (
-          <span className="ml-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="size-1.5 animate-pulse rounded-full bg-success" /> Running
-          </span>
-        )}
+        <Tip label={running ? 'Switch off (stops the program)' : 'Switch on (runs the program from the start)'}>
+          <button
+            role="switch"
+            aria-checked={running}
+            aria-label="Power"
+            onClick={() => onPower(!running)}
+            className={cn(
+              'flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium [&_svg]:size-3.5',
+              running
+                ? 'border-success/40 bg-success/10 text-success'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <Power />
+            {running ? 'On' : 'Off'}
+          </button>
+        </Tip>
         <div className="flex-1" />
-        {running && (
-          <Tip label="Stop the program">
-            <Button variant="ghost" size="icon" className="size-7" aria-label="Stop" onClick={onStop}>
-              <Square className="fill-current" />
-            </Button>
-          </Tip>
-        )}
         <Tip label={sound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}>
           <Button variant="ghost" size="icon" className="size-7" aria-label={sound ? 'Mute' : 'Sound on'} onClick={() => setSound(!sound)}>
             {sound ? <Volume2 /> : <VolumeX />}
@@ -217,7 +201,6 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
           board={board}
           snap={snap}
           circuit={circuit}
-          mode={mode}
           tool={tool}
           selected={selected}
           onChange={setCircuit}
@@ -226,12 +209,9 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
           onPending={setPending}
         />
 
-        {parts.length === 0 && mode === 'play' && (
+        {parts.length === 0 && tool.kind === 'select' && (
           <div className="absolute inset-x-3 bottom-9 flex flex-wrap items-center gap-2 rounded-md border bg-popover px-3 py-2 text-[13px] shadow-sm">
-            <span className="flex-1 text-muted-foreground">The breadboard is empty. Build the circuit yourself, or let me wire it from your blocks.</span>
-            <Button size="sm" variant="outline" className="h-7" onClick={() => setMode('edit')}>
-              <Wrench /> Build
-            </Button>
+            <span className="flex-1 text-muted-foreground">The breadboard is empty. Pick parts below, or let me wire it from your blocks.</span>
             <Button size="sm" className="h-7" onClick={wireForMe} disabled={blockParts.length === 0}>
               <Sparkles /> Wire it for me
             </Button>
@@ -239,14 +219,11 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
         )}
 
         <div className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
-          {mode === 'edit'
-            ? `${hover ? `${describeEnd(hover, circuit)} · ` : ''}${toolHint(tool, pending)}`
-            : 'Scroll to zoom · drag to move · press buttons and drag knobs up and down'}
+          {`${hover ? `${describeEnd(hover, circuit)} · ` : ''}${toolHint(tool, pending)}`}
         </div>
       </div>
 
-      {mode === 'edit' ? (
-        <div className="max-h-[45%] shrink-0 space-y-2 overflow-y-auto border-t bg-background p-2">
+      <div className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-t bg-background p-2">
           <div className="flex flex-wrap items-center gap-1">
             <TrayButton active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
               <MousePointer2 className="size-3.5" /> Pick
@@ -304,15 +281,10 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
             </div>
           ) : (
             <div className="flex h-9 items-center rounded-md border border-dashed px-2.5 text-xs text-muted-foreground">
-              Pick a part, then click the breadboard. Click a part on the board to move, turn or remove it.
+              Pick a part, then click the breadboard. Delete removes the picked part, R turns an LED.
             </div>
           )}
           <Issues issues={issues} />
-        </div>
-      ) : (
-        hasControls && (
-          <div className="max-h-[45%] shrink-0 space-y-3 overflow-y-auto border-t bg-background p-3">
-            <Issues issues={issues} />
             {buttons.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {buttons.map((b) => (
@@ -385,9 +357,7 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
                 </div>
               </div>
             )}
-          </div>
-        )
-      )}
+      </div>
     </div>
   );
 }

@@ -431,9 +431,9 @@ export default function App() {
               {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
             </IconButton>
           </div>
-          {/* The project, as a tab. */}
-          <div className="flex items-end pl-1.5">
-            <div className="relative top-px z-10 flex h-8 items-center gap-1 rounded-t-md border border-b-0 bg-canvas px-2">
+          {/* The project name. */}
+          <div data-tauri-drag-region className="flex items-center pl-2">
+            <div className="flex h-7 items-center gap-1">
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -648,7 +648,7 @@ export default function App() {
                   setCircuit={setCircuit}
                   blockParts={blockParts}
                   running={running}
-                  onStop={stopVirtual}
+                  onPower={(on) => (on ? runVirtual() : stopVirtual())}
                   sound={simSound}
                   setSound={setSimSound}
                 />

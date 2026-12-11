@@ -1,7 +1,7 @@
 /**
- * The virtual Arduino from above, in SVG. In Play the user presses buttons and
- * turns knobs; in Build they put parts in the breadboard and run wires.
- * Scroll to zoom, drag the empty desk to move around.
+ * The virtual Arduino from above, in SVG. Put parts in the breadboard, run
+ * wires, press buttons (click and hold) and turn knobs (scroll over them).
+ * Scroll elsewhere to zoom, drag the empty desk to move around.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { SimBoard, SimSnapshot } from './board';
@@ -33,7 +33,6 @@ type Props = {
   board: SimBoard;
   snap: SimSnapshot;
   circuit: Circuit;
-  mode: 'play' | 'edit';
   tool: Tool;
   selected: string | null;
   onChange: (c: Circuit) => void;
@@ -45,9 +44,7 @@ type Props = {
 type View = { x: number; y: number; w: number; h: number };
 type Drag =
   | { kind: 'pan'; start: Pt; view: View; inv: DOMMatrix }
-  | { kind: 'button'; id: string }
-  | { kind: 'knob'; id: string; startY: number; startValue: number }
-  | { kind: 'move'; part: CircuitPart; from: Hole | null; fromPt: Pt; moved: CircuitPart | null };
+  | { kind: 'move'; part: CircuitPart; from: Hole | null; fromPt: Pt; moved: CircuitPart | null; pressed: boolean };
 
 const SNAP = 0.2; // how near (cm) the pointer must be to a hole or pin
 
@@ -55,7 +52,7 @@ const canDrop = (circuit: Circuit, part: CircuitPart, ignoreId?: string) =>
   part.kind === 'servo' || part.kind === 'lcd' || canPlace(circuit, part, ignoreId);
 
 export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
-  { board, snap, circuit, mode, tool, selected, onChange, onSelect, onHover, onPending },
+  { board, snap, circuit, tool, selected, onChange, onSelect, onHover, onPending },
   ref,
 ) {
   const svg = useRef<SVGSVGElement>(null);
@@ -75,11 +72,11 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
   }, [onPending]);
   useImperativeHandle(ref, () => ({ fit, cancelPending }), [fit, cancelPending]);
 
-  // A half-made wire makes no sense once the tool or mode changes.
+  // A half-made wire makes no sense once the tool changes.
   useEffect(() => {
     setPending(null);
     onPending(false);
-  }, [tool, mode, onPending]);
+  }, [tool, onPending]);
 
   /** Screen point → circuit coordinates (cm). */
   const toSvg = (e: { clientX: number; clientY: number }, inv?: DOMMatrix): Pt => {
@@ -116,6 +113,12 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      // Over a knob or sensor, scrolling turns it instead of zooming.
+      const id = (e.target as Element).closest('[data-turn]')?.getAttribute('data-turn');
+      if (id) {
+        board.setValue(id, board.getValue(id) - e.deltaY * 2);
+        return;
+      }
       const p = toSvg(e);
       const f = Math.exp(Math.max(-0.5, Math.min(0.5, e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
       setView((v) => {
@@ -127,7 +130,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [board]);
 
   // ── Pointer ──────────────────────────────────────────────────────────
   const capture = (e: React.PointerEvent) => {
@@ -152,19 +155,6 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
     const partId = target.closest('[data-part]')?.getAttribute('data-part') ?? null;
     const wireId = target.closest('[data-wire]')?.getAttribute('data-wire') ?? null;
     const p = toSvg(e);
-
-    if (mode === 'play') {
-      const part = circuit.parts.find((x) => x.id === partId);
-      if (part?.kind === 'button') {
-        capture(e);
-        drag.current = { kind: 'button', id: part.id };
-        board.setPressed(part.id, true);
-      } else if (part && (part.kind === 'pot' || part.kind === 'ldr' || part.kind === 'tmp36')) {
-        capture(e);
-        drag.current = { kind: 'knob', id: part.id, startY: e.clientY, startValue: board.getValue(part.id) };
-      } else startPan(e);
-      return;
-    }
 
     if (tool.kind === 'place') {
       const part = placement();
@@ -193,13 +183,15 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
       cancelPending();
       return;
     }
-    // Select: pick a part or wire; drag a part to move it.
+    // Pick: select a part or wire; drag a part to move it. Holding a button presses it.
     onSelect(partId ?? wireId);
     const part = circuit.parts.find((x) => x.id === partId);
     if (part) {
       capture(e);
       const end = nearestEnd(p);
-      drag.current = { kind: 'move', part, from: end ? parseHole(end) : null, fromPt: p, moved: null };
+      const pressed = part.kind === 'button';
+      if (pressed) board.setPressed(part.id, true);
+      drag.current = { kind: 'move', part, from: end ? parseHole(end) : null, fromPt: p, moved: null, pressed };
     } else if (!wireId) startPan(e);
   };
 
@@ -211,10 +203,6 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
       return;
     }
     const p = toSvg(e);
-    if (d?.kind === 'knob') {
-      board.setValue(d.id, Math.max(0, Math.min(1023, d.startValue + (d.startY - e.clientY) * 6)));
-      return;
-    }
     if (d?.kind === 'move') {
       const part = d.part;
       let moved: CircuitPart | null = null;
@@ -231,25 +219,28 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
         }
       }
       if (moved && JSON.stringify(moved) !== JSON.stringify(d.moved)) {
+        // Moving a button lets go of it.
+        if (d.pressed) {
+          d.pressed = false;
+          board.setPressed(part.id, false);
+        }
         d.moved = moved;
         redraw((n) => n + 1);
       }
       return;
     }
-    if (mode === 'edit') {
-      setPointer(p);
-      const end = nearestEnd(p);
-      if (end !== hoverEnd) {
-        setHoverEnd(end);
-        onHover(end);
-      }
+    setPointer(p);
+    const end = nearestEnd(p);
+    if (end !== hoverEnd) {
+      setHoverEnd(end);
+      onHover(end);
     }
   };
 
   const onPointerUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (d?.kind === 'button') board.setPressed(d.id, false);
+    if (d?.kind === 'move' && d.pressed) board.setPressed(d.part.id, false);
     if (d?.kind === 'move' && d.moved) {
       const moved = d.moved;
       onChange({ ...circuit, parts: circuit.parts.map((p) => (p.id === moved.id ? moved : p)) });
@@ -278,23 +269,15 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
   const parts = circuit.parts.map((p) => (draft && draft.id === p.id ? draft : p));
   // Parts off the breadboard first, so wires sit on top of them.
   const order = [...parts].sort((a, b) => Number(!!b.pos) - Number(!!a.pos));
-  const ghost = mode === 'edit' ? placement() : null;
+  const ghost = placement();
   const ghostOk = ghost ? canDrop(circuit, ghost) : false;
   const selectedPart = parts.find((p) => p.id === selected);
-  const selBox = mode === 'edit' && selectedPart ? partBounds(selectedPart) : null;
+  const selBox = selectedPart ? partBounds(selectedPart) : null;
   const pendingAt = pending ? endPos(pending, circuit) : null;
   const hoverAt = hoverEnd ? endPos(hoverEnd, circuit) : null;
   const target = hoverAt ?? pointer;
-  const interactive = new Set(mode === 'play' ? ['button', 'pot', 'ldr', 'tmp36'] : []);
-
-  const cursor =
-    mode === 'play'
-      ? 'grab'
-      : tool.kind === 'select'
-        ? 'default'
-        : hoverEnd || tool.kind === 'place'
-          ? 'crosshair'
-          : 'grab';
+  const turnable = new Set(['pot', 'ldr', 'tmp36']);
+  const cursor = tool.kind === 'select' ? 'default' : hoverEnd || tool.kind === 'place' ? 'crosshair' : 'grab';
 
   return (
     <svg
@@ -319,11 +302,12 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
         <g
           key={p.id}
           data-part={p.id}
-          className={interactive.has(p.kind) ? 'cursor-pointer' : mode === 'edit' && tool.kind === 'select' ? 'cursor-move' : undefined}
+          data-turn={turnable.has(p.kind) ? p.id : undefined}
+          className={tool.kind !== 'select' ? undefined : p.kind === 'button' ? 'cursor-pointer' : 'cursor-move'}
         >
           <PartShape part={p} state={stateOf(p)} />
           {/* an invisible hit area, so small parts are easy to grab */}
-          {(mode === 'edit' || interactive.has(p.kind)) &&
+          {tool.kind === 'select' &&
             (() => {
               const b = partBounds(p);
               return b ? <rect x={b.x} y={b.y} width={b.w} height={b.h} fill="transparent" /> : null;
@@ -336,9 +320,9 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
         const b = endPos(w.b, { ...circuit, parts });
         if (!a || !b) return null;
         const d = wirePath(a, b);
-        const isSel = mode === 'edit' && w.id === selected;
+        const isSel = w.id === selected;
         return (
-          <g key={w.id} data-wire={w.id} className={mode === 'edit' && tool.kind === 'select' ? 'cursor-pointer' : undefined}>
+          <g key={w.id} data-wire={w.id} className={tool.kind === 'select' ? 'cursor-pointer' : undefined}>
             <path d={d} fill="none" stroke="transparent" strokeWidth={0.3} />
             {isSel && <path d={d} fill="none" stroke="#3b82f6" strokeWidth={0.2} strokeLinecap="round" opacity={0.6} />}
             <path d={d} fill="none" stroke="rgba(0,0,0,.35)" strokeWidth={0.12} strokeLinecap="round" />
@@ -381,7 +365,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
         </g>
       )}
 
-      {mode === 'edit' && tool.kind !== 'select' && hoverAt && (
+      {tool.kind !== 'select' && hoverAt && (
         <circle cx={hoverAt.x} cy={hoverAt.y} r={0.12} fill="none" stroke="#3b82f6" strokeWidth={0.04} pointerEvents="none" />
       )}
     </svg>
