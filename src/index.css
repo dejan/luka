@@ -161,3 +161,9 @@ pattern[id^='blocklyGridPattern'] line {
 .code-view .hljs-comment,
 .code-view .hljs-meta { @apply text-muted-foreground; }
 
+
+/* Blockly outlines the canvas in a fixed light grey (#c6c6c6), which glares in
+   dark mode. The panels around it already draw their own borders. */
+.blocklyMainBackground {
+  stroke: none;
+}

@@ -320,7 +320,7 @@ export default function App() {
       <div className="flex h-full flex-col">
         {/* ── Top bar ─────────────────────────────────────────────── */}
         {/* ── Window bar. On macOS the window controls sit in its left end (titleBarStyle Overlay). */}
-        <header data-tauri-drag-region className="flex h-10 shrink-0 items-stretch border-b bg-background">
+        <header data-tauri-drag-region className="relative z-10 flex h-10 shrink-0 items-stretch border-b bg-background">
           <div
             data-tauri-drag-region
             className={cn('flex shrink-0 items-center justify-end border-r px-1.5', isMacDesktop && 'pl-20')}
@@ -336,7 +336,7 @@ export default function App() {
           </div>
           {/* The project, as a tab. */}
           <div className="flex items-end pl-1.5">
-            <div className="-mb-px flex h-8 items-center gap-1 rounded-t-md border border-b-0 bg-canvas px-2">
+            <div className="relative top-px z-10 flex h-8 items-center gap-1 rounded-t-md border border-b-0 bg-canvas px-2">
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -351,6 +351,72 @@ export default function App() {
             </div>
           </div>
           <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <button className="flex h-7 max-w-72 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60" disabled={!isDesktop}>
+                        <span
+                          className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
+                        />
+                        <span className="truncate">
+                          {!isDesktop
+                            ? 'Desktop app only'
+                            : selectedPort
+                              ? `${boardName} · ${shortPort(selectedPort.address)}`
+                              : 'No Arduino plugged in'}
+                        </span>
+                        <ChevronDown className="size-3 opacity-60" />
+                      </button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {selectedPort ? (boardAuto ? 'Found automatically. Click to change.' : 'Board and USB port') : 'Plug in your Arduino with the USB cable'}
+                  </TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align="end" className="w-72">
+                  <DropdownMenuLabel>Board</DropdownMenuLabel>
+                  <MenuChoice checked={boardAuto} onSelect={() => {
+                    setBoardAuto(true);
+                    const detected = selectedPort?.fqbn;
+                    if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
+                  }}>
+                    Find automatically
+                  </MenuChoice>
+                  {BOARDS.map((b) => (
+                    <MenuChoice
+                      key={b.fqbn}
+                      checked={!boardAuto && board === b.fqbn}
+                      onSelect={() => {
+                        setBoardAuto(false);
+                        setBoard(b.fqbn);
+                      }}
+                    >
+                      {b.name}
+                    </MenuChoice>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>USB port</DropdownMenuLabel>
+                  {ports.length === 0 && (
+                    <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
+                  )}
+                  {ports.map((p) => (
+                    <MenuChoice key={p.address} checked={p.address === port} onSelect={() => setPort(p.address)}>
+                      {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
+                    </MenuChoice>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      refreshPorts();
+                    }}
+                  >
+                    <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
+                    Look for boards again
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button onClick={run} disabled={busy} size="sm" className="h-7 min-w-20">
@@ -427,80 +493,6 @@ export default function App() {
               sidebarHidden={sidebarHidden}
               onSidebarWidth={setSidebarWidth}
             />
-            {/* Status bar: a small pill in the canvas's bottom-right corner. */}
-            <div className="absolute right-0 bottom-0 z-20 flex items-center gap-1 rounded-tl-md border-t border-l bg-background px-1 py-0.5">
-              <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <button className="flex h-6 max-w-72 items-center gap-1.5 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60" disabled={!isDesktop}>
-                        <span
-                          className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
-                        />
-                        <span className="truncate">
-                          {!isDesktop
-                            ? 'Desktop app only'
-                            : selectedPort
-                              ? `${boardName} · ${shortPort(selectedPort.address)}`
-                              : 'No Arduino plugged in'}
-                        </span>
-                        <ChevronDown className="size-3 opacity-60" />
-                      </button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    {selectedPort ? (boardAuto ? 'Found automatically. Click to change.' : 'Board and USB port') : 'Plug in your Arduino with the USB cable'}
-                  </TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="end" side="top" className="w-72">
-                  <DropdownMenuLabel>Board</DropdownMenuLabel>
-                  <MenuChoice checked={boardAuto} onSelect={() => {
-                    setBoardAuto(true);
-                    const detected = selectedPort?.fqbn;
-                    if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
-                  }}>
-                    Find automatically
-                  </MenuChoice>
-                  {BOARDS.map((b) => (
-                    <MenuChoice
-                      key={b.fqbn}
-                      checked={!boardAuto && board === b.fqbn}
-                      onSelect={() => {
-                        setBoardAuto(false);
-                        setBoard(b.fqbn);
-                      }}
-                    >
-                      {b.name}
-                    </MenuChoice>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel>USB port</DropdownMenuLabel>
-                  {ports.length === 0 && (
-                    <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
-                  )}
-                  {ports.map((p) => (
-                    <MenuChoice key={p.address} checked={p.address === port} onSelect={() => setPort(p.address)}>
-                      {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
-                    </MenuChoice>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={(e) => {
-                      e.preventDefault();
-                      refreshPorts();
-                    }}
-                  >
-                    <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
-                    Look for boards again
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {serialConnected && (
-                <span className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
-                  <span className="size-1.5 rounded-full bg-success" /> Serial
-                </span>
-              )}
-            </div>
             <UploadStatus
               status={status}
               onDetails={log.length ? () => showView('output') : undefined}

@@ -235,7 +235,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         />
       )}
       {/* Zoom buttons, smaller than Blockly's own. */}
-      <div className="absolute right-4 bottom-12 z-20 flex flex-col items-center gap-0.5 rounded-md border bg-background/90 p-0.5 backdrop-blur">
+      <div className="absolute right-4 bottom-5 z-20 flex flex-col items-center gap-0.5 rounded-md border bg-background/90 p-0.5 backdrop-blur">
         <ZoomButton label="Zoom in" onClick={() => ws.current?.zoomCenter(1)}>
           <Plus />
         </ZoomButton>
