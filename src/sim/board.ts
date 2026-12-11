@@ -47,6 +47,8 @@ export class SimBoard implements SimPins {
   private lcdPins = lcdDefaults();
   private currentTone: Tone | null = null;
   private toneTimer: ReturnType<typeof setTimeout> | undefined;
+  private serialQueue: string[] = [];
+  private serialLast = '';
   private irPin = 11;
   private irState = { code: 0, fresh: false, at: 0, flash: 0 };
   private circuit: Circuit = emptyCircuit();
@@ -119,6 +121,8 @@ export class SimBoard implements SimPins {
     this.cursor = { col: 0, row: 0 };
     this.lcdPins = lcdDefaults();
     this.irState.fresh = false;
+    this.serialQueue = [];
+    this.serialLast = '';
     this.stopTone();
     this.changed();
   }
@@ -248,6 +252,21 @@ export class SimBoard implements SimPins {
       this.stopTone();
       this.changed();
     },
+  };
+
+  /** A message typed on the computer, sent to the board. */
+  sendSerial(text: string) {
+    for (const line of text.split('\n')) if (line.trim()) this.serialQueue.push(line.trim());
+  }
+
+  serialIn = {
+    received: () => {
+      const next = this.serialQueue.shift();
+      if (next === undefined) return false;
+      this.serialLast = next;
+      return true;
+    },
+    message: () => this.serialLast,
   };
 
   private irFresh() {

@@ -142,7 +142,7 @@ export const toolbox = {
       kind: 'category',
       name: 'Text',
       colour: COLORS.text,
-      contents: [block('text'), block('text_join'), block('serial_print', { TEXT: txt('Hello!') })],
+      contents: [block('text'), block('text_join'), block('serial_print', { TEXT: txt('Hello!') }), block('serial_received'), block('serial_message')],
     },
     { kind: 'sep' },
     {

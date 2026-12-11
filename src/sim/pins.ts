@@ -19,6 +19,12 @@ export interface SimPins {
     play(pin: number, hz: number, ms: number): void;
     stop(pin: number): void;
   };
+  /** Messages typed on the computer, like Serial input on a real board. */
+  serialIn?: {
+    /** True once per message, like the uploaded program's serialReceived(). */
+    received(): boolean;
+    message(): string;
+  };
   ir?: {
     setup(pin: number): void;
     /** True once per press, like the uploaded program's irAnyPressed(). */

@@ -5,32 +5,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isDesktop, onSerialClosed, onSerialData, serialClose, serialOpen, serialWrite } from '@/lib/backend';
 import { cn } from '@/lib/utils';
-import { onSimSerial } from '@/sim/serial';
+import { onSimSerial, sendToSim } from '@/sim/serial';
 
 const BAUDS = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 const MAX_CHARS = 100_000;
 
-export type MessagesView = 'serial' | 'output';
-
 type Props = {
-  view: MessagesView;
-  setView: (v: MessagesView) => void;
   /** The USB port of the real board, if one is plugged in. */
   port: string | null;
   connected: boolean;
   setConnected: (v: boolean) => void;
   /** The virtual Arduino is the device: its "send to computer" text shows here. */
   virtual: boolean;
-  /** What arduino-cli said during the last Upload. */
-  log: string[];
-  clearLog: () => void;
 };
 
-/**
- * The bottom of the device panel: what the board sends (Serial), what
- * checking and uploading said (Output), and a box to send the board a message.
- */
-export function Messages({ view, setView, port, connected, setConnected, virtual, log, clearLog }: Props) {
+/** The bottom of the device panel: what the board sends, and a box to send it a message (read with the "message from computer" blocks). */
+export function Messages({ port, connected, setConnected, virtual }: Props) {
   const [baud, setBaud] = useState(9600);
   const [text, setText] = useState('');
   const [input, setInput] = useState('');
@@ -53,7 +43,7 @@ export function Messages({ view, setView, port, connected, setConnected, virtual
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [text, log, view]);
+  }, [text]);
 
   async function connect() {
     if (!port) return false;
@@ -78,6 +68,12 @@ export function Messages({ view, setView, port, connected, setConnected, virtual
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!input) return;
+    if (virtual) {
+      sendToSim(input);
+      setText((t) => (t + `› ${input}\n`).slice(-MAX_CHARS));
+      setInput('');
+      return;
+    }
     // Sending connects first, so there's no separate step to remember.
     if (!connected && !(await connect())) return;
     try {
@@ -89,35 +85,17 @@ export function Messages({ view, setView, port, connected, setConnected, virtual
     }
   }
 
-  const canTalk = !virtual && isDesktop && (!!port || connected);
-  const empty =
-    view === 'output'
-      ? 'Messages from checking and uploading your program.'
-      : virtual
-        ? 'What the virtual Arduino sends with “send to computer”.'
-        : 'What the Arduino sends with “send to computer”.';
+  const canTalk = virtual || (isDesktop && (!!port || connected));
+  const empty = virtual
+    ? 'What the virtual Arduino sends with “send to computer”.'
+    : 'What the Arduino sends with “send to computer”.';
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1 px-2">
-        <div className="flex rounded-md bg-muted p-0.5" role="radiogroup" aria-label="Messages">
-          {(['serial', 'output'] as const).map((v) => (
-            <button
-              key={v}
-              role="radio"
-              aria-checked={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                'h-6 rounded px-2 text-xs font-medium text-muted-foreground',
-                view === v && 'bg-background text-foreground shadow-sm',
-              )}
-            >
-              {v === 'serial' ? 'Serial' : 'Output'}
-            </button>
-          ))}
-        </div>
+        <span className="px-1 text-xs font-medium text-muted-foreground">Serial</span>
         <div className="flex-1" />
-        {view === 'serial' && !virtual && (
+        {!virtual && (
           <>
             <Select value={String(baud)} onValueChange={(v) => setBaud(Number(v))} disabled={connected}>
               <SelectTrigger className="h-7 border-0 px-2 text-xs shadow-none" aria-label="Speed">
@@ -152,38 +130,33 @@ export function Messages({ view, setView, port, connected, setConnected, virtual
             size="icon"
             className="size-7"
             aria-label="Clear"
-            onClick={() => (view === 'output' ? clearLog() : setText(''))}
+            onClick={() => setText('')}
           >
             <Trash2 />
           </Button>
         </Tip>
       </div>
-      {error && view === 'serial' && <p className="px-3 pb-1 text-xs text-destructive">{error}</p>}
+      {error && <p className="px-3 pb-1 text-xs text-destructive">{error}</p>}
       <pre
         ref={scroller}
-        className={cn(
-          'min-h-0 flex-1 overflow-auto px-3 pb-2 font-mono leading-relaxed whitespace-pre-wrap select-text',
-          view === 'output' ? 'text-[11px] text-muted-foreground' : 'text-xs',
-        )}
+        className="min-h-0 flex-1 overflow-auto px-3 pb-2 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
       >
-        {(view === 'output' ? log.join('\n') : text) || <span className="font-sans text-xs text-muted-foreground">{empty}</span>}
+        {text || <span className="font-sans text-xs text-muted-foreground">{empty}</span>}
       </pre>
-      {view === 'serial' && !virtual && (
-        <form onSubmit={send} className="shrink-0 p-2 pt-0">
-          <div className="flex items-center gap-1 rounded-lg border bg-background py-1 pr-1 pl-3 focus-within:border-ring">
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={!canTalk}
-              placeholder={canTalk ? 'Message to the Arduino' : 'Plug in your Arduino to send it messages'}
-              className="h-7 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
-            />
-            <Button type="submit" size="icon" className="size-7 rounded-md" disabled={!canTalk || !input} aria-label="Send">
-              <ArrowUp />
-            </Button>
-          </div>
-        </form>
-      )}
+      <form onSubmit={send} className="shrink-0 p-2 pt-0">
+        <div className="flex items-center gap-1 rounded-lg border bg-background py-1 pr-1 pl-3 focus-within:border-ring">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={!canTalk}
+            placeholder={canTalk ? (virtual ? 'Message to the virtual Arduino' : 'Message to the Arduino') : 'Plug in your Arduino to send it messages'}
+            className="h-7 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
+          />
+          <Button type="submit" size="icon" className="size-7 rounded-md" disabled={!canTalk || !input} aria-label="Send">
+            <ArrowUp />
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

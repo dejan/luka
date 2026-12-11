@@ -13,6 +13,6 @@ export function explainFailure(output: string): string {
     return "The IR remote and sound blocks can't be used in the same program, because they need the same timer inside the Arduino. Remove one of them.";
   if (text.includes('sketch too big') || text.includes('text section exceeds'))
     return 'The program is too big for this board. Try removing some blocks.';
-  if (text.includes('error:')) return 'The program has a mistake the Arduino could not understand. Open Output for the details.';
-  return 'Something went wrong. Open Output for the details.';
+  if (text.includes('error:')) return 'The program has a mistake the Arduino could not understand. Press Details to see what went wrong.';
+  return 'Something went wrong. Press Details to see what happened.';
 }

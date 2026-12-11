@@ -361,6 +361,20 @@ const definitions = [
     colour: COLORS.serial,
     tooltip: 'Sends a line to the Serial Monitor so you can read it on the computer.',
   },
+  {
+    type: 'serial_received',
+    message0: 'message from computer arrived',
+    output: 'Boolean',
+    colour: COLORS.serial,
+    tooltip: 'True once each time a message arrives from the computer (typed in the message box). Then "message from computer" is its text.',
+  },
+  {
+    type: 'serial_message',
+    message0: 'message from computer',
+    output: 'String',
+    colour: COLORS.serial,
+    tooltip: 'The last message that arrived from the computer.',
+  },
 
   // ── Math helpers ──────────────────────────────────────────────────
   {

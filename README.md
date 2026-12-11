@@ -6,7 +6,7 @@ It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
 - **Blocks** (Google Blockly), with the **real Arduino code** in a drawer underneath.
-- **Device panel** on the right: the board you're sending to (the virtual Arduino, or your USB board with its cable plugged in or not), and below it the Serial and Output messages with a box to send the board a message.
+- **Device panel** on the right: the board you're sending to (the virtual Arduino, or your USB board with its cable plugged in or not), and below it the messages it sends, with a box to send it a message (read them with the "message from computer" blocks; this works on the virtual Arduino too).
 - **One Upload button**: it checks the program and puts it on the board in one
   click. The board and USB port are found automatically when you plug in
   (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by

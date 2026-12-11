@@ -23,7 +23,8 @@ const RESERVED =
   'struct,union,enum,public,private,protected,this,auto,register,typedef,namespace,using,' +
   'pinMode,digitalWrite,digitalRead,analogRead,analogWrite,delay,millis,micros,tone,noTone,' +
   'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,' +
-  'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature';
+  'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature,' +
+  'serialMessage,serialReceived';
 
 export const DEFAULT_IR_PIN = '11';
 export const DEFAULT_LCD_PINS = { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' };
@@ -315,6 +316,29 @@ g.forBlock['tone_stop'] = (block: B) => `noTone(${block.getFieldValue('PIN')});\
 g.forBlock['serial_print'] = (block: B) => {
   g.addSetup('serial', 'Serial.begin(9600);');
   return `Serial.println(${value(block, 'TEXT', Order.NONE, '""')});\n`;
+};
+
+/** Reads one line from the computer, if one has arrived, into serialMessage. */
+function useSerialInput() {
+  g.addSetup('serial', 'Serial.begin(9600);');
+  g.addGlobal('serialMessage', 'String serialMessage = "";');
+  g.addGlobal(
+    'fn_serialReceived',
+    'bool serialReceived() {\n' +
+      '  if (Serial.available() == 0) return false;\n' +
+      "  serialMessage = Serial.readStringUntil('\\n');\n" +
+      '  serialMessage.trim();\n' +
+      '  return true;\n' +
+      '}',
+  );
+}
+g.forBlock['serial_received'] = () => {
+  useSerialInput();
+  return ['serialReceived()', Order.POSTFIX];
+};
+g.forBlock['serial_message'] = () => {
+  useSerialInput();
+  return ['serialMessage', Order.ATOMIC];
 };
 
 // ── Logic ──────────────────────────────────────────────────────────────

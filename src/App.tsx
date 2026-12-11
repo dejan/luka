@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodeDrawer } from '@/components/CodeDrawer';
-import { Messages, type MessagesView } from '@/components/Messages';
+import { Messages } from '@/components/Messages';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
 import {
@@ -53,7 +53,7 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { BlockRunner } from '@/sim/interpreter';
 import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
-import { sendSimSerial } from '@/sim/serial';
+import { onSimInput, sendSimSerial } from '@/sim/serial';
 import { SimulatorPanel } from '@/sim/SimulatorPanel';
 import { useSimSound } from '@/sim/sound';
 
@@ -121,17 +121,13 @@ export default function App() {
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
-  const [msgView, setMsgView] = useState<MessagesView>('serial');
+
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== 'closed');
   useEffect(() => localStorage.setItem(PANEL_KEY, panelOpen ? 'open' : 'closed'), [panelOpen]);
-  function showOutput() {
-    setMsgView('output');
-    setPanelOpen(true);
-  }
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
   useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
@@ -300,6 +296,8 @@ export default function App() {
       });
   }
   useEffect(() => () => runner.current?.stop(), []);
+  // Messages typed in the message box go to the virtual Arduino.
+  useEffect(() => onSimInput((text) => simBoard.sendSerial(text)), [simBoard]);
 
   async function run() {
     if (busy) return;
@@ -329,7 +327,6 @@ export default function App() {
       });
       if (!result.success) {
         setStatus({ kind: 'error', message: explainFailure(result.output) });
-        showOutput();
       } else if (!target) {
         setStatus({
           kind: 'notice',
@@ -615,7 +612,7 @@ export default function App() {
               />
               <UploadStatus
                 status={status}
-                onDetails={log.length ? showOutput : undefined}
+                details={log}
                 onDismiss={() => setStatus({ kind: 'idle' })}
               />
             </div>
@@ -669,14 +666,10 @@ export default function App() {
           />
           <div className="min-h-0 flex-1">
             <Messages
-              view={msgView}
-              setView={setMsgView}
               port={port}
               connected={serialConnected}
               setConnected={setSerialConnected}
               virtual={virtual}
-              log={log}
-              clearLog={() => setLog([])}
             />
           </div>
         </div>

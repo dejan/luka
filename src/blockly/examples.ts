@@ -222,6 +222,77 @@ export const examples: Example[] = [
     },
   },
   {
+    id: 'serial-led',
+    name: 'Talk to the Arduino',
+    description: 'Type "on" or "off" in the message box to switch the LED on pin 13.',
+    workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'serial_print', inputs: { TEXT: t('Type on or off') } }],
+          [
+            {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'serial_received' } },
+                DO0: chain(
+                  {
+                    type: 'controls_if',
+                    inputs: {
+                      IF0: {
+                        block: {
+                          type: 'logic_compare',
+                          fields: { OP: 'EQ' },
+                          inputs: {
+                            A: { block: { type: 'serial_message' } },
+                            B: { block: { type: 'text', fields: { TEXT: 'on' } } },
+                          },
+                        },
+                      },
+                      DO0: chain(led('13', 'HIGH'))!,
+                    },
+                  } as BlockJson,
+                  {
+                    type: 'controls_if',
+                    inputs: {
+                      IF0: {
+                        block: {
+                          type: 'logic_compare',
+                          fields: { OP: 'EQ' },
+                          inputs: {
+                            A: { block: { type: 'serial_message' } },
+                            B: { block: { type: 'text', fields: { TEXT: 'off' } } },
+                          },
+                        },
+                      },
+                      DO0: chain(led('13', 'LOW'))!,
+                    },
+                  } as BlockJson,
+                  {
+                    type: 'serial_print',
+                    inputs: {
+                      TEXT: {
+                        ...t(''),
+                        block: {
+                          type: 'text_join',
+                          extraState: { itemCount: 2 },
+                          inputs: {
+                            ADD0: { block: { type: 'text', fields: { TEXT: 'You said: ' } } },
+                            ADD1: { block: { type: 'serial_message' } },
+                          },
+                        },
+                      },
+                    },
+                  },
+                )!,
+              },
+            } as BlockJson,
+          ],
+        ),
+      },
+    },
+  },
+  {
     id: 'remote-codes',
     name: "Find my remote's codes",
     description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',

@@ -130,3 +130,13 @@ test('fade example drives brightness from the loop variable', () => {
   expect(code).toContain('for (i = 100; i >= 0; i -= 5) {');
   expect(code).toContain('analogWrite(9, map(constrain(i, 0, 100), 0, 100, 0, 255));');
 });
+
+test('messages from the computer', () => {
+  const code = sketchFor(examples.find((e) => e.id === 'serial-led')!.workspace);
+  expect(code).toContain('Serial.begin(9600);');
+  expect(code).toContain('String serialMessage = "";');
+  expect(code).toContain("serialMessage = Serial.readStringUntil('\\n');");
+  expect(code).toContain('if (serialReceived()) {');
+  expect(code).toContain('if (serialMessage == "on") {');
+  expect(code).toContain('Serial.println(String("You said: ") + String(serialMessage));');
+});

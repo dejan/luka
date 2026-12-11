@@ -1,5 +1,6 @@
 import { CheckCircle2, Loader2, Usb, X, XCircle } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 export type Status =
@@ -13,13 +14,22 @@ export type Status =
 
 type Props = {
   status: Status;
-  /** Opens the Output tab of the drawer, where the full messages are. */
-  onDetails?: () => void;
+  /** What arduino-cli said, shown when the user presses Details. */
+  details?: string[];
   onDismiss: () => void;
 };
 
-export function UploadStatus({ status, onDetails, onDismiss }: Props) {
+export function UploadStatus({ status, details, onDismiss }: Props) {
   const visible = status.kind !== 'idle';
+  const [open, setOpen] = useState(false);
+  const scroller = useRef<HTMLPreElement>(null);
+  // A new status starts with the details closed.
+  useEffect(() => setOpen(false), [status.kind]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [open, details]);
+  const canShow = status.kind === 'error' && !!details?.length;
   return (
     <AnimatePresence>
       {visible && (
@@ -42,9 +52,9 @@ export function UploadStatus({ status, onDetails, onDismiss }: Props) {
               <p className="text-[13px]">{status.message}</p>
               {status.kind === 'busy' && status.step && <Steps step={status.step} />}
             </div>
-            {onDetails && (
-              <Button variant="ghost" size="sm" onClick={onDetails}>
-                Details
+            {canShow && (
+              <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+                {open ? 'Hide details' : 'Details'}
               </Button>
             )}
             {status.kind !== 'busy' && (
@@ -53,6 +63,14 @@ export function UploadStatus({ status, onDetails, onDismiss }: Props) {
               </Button>
             )}
           </div>
+          {canShow && open && (
+            <pre
+              ref={scroller}
+              className="max-h-64 overflow-auto border-t px-3.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground select-text"
+            >
+              {details!.join('\n')}
+            </pre>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

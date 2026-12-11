@@ -221,3 +221,23 @@ describe('simulating the wiring', () => {
     expect(board.snapshot().lcd.rows[0].trim()).toBe('');
   });
 });
+
+describe('messages from the computer', () => {
+  test('typing "on" and "off" switches the LED and gets an answer', async () => {
+    const board = new SimBoard();
+    const ws = exampleWorkspace('serial-led');
+    const printed: string[] = [];
+    const runner = new BlockRunner(board, { print: (t) => printed.push(t) });
+    const run = runner.runProgram(ws);
+    await Bun.sleep(30);
+    board.sendSerial('on\n');
+    await Bun.sleep(50);
+    expect(board.snapshot().levels[13]).toBe(255);
+    board.sendSerial('off');
+    await Bun.sleep(50);
+    expect(board.snapshot().levels[13]).toBe(0);
+    runner.stop();
+    await run;
+    expect(printed).toEqual(['Type on or off\n', 'You said: on\n', 'You said: off\n']);
+  });
+});

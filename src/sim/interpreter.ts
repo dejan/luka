@@ -309,6 +309,10 @@ export class BlockRunner {
         return board.ir!.anyPressed();
       case 'ir_last_code':
         return board.ir!.lastCode();
+      case 'serial_received':
+        return board.serialIn?.received() ?? false;
+      case 'serial_message':
+        return board.serialIn?.message() ?? '';
       case 'logic_compare': {
         const a = await this.valueOf(b, 'A');
         const c = await this.valueOf(b, 'B');
