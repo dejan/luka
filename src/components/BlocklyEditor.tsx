@@ -1,7 +1,30 @@
-import { Search, X } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Blockly, darkTheme, lightTheme } from '@/blockly';
-import { buildSidebar, loadCollapsed, registerSectionHeaders, saveCollapsed, SIDEBAR_SCALE } from '@/blockly/sidebar';
+import {
+  buildSidebar,
+  loadCollapsed,
+  registerSectionHeaders,
+  saveCollapsed,
+  sectionNames,
+  SIDEBAR_FOOTER,
+  SidebarFlyout,
+} from '@/blockly/sidebar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+
+const SIDEBAR_KEY = 'diagrammatic.sidebar';
+/** Wide enough for every block in the sidebar. */
+const DEFAULT_WIDTH = 280;
+
+function loadSidebarPrefs(): { hidden: boolean; width: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? '{}');
+    return { hidden: v.hidden === true, width: typeof v.width === 'number' ? v.width : DEFAULT_WIDTH };
+  } catch {
+    return { hidden: false, width: DEFAULT_WIDTH };
+  }
+}
 
 export type BlocklyEditorHandle = {
   load: (json: object) => void;
@@ -31,7 +54,35 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [varsVersion, setVarsVersion] = useState(0);
   const [sidebarWidth, setSidebarWidth] = useState(0);
+  const [prefs, setPrefs] = useState(loadSidebarPrefs);
   const search = useRef<HTMLInputElement>(null);
+  const flyout = () => (ws.current?.getFlyout() as SidebarFlyout | null) ?? null;
+
+  useEffect(() => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(prefs)), [prefs]);
+  useEffect(() => flyout()?.setHidden(prefs.hidden), [prefs.hidden]);
+  useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
+
+  const allCollapsed = sectionNames.every((n) => collapsed.has(n));
+  function toggleAll() {
+    const next = new Set(allCollapsed ? [] : sectionNames);
+    saveCollapsed(next);
+    setCollapsed(next);
+  }
+
+  /** Drag the sidebar's right edge to resize it; double-click to go back to the usual width. */
+  function startResize(e: React.PointerEvent) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
+    const move = (ev: PointerEvent) =>
+      setPrefs((p) => ({ ...p, width: Math.round(Math.min(Math.max(startWidth + ev.clientX - startX, 220), 640)) }));
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
 
   useImperativeHandle(ref, () => ({
     load(json) {
@@ -53,6 +104,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   useEffect(() => {
     if (!host.current) return;
     const workspace = Blockly.inject(host.current, {
+      plugins: { flyoutsVerticalToolbox: SidebarFlyout },
       toolbox: { kind: 'flyoutToolbox', contents: [{ kind: 'sep', gap: 1 }] },
       renderer: 'zelos',
       theme: dark ? darkTheme : lightTheme,
@@ -65,9 +117,10 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     });
     ws.current = workspace;
-    // Keep sidebar blocks small, whatever the workspace zoom.
-    const flyout = workspace.getFlyout() as Blockly.Flyout | null;
-    if (flyout) flyout.getFlyoutScale = () => SIDEBAR_SCALE;
+    const sidebar = workspace.getFlyout() as SidebarFlyout;
+    sidebar.onWidthChange = setSidebarWidth;
+    sidebar.setHidden(prefs.hidden);
+    sidebar.setFixedWidth(prefs.width);
 
     Blockly.serialization.workspaces.load(initial, workspace);
     registerSectionHeaders(workspace, (name) =>
@@ -107,7 +160,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     const workspace = ws.current;
     if (!workspace) return;
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
-    setSidebarWidth(workspace.getFlyout()?.getWidth() ?? 0);
   }, [query, collapsed, varsVersion]);
 
   // "/" jumps to the search box, like on most sites.
@@ -116,7 +168,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       const target = e.target as HTMLElement;
       if (e.key !== '/' || target.closest('input, textarea, [contenteditable]')) return;
       e.preventDefault();
-      search.current?.focus();
+      setPrefs((p) => ({ ...p, hidden: false }));
+      setTimeout(() => search.current?.focus());
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -125,31 +178,84 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   return (
     <>
       <div ref={host} className="absolute inset-0" />
-      <div className="absolute top-2.5 left-2.5 z-30" style={{ width: Math.max(sidebarWidth - 20, 160) }}>
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <input
-          ref={search}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
-          placeholder="Search blocks"
-          aria-label="Search blocks"
-          className="h-8 w-full rounded-lg border border-input bg-background pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-        />
-        {query ? (
-          <button
-            onClick={() => setQuery('')}
-            aria-label="Clear search"
-            className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+      {prefs.hidden ? (
+        <div className="absolute top-2.5 left-2.5 z-30">
+          <SidebarButton label="Show blocks" onClick={() => setPrefs((p) => ({ ...p, hidden: false }))}>
+            <PanelLeftOpen />
+          </SidebarButton>
+        </div>
+      ) : (
+        <>
+          <div
+            onPointerDown={startResize}
+            onDoubleClick={() => setPrefs((p) => ({ ...p, width: DEFAULT_WIDTH }))}
+            title="Drag to resize. Double-click to reset."
+            className="absolute top-0 bottom-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-ring/40"
+            style={{ left: sidebarWidth - 3 }}
+          />
+          <div
+            className="absolute bottom-0 left-0 z-20 flex items-center gap-1 border-t border-r bg-background px-2"
+            style={{ width: sidebarWidth, height: SIDEBAR_FOOTER }}
           >
-            <X className="size-3.5" />
-          </button>
-        ) : (
-          <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 font-mono text-[10px] text-muted-foreground">
-            /
-          </kbd>
-        )}
-      </div>
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                ref={search}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
+                placeholder="Search blocks"
+                aria-label="Search blocks"
+                className="h-8 w-full rounded-lg border border-input bg-background pr-7 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+              />
+              {query ? (
+                <button
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : (
+                <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 font-mono text-[10px] text-muted-foreground">
+                  /
+                </kbd>
+              )}
+            </div>
+            <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
+              {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+            </SidebarButton>
+            <SidebarButton label="Hide blocks" onClick={() => setPrefs((p) => ({ ...p, hidden: true }))}>
+              <PanelLeftClose />
+            </SidebarButton>
+          </div>
+        </>
+      )}
     </>
   );
 });
+
+function SidebarButton({
+  label,
+  className,
+  children,
+  ...props
+}: { label: string; children: React.ReactNode } & React.ComponentProps<'button'>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          aria-label={label}
+          className={cn(
+            'flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4',
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}

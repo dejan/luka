@@ -19,8 +19,8 @@ const categories = toolbox.contents.filter((c): c is typeof c & Category => c.ki
  */
 export const SIDEBAR_SCALE = 0.6;
 
-/** Top padding, in sidebar units, that leaves 42px for the search box drawn over the flyout. */
-export const SEARCH_GAP = Math.round(42 / SIDEBAR_SCALE);
+/** Space above the first section, in sidebar units. */
+const TOP_GAP = 6;
 
 const COLLAPSED_KEY = 'diagrammatic.sidebar.collapsed';
 
@@ -71,7 +71,7 @@ export function buildSidebar(
 ): Blockly.utils.toolbox.ToolboxDefinition {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const searching = words.length > 0;
-  const contents: Item[] = [{ kind: 'sep', gap: SEARCH_GAP }];
+  const contents: Item[] = [{ kind: 'sep', gap: TOP_GAP }];
 
   for (const category of categories) {
     let items: Item[] =
@@ -107,5 +107,82 @@ export function buildSidebar(
 export function registerSectionHeaders(workspace: Blockly.WorkspaceSvg, toggle: (name: string) => void) {
   for (const category of categories) {
     workspace.registerButtonCallback(`sidebar:${category.name}`, () => toggle(category.name));
+  }
+}
+
+/** Names of every sidebar section, for "collapse all". */
+export const sectionNames = categories.map((c) => c.name);
+
+/** Height in pixels of the search bar under the sidebar. */
+export const SIDEBAR_FOOTER = 48;
+
+/**
+ * The flyout that draws the sidebar. Compared with Blockly's vertical flyout it
+ * - draws blocks at a fixed small scale, whatever the workspace zoom,
+ * - stops SIDEBAR_FOOTER pixels above the bottom, leaving room for the search bar,
+ * - can be given a fixed width (the user dragged its edge), or sizes to fit its blocks,
+ * - can be hidden, giving the workspace the whole width.
+ */
+export class SidebarFlyout extends Blockly.VerticalFlyout {
+  private fixedWidth: number | null = null;
+  private hidden = false;
+  /** Called with the on-screen width whenever it changes (0 while hidden). */
+  onWidthChange: ((width: number) => void) | null = null;
+  private reportedWidth = -1;
+
+  override getFlyoutScale() {
+    return SIDEBAR_SCALE;
+  }
+
+  override getWidth() {
+    return this.hidden ? 0 : super.getWidth();
+  }
+
+  /** Width in pixels, or null to fit the widest block. */
+  setFixedWidth(width: number | null) {
+    this.fixedWidth = width;
+    this.reflow();
+    this.targetWorkspace.resize();
+  }
+
+  setHidden(hidden: boolean) {
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    this.setContainerVisible(!hidden);
+    this.targetWorkspace.resize();
+    this.report();
+  }
+
+  protected override reflowInternal_() {
+    super.reflowInternal_();
+    if (this.fixedWidth !== null && this.width_ !== this.fixedWidth) {
+      this.width_ = this.fixedWidth;
+      this.position();
+      this.targetWorkspace.resizeContents();
+      this.targetWorkspace.recordDragTargets();
+    }
+    this.report();
+  }
+
+  override position() {
+    if (!this.isVisible() || !this.targetWorkspace.isVisible()) return;
+    super.position();
+    // Leave the bottom strip to the search bar.
+    const height = Math.max(this.targetWorkspace.getMetricsManager().getViewMetrics().height - SIDEBAR_FOOTER, 0);
+    this.height_ = height;
+    (this as unknown as { setBackgroundPath(w: number, h: number): void }).setBackgroundPath(
+      this.width_ - this.CORNER_RADIUS,
+      height - 2 * this.CORNER_RADIUS,
+    );
+    this.positionAt_(this.width_, height, this.getX(), this.getY());
+    this.report();
+  }
+
+  private report() {
+    const width = this.getWidth();
+    if (width !== this.reportedWidth) {
+      this.reportedWidth = width;
+      this.onWidthChange?.(width);
+    }
   }
 }
