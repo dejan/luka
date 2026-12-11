@@ -218,12 +218,12 @@ pattern[id^='blocklyGridPattern'] line {
 }
 
 /* Upload to a real board: pulses run along the USB cable, the L LED flickers. */
-.usb-upload {
-  animation: usb-upload 0.6s linear infinite;
+.usb-upload path {
+  animation: usb-upload 0.7s linear infinite;
 }
 @keyframes usb-upload {
   to {
-    stroke-dashoffset: 0.95;
+    stroke-dashoffset: 1.6;
   }
 }
 .usb-blink {

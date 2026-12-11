@@ -38,15 +38,12 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
           />
           {/* While uploading, bits of the program run along the cable into the board. */}
           {sending && (
-            <path
-              d={cable}
-              fill="none"
-              stroke="var(--success)"
-              strokeWidth={0.16}
-              strokeLinecap="round"
-              strokeDasharray="0.35 0.6"
-              className="usb-upload"
-            />
+            <g className="usb-upload" strokeDasharray="0.7 0.9" fill="none" strokeLinecap="round">
+              {/* a soft glow under bright pulses, so they read on a dark or light cable */}
+              <path d={cable} stroke="#22ff6e" strokeWidth={0.7} opacity={0.35} />
+              <path d={cable} stroke="#2bff74" strokeWidth={0.3} />
+              <path d={cable} stroke="#eafff1" strokeWidth={0.1} />
+            </g>
           )}
           <rect x={plugX - 1.35} y={1.2} width={1.0} height={0.75} rx={0.12} fill="currentColor" />
           <rect x={plugX - 0.4} y={1.27} width={0.4} height={0.61} fill="#b8bcc2" />
