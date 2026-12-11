@@ -55,6 +55,76 @@
   --canvas: oklch(0.1 0 0);
 }
 
+/* Colour schemes from omniradio. Each sets its background, panel, ink (the
+   foreground, as "r g b") and accent; the app's colours are mixed from those. */
+[data-theme='prism']    { --t-bg: #15111f; --t-panel: #1c1729; --t-ink: 244 238 255; --t-accent: 255 92 170; }
+[data-theme='graphite'] { --t-bg: #1f1f1f; --t-panel: #262626; --t-ink: 242 242 242; --t-accent: 242 242 242; }
+[data-theme='noir']     { --t-bg: #000000; --t-panel: #0b0b0b; --t-ink: 228 228 228; --t-accent: 255 64 56; }
+[data-theme='amber']    { --t-bg: #15100a; --t-panel: #1d160e; --t-ink: 255 204 140; --t-accent: 255 150 50; }
+[data-theme='phosphor'] { --t-bg: #08110b; --t-panel: #0e1912; --t-ink: 160 245 180; --t-accent: 90 255 140; }
+[data-theme='midnight'] { --t-bg: #0f1522; --t-panel: #151c2b; --t-ink: 214 224 245; --t-accent: 110 168 255; }
+[data-theme='cobalt']   { --t-bg: #2a3ef5; --t-panel: #2536e0; --t-ink: 255 255 255; --t-accent: 255 255 255; }
+[data-theme='lemon']    { --t-bg: #ffd60a; --t-panel: #f2ca00; --t-ink: 20 18 10;    --t-accent: 20 18 10; }
+[data-theme='paper']    { --t-bg: #efece4; --t-panel: #e6e2d8; --t-ink: 34 32 30;    --t-accent: 226 88 34; }
+[data-theme='sage']     { --t-bg: #dfe5d6; --t-panel: #d4dbca; --t-ink: 32 44 36;    --t-accent: 46 122 84; }
+
+[data-theme]:not([data-theme='system']) {
+  --background: var(--t-bg);
+  --foreground: rgb(var(--t-ink));
+  --card: var(--t-panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--t-panel);
+  --popover-foreground: var(--foreground);
+  --primary: rgb(var(--t-accent));
+  --primary-foreground: var(--t-bg);
+  --secondary: rgb(var(--t-ink) / 0.08);
+  --secondary-foreground: var(--foreground);
+  --muted: rgb(var(--t-ink) / 0.08);
+  --muted-foreground: color-mix(in srgb, var(--foreground) 58%, var(--t-bg));
+  --accent: rgb(var(--t-ink) / 0.08);
+  --accent-foreground: var(--foreground);
+  --border: rgb(var(--t-ink) / 0.12);
+  --input: rgb(var(--t-ink) / 0.18);
+  --ring: color-mix(in srgb, var(--foreground) 40%, var(--t-bg));
+  --canvas: var(--t-panel);
+  --code-name: rgb(var(--t-accent));
+  --code-value: color-mix(in srgb, rgb(var(--t-accent)) 60%, var(--foreground));
+}
+
+/* Code view accents: sky and amber in the System scheme, the accent elsewhere. */
+:root { --code-name: oklch(0.5 0.134 242.749); --code-value: oklch(0.555 0.163 48.998); }
+.dark { --code-name: oklch(0.828 0.111 230.318); --code-value: oklch(0.879 0.169 91.605); }
+
+/* A scheme's dot in the picker, as in omniradio: its accent on its background.
+   The dot carries data-theme itself, so it shows its own scheme's colours. */
+.theme-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgb(var(--t-accent)) 0 27%, var(--t-bg) 30%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+}
+.theme-dot[data-current] {
+  box-shadow: 0 0 0 1.5px currentColor;
+}
+.theme-dot[data-theme='system'] {
+  background: linear-gradient(135deg, #ffffff 0 50%, #171717 50%);
+}
+.theme-dot[data-theme='prism'] {
+  background:
+    radial-gradient(circle, var(--t-bg) 0 34%, transparent 37%),
+    conic-gradient(#ff5caa, #ffb84d, #e8f55c, #5cf5a8, #5cb8ff, #b05cff, #ff5caa);
+}
+
+/* The canvas grid. Blockly draws it with a stroke attribute; CSS wins over that. */
+:root { --grid: oklch(0.9 0 0); }
+.dark { --grid: oklch(0.25 0 0); }
+[data-theme]:not([data-theme='system']) { --grid: rgb(var(--t-ink) / 0.1); }
+pattern[id^='blocklyGridPattern'] line {
+  stroke: var(--grid);
+}
+
 @theme inline {
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
@@ -139,10 +209,10 @@
 .code-view .hljs-keyword,
 .code-view .hljs-type { @apply text-foreground font-medium; }
 .code-view .hljs-built_in,
-.code-view .hljs-title { @apply text-sky-700 dark:text-sky-300; }
+.code-view .hljs-title { color: var(--code-name); }
 .code-view .hljs-number,
 .code-view .hljs-literal,
-.code-view .hljs-string { @apply text-amber-700 dark:text-amber-300; }
+.code-view .hljs-string { color: var(--code-value); }
 .code-view .hljs-comment,
 .code-view .hljs-meta { @apply text-muted-foreground; }
 

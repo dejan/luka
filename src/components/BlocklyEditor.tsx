@@ -114,7 +114,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       trashcan: false,
       sounds: false,
       media: './blockly-media/',
-      grid: { spacing: 24, length: 2, colour: dark ? '#262626' : '#e5e5e5', snap: true },
+      grid: { spacing: 24, length: 2, colour: 'currentColor', snap: true }, // coloured by --grid in index.css
       zoom: { controls: false, wheel: true, startScale: START_SCALE, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
       move: { scrollbars: true, drag: true, wheel: false },
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { isDark, loadTheme, THEME_KEY, type ThemeId } from '@/lib/themes';
 
-export function useDarkMode() {
+function useSystemDark() {
   const query = '(prefers-color-scheme: dark)';
   const [dark, setDark] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
@@ -9,8 +10,19 @@ export function useDarkMode() {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
-  }, [dark]);
   return dark;
+}
+
+/** The colour scheme: which one is picked, and whether it is dark. Applied to <html>. */
+export function useTheme() {
+  const systemDark = useSystemDark();
+  const [theme, setTheme] = useState<ThemeId>(loadTheme);
+  const dark = isDark(theme, systemDark);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.classList.toggle('dark', dark);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme, dark]);
+  return { theme, setTheme, dark };
 }

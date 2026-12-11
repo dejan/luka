@@ -5,18 +5,26 @@ const base = {
   startHats: true,
 };
 
+/**
+ * Blockly sets these as inline styles, so CSS variables work: the canvas and
+ * sidebar follow the colour scheme (index.css) without rebuilding the theme.
+ */
+const surfaces = {
+  workspaceBackgroundColour: 'var(--canvas)',
+  toolboxBackgroundColour: 'var(--background)',
+  toolboxForegroundColour: 'var(--muted-foreground)',
+  flyoutBackgroundColour: 'var(--background)',
+  flyoutForegroundColour: 'var(--foreground)',
+  flyoutOpacity: 1,
+  scrollbarColour: 'var(--input)',
+};
+
 export const lightTheme = Blockly.Theme.defineTheme('diagrammatic-light', {
   name: 'diagrammatic-light',
   base: Blockly.Themes.Classic,
   ...base,
   componentStyles: {
-    workspaceBackgroundColour: '#fafafa',
-    toolboxBackgroundColour: '#ffffff',
-    toolboxForegroundColour: '#737373',
-    flyoutBackgroundColour: '#ffffff',
-    flyoutForegroundColour: '#171717',
-    flyoutOpacity: 1,
-    scrollbarColour: '#d4d4d4',
+    ...surfaces,
     insertionMarkerColour: '#171717',
     insertionMarkerOpacity: 0.2,
     cursorColour: '#171717',
@@ -28,13 +36,7 @@ export const darkTheme = Blockly.Theme.defineTheme('diagrammatic-dark', {
   base: Blockly.Themes.Classic,
   ...base,
   componentStyles: {
-    workspaceBackgroundColour: '#0a0a0a',
-    toolboxBackgroundColour: '#0a0a0a',
-    toolboxForegroundColour: '#a3a3a3',
-    flyoutBackgroundColour: '#0f0f0f',
-    flyoutForegroundColour: '#fafafa',
-    flyoutOpacity: 1,
-    scrollbarColour: '#404040',
+    ...surfaces,
     insertionMarkerColour: '#ffffff',
     insertionMarkerOpacity: 0.25,
     cursorColour: '#ffffff',
