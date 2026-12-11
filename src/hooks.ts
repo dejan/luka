@@ -1,28 +1,35 @@
 import { useEffect, useState } from 'react';
-import { isDark, loadTheme, THEME_KEY, type ThemeId } from '@/lib/themes';
 
-function useSystemDark() {
-  const query = '(prefers-color-scheme: dark)';
-  const [dark, setDark] = useState(() => window.matchMedia(query).matches);
+const THEME_KEY = 'diagrammatic.theme';
+const query = '(prefers-color-scheme: dark)';
+
+/**
+ * Light or dark. Until the user flips the switch the app follows the computer;
+ * after that their choice is remembered. Applied as the `dark` class on <html>
+ * (index.html does the same before first paint).
+ */
+export function useTheme() {
+  const [saved, setSaved] = useState(() => {
+    const v = localStorage.getItem(THEME_KEY);
+    return v === 'light' || v === 'dark' ? v : null;
+  });
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
     const mq = window.matchMedia(query);
-    const onChange = () => setDark(mq.matches);
+    const onChange = () => setSystemDark(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, []);
-  return dark;
-}
 
-/** The colour scheme: which one is picked, and whether it is dark. Applied to <html>. */
-export function useTheme() {
-  const systemDark = useSystemDark();
-  const [theme, setTheme] = useState<ThemeId>(loadTheme);
-  const dark = isDark(theme, systemDark);
+  const dark = saved ? saved === 'dark' : systemDark;
   useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = theme;
-    root.classList.toggle('dark', dark);
-    localStorage.setItem(THEME_KEY, theme);
-  }, [theme, dark]);
-  return { theme, setTheme, dark };
+    document.documentElement.classList.toggle('dark', dark);
+  }, [dark]);
+
+  function toggle() {
+    const next = dark ? 'light' : 'dark';
+    localStorage.setItem(THEME_KEY, next);
+    setSaved(next);
+  }
+  return { dark, toggle };
 }

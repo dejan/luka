@@ -2,16 +2,17 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  Contrast,
   Code2,
   FilePlus2,
   FolderOpen,
   ListTree,
   Loader2,
+  Moon,
   PanelRightClose,
   Play,
   RefreshCw,
   Save,
+  Sun,
   Terminal,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -33,7 +34,6 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
-import { THEMES } from '@/lib/themes';
 import {
   BOARDS,
   compileSketch,
@@ -70,7 +70,7 @@ function loadAutosave() {
 }
 
 export default function App() {
-  const { theme, setTheme, dark } = useTheme();
+  const { dark, toggle: toggleTheme } = useTheme();
   const editor = useRef<BlocklyEditorHandle>(null);
   const [autosave] = useState(loadAutosave);
 
@@ -360,30 +360,9 @@ export default function App() {
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="Colour scheme">
-                      <Contrast />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </TooltipTrigger>
-                <TooltipContent>Colour scheme</TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent align="end" className="w-44">
-                {THEMES.map((t) => (
-                  <DropdownMenuItem
-                    key={t.id}
-                    onSelect={() => setTheme(t.id)}
-                    className={cn('justify-between', theme === t.id && 'font-medium text-foreground')}
-                  >
-                    {t.name}
-                    <span className="theme-dot" data-theme={t.id} data-current={theme === t.id || undefined} />
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <IconButton label={dark ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>
+              {dark ? <Sun /> : <Moon />}
+            </IconButton>
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger asChild>
