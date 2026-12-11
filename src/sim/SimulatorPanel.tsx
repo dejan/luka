@@ -66,20 +66,6 @@ const WIRE_COLORS = [WIRE.red, WIRE.black, ...WIRE.signal.slice(0, 6)];
 
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
-function toolHint(tool: Tool, pending: boolean) {
-  switch (tool.kind) {
-    case 'select':
-      return 'Click a part or wire to pick it, drag to move it. Hold a button to press it, scroll over a knob to turn it.';
-    case 'place':
-      return tool.part.kind === 'servo' || tool.part.kind === 'lcd'
-        ? `Click on the desk to put the ${PART_NAMES[tool.part.kind]} down.`
-        : `Click a breadboard hole to push the ${PART_NAMES[tool.part.kind]} in.`;
-    case 'wire':
-      return pending ? 'Now click where the other end goes. Right-click or Esc to cancel.' : 'Click a hole, an Arduino pin or a pad to start a wire.';
-    case 'resistor':
-      return pending ? 'Click the hole for the other leg.' : 'Click the hole for the first leg of the resistor.';
-  }
-}
 
 export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running, onPower, sound, setSound }: Props) {
   const view = useRef<Board2DHandle>(null);
@@ -209,18 +195,12 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
           onPending={setPending}
         />
 
-        {parts.length === 0 && tool.kind === 'select' && (
-          <div className="absolute inset-x-3 bottom-9 flex flex-wrap items-center gap-2 rounded-md border bg-popover px-3 py-2 text-[13px] shadow-sm">
-            <span className="flex-1 text-muted-foreground">The breadboard is empty. Pick parts below, or let me wire it from your blocks.</span>
-            <Button size="sm" className="h-7" onClick={wireForMe} disabled={blockParts.length === 0}>
-              <Sparkles /> Wire it for me
-            </Button>
+
+        {hover && (
+          <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+            {describeEnd(hover, circuit)}
           </div>
         )}
-
-        <div className="pointer-events-none absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
-          {`${hover ? `${describeEnd(hover, circuit)} · ` : ''}${toolHint(tool, pending)}`}
-        </div>
       </div>
 
       <div className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-t bg-background p-2">
@@ -279,11 +259,7 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
                 <Trash2 /> Remove
               </Button>
             </div>
-          ) : (
-            <div className="flex h-9 items-center rounded-md border border-dashed px-2.5 text-xs text-muted-foreground">
-              Pick a part, then click the breadboard. Delete removes the picked part, R turns an LED.
-            </div>
-          )}
+          ) : null}
           <Issues issues={issues} />
             {buttons.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
