@@ -120,6 +120,8 @@ export const sectionNames = categories.map((c) => c.name);
  * - can be hidden, giving the workspace the whole width.
  */
 export class SidebarFlyout extends Blockly.VerticalFlyout {
+  /** Square corners: the sidebar is a plain panel, not a rounded card. */
+  override readonly CORNER_RADIUS = 0;
   private fixedWidth: number | null = null;
   private hidden = false;
   /** Called with the on-screen width whenever it changes (0 while hidden). */
