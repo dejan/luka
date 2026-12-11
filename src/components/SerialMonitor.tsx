@@ -78,7 +78,7 @@ export function SerialMonitor({ port, connected, setConnected, live }: Props) {
           {connected ? 'Disconnect' : 'Connect'}
         </Button>
         <Select value={String(baud)} onValueChange={(v) => setBaud(Number(v))} disabled={connected}>
-          <SelectTrigger className="h-8">
+          <SelectTrigger className="h-7 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -93,15 +93,15 @@ export function SerialMonitor({ port, connected, setConnected, live }: Props) {
           <Trash2 /> Clear
         </Button>
       </div>
-      {error && <p className="text-sm font-semibold text-destructive">{error}</p>}
+      {error && <p className="text-[13px] text-destructive">{error}</p>}
       {!port && !connected && (
-        <p className="text-sm text-muted-foreground">Plug in your Arduino and pick its port at the top.</p>
+        <p className="text-xs text-muted-foreground">Plug in your Arduino and pick its port at the top.</p>
       )}
       <pre
         ref={scroller}
-        className="min-h-0 flex-1 overflow-auto rounded-lg border bg-card p-3 font-mono text-[13px] whitespace-pre-wrap select-text"
+        className="min-h-0 flex-1 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
       >
-        {text || <span className="text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
+        {text || <span className="font-sans text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
       </pre>
       <form onSubmit={send} className="flex gap-2">
         <input
@@ -109,9 +109,9 @@ export function SerialMonitor({ port, connected, setConnected, live }: Props) {
           onChange={(e) => setInput(e.target.value)}
           disabled={!connected}
           placeholder="Send a message to the Arduino…"
-          className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-3 text-[13px] outline-none placeholder:text-muted-foreground dark:bg-input/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
         />
-        <Button type="submit" size="icon" variant="secondary" disabled={!connected}>
+        <Button type="submit" size="icon" variant="outline" disabled={!connected}>
           <Send />
         </Button>
       </form>
@@ -128,16 +128,16 @@ function LiveMessages({ text, clear }: { text: string; clear: () => void }) {
   return (
     <div className="flex h-full flex-col gap-2 p-3 pt-1">
       <div className="flex items-center gap-2">
-        <p className="text-sm font-semibold text-muted-foreground">⚡ Live mode messages</p>
+        <p className="text-xs text-muted-foreground">Live mode messages</p>
         <Button size="sm" variant="ghost" className="ml-auto" onClick={clear}>
           <Trash2 /> Clear
         </Button>
       </div>
       <pre
         ref={scroller}
-        className="min-h-0 flex-1 overflow-auto rounded-lg border bg-card p-3 font-mono text-[13px] whitespace-pre-wrap select-text"
+        className="min-h-0 flex-1 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
       >
-        {text || <span className="text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
+        {text || <span className="font-sans text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
       </pre>
     </div>
   );

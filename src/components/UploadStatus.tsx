@@ -2,7 +2,6 @@ import { CheckCircle2, ChevronDown, ChevronUp, Loader2, X, XCircle } from 'lucid
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 
 export type Status =
   | { kind: 'idle' }
@@ -30,30 +29,19 @@ export function UploadStatus({ status, log, showLog, setShowLog, onDismiss }: Pr
       {visible && (
         <motion.div
           key="status"
-          initial={{ y: 40, opacity: 0, scale: 0.96 }}
-          animate={{ y: 0, opacity: 1, scale: 1 }}
-          exit={{ y: 40, opacity: 0, scale: 0.96 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-          className="pointer-events-auto absolute bottom-5 left-1/2 z-40 w-[min(640px,calc(100%-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border bg-card shadow-2xl"
+          initial={{ y: 12, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 12, opacity: 0 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="pointer-events-auto absolute bottom-5 left-1/2 z-40 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 overflow-hidden rounded-xl border bg-popover shadow-lg"
         >
-          <div
-            className={cn(
-              'flex items-center gap-3 px-4 py-3',
-              status.kind === 'success' && 'bg-success/10',
-              status.kind === 'error' && 'bg-destructive/10',
-            )}
-          >
-            <motion.div
-              key={status.kind}
-              initial={{ scale: 0.4, rotate: -30 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 15 }}
-            >
-              {status.kind === 'busy' && <Loader2 className="size-6 animate-spin text-primary" />}
-              {status.kind === 'success' && <CheckCircle2 className="size-6 text-success" />}
-              {status.kind === 'error' && <XCircle className="size-6 text-destructive" />}
-            </motion.div>
-            <p className="flex-1 text-[15px] font-bold">{status.message}</p>
+          <div className="flex items-center gap-3 py-2 pr-2 pl-3.5">
+            <div className="shrink-0">
+              {status.kind === 'busy' && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              {status.kind === 'success' && <CheckCircle2 className="size-4 text-success" />}
+              {status.kind === 'error' && <XCircle className="size-4 text-destructive" />}
+            </div>
+            <p className="flex-1 text-[13px]">{status.message}</p>
             {log.length > 0 && (
               <Button variant="ghost" size="sm" onClick={() => setShowLog(!showLog)}>
                 {showLog ? <ChevronDown /> : <ChevronUp />}
@@ -61,7 +49,7 @@ export function UploadStatus({ status, log, showLog, setShowLog, onDismiss }: Pr
               </Button>
             )}
             {status.kind !== 'busy' && (
-              <Button variant="ghost" size="icon" className="size-8" onClick={onDismiss} aria-label="Close">
+              <Button variant="ghost" size="icon" className="size-7" onClick={onDismiss} aria-label="Close">
                 <X />
               </Button>
             )}
@@ -77,7 +65,7 @@ export function UploadStatus({ status, log, showLog, setShowLog, onDismiss }: Pr
               >
                 <pre
                   ref={logRef}
-                  className="h-full overflow-auto bg-muted/50 p-3 font-mono text-xs whitespace-pre-wrap select-text"
+                  className="h-full overflow-auto bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap select-text"
                 >
                   {log.join('\n')}
                 </pre>

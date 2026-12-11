@@ -184,7 +184,7 @@ export default function App() {
       }
       baseline.current = JSON.stringify(ws);
       setDirty(false);
-      setStatus({ kind: 'success', message: 'Saved! 💾' });
+      setStatus({ kind: 'success', message: 'Saved' });
       setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 1500);
     } catch (e) {
       setStatus({ kind: 'error', message: `Could not save: ${e}` });
@@ -209,7 +209,7 @@ export default function App() {
       return;
     }
     if (upload && !port) {
-      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port. 🔌' });
+      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port.' });
       return;
     }
     const reopenSerial = upload && serialConnected;
@@ -227,7 +227,7 @@ export default function App() {
       if (result.success) {
         setStatus({
           kind: 'success',
-          message: upload ? 'Your program is running on the Arduino! 🎉' : 'Looks good! Your program is ready to upload. ✅',
+          message: upload ? 'Uploaded. Your program is running on the Arduino.' : 'No problems found. Ready to upload.',
         });
       } else {
         setStatus({ kind: 'error', message: explainFailure(result.output) });
@@ -253,7 +253,7 @@ export default function App() {
       return;
     }
     if (!port) {
-      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port. 🔌' });
+      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port.' });
       return;
     }
     setSerialConnected(false);
@@ -280,7 +280,7 @@ export default function App() {
         session = await LiveSession.connect(port, board);
       }
       setLive(session);
-      setStatus({ kind: 'success', message: 'Live mode is on! Click any block to run it. ⚡' });
+      setStatus({ kind: 'success', message: 'Live mode is on. Click any block to run it.' });
       setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 2500);
     } catch (e) {
       setStatus({
@@ -379,18 +379,22 @@ export default function App() {
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
         {/* ── Top bar ─────────────────────────────────────────────── */}
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
-          <img src="/icon.svg" alt="" className="size-8" />
-          <span className="mr-1 hidden text-lg font-black tracking-tight lg:inline">Diagrammatic</span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="h-9 w-44 rounded-lg border border-transparent bg-transparent px-2 text-[15px] font-bold outline-none hover:border-input focus:border-input focus:bg-background"
-            aria-label="Project name"
-          />
-          {dirty && <span className="size-2 rounded-full bg-amber-400" title="Not saved" />}
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
+          <span className="hidden pr-2 pl-[0.45em] text-xs font-light tracking-[0.45em] text-muted-foreground lowercase lg:inline">
+            diagrammatic
+          </span>
+          <span className="hidden h-4 w-px bg-border lg:block" />
+          <div className="flex items-center">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="h-8 w-44 rounded-md border border-transparent bg-transparent px-2 text-[13px] font-medium outline-none hover:bg-muted/60 focus:border-input focus:bg-background"
+              aria-label="Project name"
+            />
+            {dirty && <span className="-ml-1 size-1.5 rounded-full bg-muted-foreground" title="Not saved" />}
+          </div>
 
-          <div className="ml-2 flex items-center gap-1">
+          <div className="ml-1 flex items-center gap-0.5">
             <IconButton label="New project" onClick={newProject}>
               <FilePlus2 />
             </IconButton>
@@ -412,10 +416,9 @@ export default function App() {
                     key={ex.id}
                     onSelect={async () => (await confirmDiscard()) && loadProject(ex.name, ex.workspace, null)}
                   >
-                    <span className="text-xl">{ex.emoji}</span>
-                    <span className="flex flex-col">
-                      <span>{ex.name}</span>
-                      <span className="text-xs font-normal text-muted-foreground">{ex.description}</span>
+                    <span className="flex flex-col gap-0.5 py-0.5">
+                      <span className="font-medium">{ex.name}</span>
+                      <span className="text-xs text-muted-foreground">{ex.description}</span>
                     </span>
                   </DropdownMenuItem>
                 ))}
@@ -429,9 +432,9 @@ export default function App() {
             </IconButton>
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1.5">
             <Select value={board} onValueChange={setBoard}>
-              <SelectTrigger className="w-44" aria-label="Board">
+              <SelectTrigger className="w-40" aria-label="Board">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -444,8 +447,8 @@ export default function App() {
             </Select>
 
             <Select value={port ?? ''} onValueChange={setPort} disabled={!isDesktop}>
-              <SelectTrigger className="w-52" aria-label="USB port">
-                <Usb className="size-4 opacity-60" />
+              <SelectTrigger className="w-48" aria-label="USB port">
+                <Usb className="size-3.5 opacity-50" />
                 <SelectValue placeholder={isDesktop ? 'No Arduino found' : 'Desktop app only'}>
                   {selectedPort ? selectedPort.boardName ?? selectedPort.address : undefined}
                 </SelectValue>
@@ -462,7 +465,8 @@ export default function App() {
               <RefreshCw className={scanning ? 'animate-spin' : ''} />
             </IconButton>
 
-            <div className="flex rounded-lg bg-muted p-[3px]" role="radiogroup" aria-label="Mode">
+            <span className="mx-1 h-4 w-px bg-border" />
+            <div className="flex rounded-lg border p-0.5" role="radiogroup" aria-label="Mode">
               {(['upload', 'live'] as const).map((m) => (
                 <button
                   key={m}
@@ -471,19 +475,19 @@ export default function App() {
                   onClick={() => switchMode(m)}
                   disabled={busy}
                   className={cn(
-                    'relative flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-bold text-muted-foreground transition-colors',
+                    'relative flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground',
                     mode === m && 'text-foreground',
                   )}
                 >
                   {mode === m && (
                     <motion.span
                       layoutId="mode-pill"
-                      className="absolute inset-0 rounded-md bg-card shadow-sm"
+                      className="absolute inset-0 rounded-md bg-muted"
                       transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                     />
                   )}
                   <span className="relative flex items-center gap-1.5">
-                    {m === 'upload' ? <Upload className="size-4" /> : <Zap className="size-4" />}
+                    {m === 'upload' ? <Upload className="size-3.5" /> : <Zap className="size-3.5" />}
                     {m === 'upload' ? 'Upload' : 'Live'}
                   </span>
                 </button>
@@ -494,44 +498,38 @@ export default function App() {
               <>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button variant="outline" onClick={() => run(false)} disabled={busy}>
+                    <Button variant="ghost" onClick={() => run(false)} disabled={busy}>
                       <CheckCheck />
                       Check
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Check the program without uploading</TooltipContent>
                 </Tooltip>
-                <motion.div whileHover={{ scale: busy ? 1 : 1.04 }} whileTap={{ scale: 0.95 }}>
-                  <Button variant="success" size="lg" onClick={() => run(true)} disabled={busy}>
-                    <Upload className="size-5" />
-                    Upload
-                  </Button>
-                </motion.div>
+                <Button onClick={() => run(true)} disabled={busy}>
+                  <Upload />
+                  Upload
+                </Button>
               </>
             ) : !live ? (
-              <motion.div whileHover={{ scale: busy ? 1 : 1.04 }} whileTap={{ scale: 0.95 }}>
-                <Button size="lg" onClick={connectLive} disabled={busy}>
-                  <Zap className="size-5" />
-                  Connect
-                </Button>
-              </motion.div>
+              <Button onClick={connectLive} disabled={busy}>
+                <Zap />
+                Connect
+              </Button>
             ) : (
               <>
                 <IconButton label="Disconnect" onClick={disconnectLive}>
                   <Unplug />
                 </IconButton>
                 {running ? (
-                  <Button variant="destructive" size="lg" onClick={stopRunning}>
-                    <Square className="size-5 fill-current" />
+                  <Button variant="destructive" onClick={stopRunning}>
+                    <Square className="size-3.5 fill-current" />
                     Stop
                   </Button>
                 ) : (
-                  <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.95 }}>
-                    <Button variant="success" size="lg" onClick={runWholeProgram}>
-                      <Play className="size-5 fill-current" />
-                      Run
-                    </Button>
-                  </motion.div>
+                  <Button onClick={runWholeProgram}>
+                    <Play className="size-3.5 fill-current" />
+                    Run
+                  </Button>
                 )}
               </>
             )}
@@ -551,33 +549,35 @@ export default function App() {
             <AnimatePresence>
               {mode === 'live' && (
                 <motion.div
-                  initial={{ y: -20, opacity: 0 }}
+                  initial={{ y: -8, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -20, opacity: 0 }}
-                  className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-full border bg-card/95 px-4 py-1.5 text-sm font-bold shadow-md"
+                  exit={{ y: -8, opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="pointer-events-none absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/90 px-3 py-1 text-xs text-muted-foreground backdrop-blur"
                 >
+                  <span className={cn('size-1.5 rounded-full', live ? 'bg-success' : 'bg-muted-foreground/50', running && 'animate-pulse')} />
                   {live
                     ? running
-                      ? '⚡ Running on the Arduino… click the block again or press Stop to stop'
-                      : '⚡ Live: click any block to run it on the Arduino right now'
-                    : '⚡ Live mode: press Connect to drive the Arduino from here'}
+                      ? 'Running. Click the block again or press Stop.'
+                      : 'Live. Click any block to run it on the Arduino.'
+                    : 'Live mode. Press Connect to drive the Arduino from here.'}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
           <div
             onPointerDown={startResize}
-            className="w-1.5 shrink-0 cursor-col-resize bg-border/60 transition-colors hover:bg-primary/40"
+            className="w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring relative"
           />
-          <aside style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-card">
+          <aside style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background">
             <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
-              <TabsList className="m-2 mb-1 self-start">
+              <TabsList className="mx-2 my-2 self-start">
                 <TabsTrigger value="code">
                   <Code2 /> Code
                 </TabsTrigger>
                 <TabsTrigger value="serial">
                   <Terminal /> Serial Monitor
-                  {serialConnected && <span className="size-2 rounded-full bg-success" />}
+                  {serialConnected && <span className="size-1.5 rounded-full bg-success" />}
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="code" className="min-h-0">

@@ -1,22 +1,26 @@
 import * as Blockly from 'blockly/core';
 
-/** Block colours, grouped the way the toolbox is grouped. */
+/**
+ * Block colours, grouped the way the toolbox is grouped. All share one
+ * lightness and chroma in OKLCH (0.6 / 0.11) and differ only in hue, so the
+ * palette reads as one calm family instead of a box of crayons.
+ */
 export const COLORS = {
-  program: '#F2A93B',
-  pins: '#4C97FF',
-  lights: '#E0475B',
-  time: '#9966FF',
-  inputs: '#2CB5A0',
-  motors: '#FF8C1A',
-  screen: '#40BF4A',
-  remote: '#E05A9A',
-  sound: '#CF63CF',
-  serial: '#5C68A6',
-  logic: '#5CB1D6',
-  loops: '#FFAB19',
-  math: '#59C059',
-  text: '#3FA796',
-  variables: '#FF8C1A',
+  program: '#CF8634',
+  pins: '#5182C1',
+  lights: '#B96462',
+  time: '#8572BB',
+  inputs: '#009589',
+  motors: '#B56A42',
+  screen: '#539156',
+  remote: '#B16389',
+  sound: '#9D6AA9',
+  serial: '#727FA5',
+  logic: '#138DB1',
+  loops: '#B18D2A',
+  math: '#6A8D43',
+  text: '#2D9570',
+  variables: '#B7684C',
 } as const;
 
 const DIGITAL_PINS: [string, string][] = Array.from({ length: 14 }, (_, i) => [
@@ -69,14 +73,14 @@ const definitions = [
   // ── Program structure ─────────────────────────────────────────────
   {
     type: 'arduino_setup',
-    message0: '🚀 when Arduino starts %1 %2',
+    message0: 'when Arduino starts %1 %2',
     args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }],
     colour: COLORS.program,
     tooltip: 'Everything in here runs once, when the Arduino turns on.',
   },
   {
     type: 'arduino_loop',
-    message0: '🔁 forever %1 %2',
+    message0: 'forever %1 %2',
     args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }],
     colour: COLORS.program,
     tooltip: 'Everything in here repeats again and again, forever.',
@@ -85,7 +89,7 @@ const definitions = [
   // ── Lights ────────────────────────────────────────────────────────
   {
     type: 'led_set',
-    message0: '💡 turn LED on pin %1 %2',
+    message0: 'turn LED on pin %1 %2',
     args0: [
       pin(),
       { type: 'field_dropdown', name: 'STATE', options: [['ON', 'HIGH'], ['OFF', 'LOW']] },
@@ -97,7 +101,7 @@ const definitions = [
   },
   {
     type: 'led_brightness',
-    message0: '🔆 set LED on pin %1 brightness %2 %%',
+    message0: 'set LED on pin %1 brightness %2 %%',
     args0: [pin('PIN', PWM_PINS), { type: 'input_value', name: 'VALUE', check: 'Number' }],
     inputsInline: true,
     previousStatement: null,
@@ -149,7 +153,7 @@ const definitions = [
   // ── Inputs ────────────────────────────────────────────────────────
   {
     type: 'button_pressed',
-    message0: '🔘 button on pin %1 is pressed %2',
+    message0: 'button on pin %1 is pressed %2',
     args0: [
       pin(),
       {
@@ -168,7 +172,7 @@ const definitions = [
   },
   {
     type: 'sensor_read',
-    message0: '🎛️ %1 on pin %2',
+    message0: 'read %1 on pin %2',
     args0: [
       {
         type: 'field_dropdown',
@@ -189,7 +193,7 @@ const definitions = [
   // ── Time ──────────────────────────────────────────────────────────
   {
     type: 'time_wait',
-    message0: '⏱️ wait %1 %2',
+    message0: 'wait %1 %2',
     args0: [
       { type: 'input_value', name: 'AMOUNT', check: 'Number' },
       {
@@ -218,7 +222,7 @@ const definitions = [
   // ── Motors ────────────────────────────────────────────────────────
   {
     type: 'servo_write',
-    message0: '⚙️ turn servo on pin %1 to angle %2 °',
+    message0: 'turn servo on pin %1 to angle %2 °',
     args0: [pin(), { type: 'input_value', name: 'ANGLE', check: 'Number' }],
     inputsInline: true,
     previousStatement: null,
@@ -230,7 +234,7 @@ const definitions = [
   // ── LCD screen ────────────────────────────────────────────────────
   {
     type: 'lcd_setup',
-    message0: '🖥️ LCD screen pins RS %1 E %2 D4 %3 D5 %4 D6 %5 D7 %6',
+    message0: 'LCD screen pins RS %1 E %2 D4 %3 D5 %4 D6 %5 D7 %6',
     args0: [
       pin('RS'),
       pin('EN'),
@@ -247,7 +251,7 @@ const definitions = [
   },
   {
     type: 'lcd_print',
-    message0: '🖥️ LCD write %1',
+    message0: 'LCD write %1',
     args0: [{ type: 'input_value', name: 'TEXT' }],
     previousStatement: null,
     nextStatement: null,
@@ -256,7 +260,7 @@ const definitions = [
   },
   {
     type: 'lcd_set_cursor',
-    message0: '🖥️ LCD go to column %1 row %2',
+    message0: 'LCD go to column %1 row %2',
     args0: [
       { type: 'input_value', name: 'COL', check: 'Number' },
       { type: 'input_value', name: 'ROW', check: 'Number' },
@@ -269,7 +273,7 @@ const definitions = [
   },
   {
     type: 'lcd_clear',
-    message0: '🖥️ LCD clear',
+    message0: 'LCD clear',
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.screen,
@@ -279,7 +283,7 @@ const definitions = [
   // ── IR remote ─────────────────────────────────────────────────────
   {
     type: 'ir_setup',
-    message0: '📡 IR receiver on pin %1',
+    message0: 'IR receiver on pin %1',
     args0: [pin()],
     previousStatement: null,
     nextStatement: null,
@@ -288,7 +292,7 @@ const definitions = [
   },
   {
     type: 'ir_button',
-    message0: '📡 remote button %1 pressed',
+    message0: 'remote button %1 pressed',
     args0: [{ type: 'field_dropdown', name: 'CODE', options: MINI_REMOTE_BUTTONS }],
     output: 'Boolean',
     colour: COLORS.remote,
@@ -296,7 +300,7 @@ const definitions = [
   },
   {
     type: 'ir_button_21',
-    message0: '📡 21-button remote %1 pressed',
+    message0: '21-button remote %1 pressed',
     args0: [{ type: 'field_dropdown', name: 'CODE', options: KIT_REMOTE_BUTTONS }],
     output: 'Boolean',
     colour: COLORS.remote,
@@ -304,7 +308,7 @@ const definitions = [
   },
   {
     type: 'ir_code_pressed',
-    message0: '📡 remote button with code %1 pressed',
+    message0: 'remote button with code %1 pressed',
     args0: [{ type: 'input_value', name: 'CODE', check: 'Number' }],
     inputsInline: true,
     output: 'Boolean',
@@ -313,14 +317,14 @@ const definitions = [
   },
   {
     type: 'ir_any',
-    message0: '📡 any remote button pressed',
+    message0: 'any remote button pressed',
     output: 'Boolean',
     colour: COLORS.remote,
     tooltip: 'True once each time any remote button is pressed. Then "last remote code" tells you which one.',
   },
   {
     type: 'ir_last_code',
-    message0: '📡 last remote code',
+    message0: 'last remote code',
     output: 'Number',
     colour: COLORS.remote,
     tooltip: 'The code of the last remote button that was pressed.',
@@ -329,7 +333,7 @@ const definitions = [
   // ── Sound ─────────────────────────────────────────────────────────
   {
     type: 'tone_play',
-    message0: '🎵 play note %1 Hz on pin %2 for %3 ms',
+    message0: 'play note %1 Hz on pin %2 for %3 ms',
     args0: [
       { type: 'input_value', name: 'FREQ', check: 'Number' },
       pin(),
@@ -343,7 +347,7 @@ const definitions = [
   },
   {
     type: 'tone_stop',
-    message0: '🔇 stop sound on pin %1',
+    message0: 'stop sound on pin %1',
     args0: [pin()],
     previousStatement: null,
     nextStatement: null,
@@ -354,7 +358,7 @@ const definitions = [
   // ── Serial ────────────────────────────────────────────────────────
   {
     type: 'serial_print',
-    message0: '💬 send to computer %1',
+    message0: 'send to computer %1',
     args0: [{ type: 'input_value', name: 'TEXT' }],
     previousStatement: null,
     nextStatement: null,

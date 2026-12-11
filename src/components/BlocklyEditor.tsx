@@ -53,7 +53,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       trashcan: true,
       sounds: true,
       media: './blockly-media/',
-      grid: { spacing: 24, length: 2, colour: dark ? '#1e293b' : '#e2e8f0', snap: true },
+      grid: { spacing: 24, length: 2, colour: dark ? '#262626' : '#e5e5e5', snap: true },
       zoom: { controls: true, wheel: true, startScale: 0.8, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
       move: { scrollbars: true, drag: true, wheel: false },
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },

@@ -1,63 +1,67 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/nunito';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 
 @custom-variant dark (&:is(.dark *));
 
+/* Neutral, monochrome palette (shadcn "neutral"), shared with devrollup.
+   Colour is kept for the blocks and for status (success / error) only. */
 :root {
-  --radius: 0.75rem;
-  --background: oklch(0.985 0.003 247);
-  --foreground: oklch(0.21 0.034 265);
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.034 265);
+  --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.034 265);
-  --primary: oklch(0.6 0.118 184.7);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.955 0.01 247);
-  --secondary-foreground: oklch(0.21 0.034 265);
-  --muted: oklch(0.955 0.01 247);
-  --muted-foreground: oklch(0.55 0.027 265);
-  --accent: oklch(0.94 0.02 247);
-  --accent-foreground: oklch(0.21 0.034 265);
-  --destructive: oklch(0.6 0.22 25);
-  --success: oklch(0.68 0.17 150);
-  --success-foreground: oklch(0.99 0 0);
-  --border: oklch(0.91 0.012 255);
-  --input: oklch(0.91 0.012 255);
-  --ring: oklch(0.6 0.118 184.7);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.6 0.13 155);
+  --success-foreground: oklch(0.985 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --canvas: oklch(0.985 0 0);
 }
 
 .dark {
-  --background: oklch(0.17 0.03 265);
-  --foreground: oklch(0.97 0.005 247);
-  --card: oklch(0.21 0.034 265);
-  --card-foreground: oklch(0.97 0.005 247);
-  --popover: oklch(0.21 0.034 265);
-  --popover-foreground: oklch(0.97 0.005 247);
-  --primary: oklch(0.7 0.13 182);
-  --primary-foreground: oklch(0.17 0.03 265);
-  --secondary: oklch(0.27 0.035 265);
-  --secondary-foreground: oklch(0.97 0.005 247);
-  --muted: oklch(0.27 0.035 265);
-  --muted-foreground: oklch(0.71 0.03 257);
-  --accent: oklch(0.3 0.04 265);
-  --accent-foreground: oklch(0.97 0.005 247);
-  --destructive: oklch(0.65 0.2 25);
-  --success: oklch(0.72 0.17 150);
-  --success-foreground: oklch(0.17 0.03 265);
-  --border: oklch(0.3 0.035 265);
-  --input: oklch(0.33 0.035 265);
-  --ring: oklch(0.7 0.13 182);
+  --background: oklch(0.1 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.72 0.14 155);
+  --success-foreground: oklch(0.145 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --canvas: oklch(0.1 0 0);
 }
 
 @theme inline {
-  --font-sans: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) * 1.4);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -101,28 +105,63 @@
   display: none;
 }
 
-/* Blockly: bigger, friendlier toolbox rows */
+/* Blockly toolbox: quiet rows, a small colour dot instead of a coloured tab. */
+.blocklyToolbox {
+  @apply border-r border-border;
+  background: var(--background) !important;
+  padding: 8px 6px !important;
+}
 .blocklyToolboxCategory {
-  @apply rounded-lg mx-1 my-0.5;
+  @apply rounded-md my-px;
+  border-left: 0 !important;
+  padding-left: 8px !important;
+  height: 30px;
+  display: flex;
+  align-items: center;
+}
+.blocklyToolboxCategory:hover {
+  background: var(--muted) !important;
+}
+.blocklyToolboxSelected {
+  background: var(--accent) !important;
+}
+.blocklyToolboxSelected .blocklyToolboxCategoryLabel,
+.blocklyToolboxSelected .blocklyTreeLabel {
+  color: var(--foreground) !important;
+}
+.blocklyToolboxCategoryIcon {
+  display: none !important;
 }
 .blocklyToolboxCategoryLabel,
 .blocklyTreeLabel {
   font-family: var(--font-sans) !important;
-  font-weight: 700;
-  font-size: 14px !important;
+  font-weight: 450;
+  font-size: 13px !important;
+  color: var(--muted-foreground);
 }
-.blocklyToolbox {
-  @apply border-r border-border;
-  padding-top: 8px !important;
+.blocklyToolboxCategoryLabel::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 10px;
+  vertical-align: 2px;
+  border-radius: 9999px;
+  background: var(--cat-colour, currentColor);
+}
+.blocklyTreeSeparator {
+  border-bottom-color: var(--border) !important;
+  margin: 6px 4px;
 }
 
-/* highlight.js tokens for the code view */
+/* highlight.js tokens for the code view: mostly greys, one quiet accent. */
+.code-view { @apply text-foreground/90; }
 .code-view .hljs-keyword,
-.code-view .hljs-type { @apply text-violet-600 dark:text-violet-400; }
+.code-view .hljs-type { @apply text-foreground font-medium; }
 .code-view .hljs-built_in,
-.code-view .hljs-title { @apply text-sky-600 dark:text-sky-400; }
+.code-view .hljs-title { @apply text-sky-700 dark:text-sky-300; }
 .code-view .hljs-number,
-.code-view .hljs-literal { @apply text-amber-600 dark:text-amber-400; }
-.code-view .hljs-string { @apply text-emerald-600 dark:text-emerald-400; }
-.code-view .hljs-comment { @apply text-muted-foreground italic; }
-.code-view .hljs-meta { @apply text-pink-600 dark:text-pink-400; }
+.code-view .hljs-literal,
+.code-view .hljs-string { @apply text-amber-700 dark:text-amber-300; }
+.code-view .hljs-comment,
+.code-view .hljs-meta { @apply text-muted-foreground; }

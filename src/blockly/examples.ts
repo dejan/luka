@@ -64,13 +64,12 @@ const fadeLoop = (from: number, to: number): BlockJson => ({
   },
 });
 
-export type Example = { id: string; name: string; emoji: string; description: string; workspace: object };
+export type Example = { id: string; name: string; description: string; workspace: object };
 
 export const examples: Example[] = [
   {
     id: 'blink',
     name: 'Blink',
-    emoji: '💡',
     description: 'Make the LED on the board blink on and off.',
     workspace: {
       blocks: {
@@ -82,7 +81,6 @@ export const examples: Example[] = [
   {
     id: 'traffic',
     name: 'Traffic light',
-    emoji: '🚦',
     description: 'Red, yellow and green LEDs on pins 4, 3 and 2.',
     workspace: {
       blocks: {
@@ -101,7 +99,6 @@ export const examples: Example[] = [
   {
     id: 'fade',
     name: 'Fade an LED',
-    emoji: '🌗',
     description: 'An LED on pin 9 slowly gets brighter, then dimmer, using the "count with i" loop.',
     workspace: {
       variables: [{ name: 'i', id: 'var-i' }],
@@ -117,7 +114,6 @@ export const examples: Example[] = [
   {
     id: 'button',
     name: 'Button and LED',
-    emoji: '🔘',
     description: 'The LED on pin 13 lights up while the button on pin 2 is pressed.',
     workspace: {
       blocks: {
@@ -142,7 +138,6 @@ export const examples: Example[] = [
   {
     id: 'servo-knob',
     name: 'Knob turns servo',
-    emoji: '⚙️',
     description: 'Turn the knob on A0 to move the servo on pin 9.',
     workspace: {
       blocks: {
@@ -178,7 +173,6 @@ export const examples: Example[] = [
   {
     id: 'lcd-counter',
     name: 'LCD counter',
-    emoji: '🖥️',
     description: 'Say hello on the LCD and count the seconds.',
     workspace: {
       variables: [{ name: 'seconds', id: 'var-seconds' }],
@@ -201,7 +195,6 @@ export const examples: Example[] = [
   {
     id: 'remote-led',
     name: 'Remote control LED',
-    emoji: '📡',
     description: '▲ turns the LED on pin 13 on, ▼ turns it off. IR receiver S pin on pin 11.',
     workspace: {
       blocks: {
@@ -231,7 +224,6 @@ export const examples: Example[] = [
   {
     id: 'remote-codes',
     name: "Find my remote's codes",
-    emoji: '🔍',
     description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',
     workspace: {
       blocks: {
