@@ -297,10 +297,6 @@ export default function App() {
       <div className="flex h-full flex-col">
         {/* ── Top bar ─────────────────────────────────────────────── */}
         <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
-          <span className="hidden pr-2 pl-[0.45em] text-xs font-light tracking-[0.45em] text-muted-foreground lowercase lg:inline">
-            diagrammatic
-          </span>
-          <span className="hidden h-4 w-px bg-border lg:block" />
           <div className="flex items-center">
             <input
               value={name}
