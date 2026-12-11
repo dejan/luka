@@ -430,15 +430,15 @@ export default function App() {
                       </button>
                     </DropdownMenuTrigger>
                   </TooltipTrigger>
-                  <TooltipContent>
-                    {virtual
-                      ? 'A pretend Arduino on a breadboard, next to your blocks'
-                      : selectedPort
+                  {!virtual && (
+                    <TooltipContent>
+                      {selectedPort
                         ? boardAuto
                           ? 'Found automatically. Click to change.'
                           : 'Board and USB port'
                         : 'Plug in your Arduino with the USB cable'}
-                  </TooltipContent>
+                    </TooltipContent>
+                  )}
                 </Tooltip>
                 <DropdownMenuContent align="end" className="w-72">
                   <DropdownMenuLabel>Virtual</DropdownMenuLabel>
