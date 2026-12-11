@@ -105,53 +105,32 @@
   display: none;
 }
 
-/* Blockly toolbox: quiet rows, a small colour dot instead of a coloured tab. */
-.blocklyToolbox {
-  @apply border-r border-border;
-  background: var(--background) !important;
-  padding: 8px 6px !important;
+/* Block sidebar (an always-open flyout, see blockly/sidebar.ts). Section
+   headers are flyout buttons dressed as plain text rows. */
+.blocklyFlyoutBackground {
+  stroke: var(--border);
+  stroke-width: 1px;
 }
-.blocklyToolboxCategory {
-  @apply rounded-md my-px;
-  border-left: 0 !important;
-  padding-left: 8px !important;
-  height: 30px;
-  display: flex;
-  align-items: center;
+.sidebarHeader {
+  cursor: pointer;
 }
-.blocklyToolboxCategory:hover {
-  background: var(--muted) !important;
+.sidebarHeader .blocklyFlyoutButtonBackground,
+.sidebarHeader .blocklyFlyoutButtonShadow {
+  fill: transparent !important;
+  stroke: none !important;
 }
-.blocklyToolboxSelected {
-  background: var(--accent) !important;
+.sidebarHeader:hover .blocklyFlyoutButtonBackground {
+  fill: var(--muted) !important;
 }
-.blocklyToolboxSelected .blocklyToolboxCategoryLabel,
-.blocklyToolboxSelected .blocklyTreeLabel {
-  color: var(--foreground) !important;
-}
-.blocklyToolboxCategoryIcon {
-  display: none !important;
-}
-.blocklyToolboxCategoryLabel,
-.blocklyTreeLabel {
+.sidebarHeader .blocklyText,
+.sidebarEmpty .blocklyFlyoutLabelText {
+  fill: var(--muted-foreground) !important;
   font-family: var(--font-sans) !important;
-  font-weight: 450;
-  font-size: 13px !important;
-  color: var(--muted-foreground);
+  font-size: 15px !important;
+  font-weight: 500 !important;
 }
-.blocklyToolboxCategoryLabel::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 10px;
-  vertical-align: 2px;
-  border-radius: 9999px;
-  background: var(--cat-colour, currentColor);
-}
-.blocklyTreeSeparator {
-  border-bottom-color: var(--border) !important;
-  margin: 6px 4px;
+.sidebarHeader:hover .blocklyText {
+  fill: var(--foreground) !important;
 }
 
 /* highlight.js tokens for the code view: mostly greys, one quiet accent. */

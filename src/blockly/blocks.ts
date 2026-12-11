@@ -234,15 +234,11 @@ const definitions = [
   // ── LCD screen ────────────────────────────────────────────────────
   {
     type: 'lcd_setup',
-    message0: 'LCD screen pins RS %1 E %2 D4 %3 D5 %4 D6 %5 D7 %6',
-    args0: [
-      pin('RS'),
-      pin('EN'),
-      pin('D4'),
-      pin('D5'),
-      pin('D6'),
-      pin('D7'),
-    ],
+    // Two rows, so the block stays narrow in the sidebar.
+    message0: 'LCD screen pins RS %1 E %2 %3',
+    args0: [pin('RS'), pin('EN'), { type: 'input_end_row' }],
+    message1: 'D4 %1 D5 %2 D6 %3 D7 %4',
+    args1: [pin('D4'), pin('D5'), pin('D6'), pin('D7')],
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.screen,
