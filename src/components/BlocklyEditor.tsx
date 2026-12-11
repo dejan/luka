@@ -1,4 +1,5 @@
-import { ChevronsDownUp, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, LocateFixed, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Blockly, darkTheme, lightTheme } from '@/blockly';
 import {
@@ -7,13 +8,13 @@ import {
   registerSectionHeaders,
   saveCollapsed,
   sectionNames,
-  SIDEBAR_FOOTER,
   SidebarFlyout,
 } from '@/blockly/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 const SIDEBAR_KEY = 'diagrammatic.sidebar';
+const START_SCALE = 0.8;
 /** Wide enough for every block in the sidebar. */
 const DEFAULT_WIDTH = 280;
 
@@ -37,10 +38,12 @@ type Props = {
   dark: boolean;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
+  /** Where the sidebar's search bar goes: the left end of the app's top bar. */
+  sidebarSlot: HTMLElement | null;
 };
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, onChange },
+  { initial, dark, onChange, sidebarSlot },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -108,11 +111,11 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       toolbox: { kind: 'flyoutToolbox', contents: [{ kind: 'sep', gap: 1 }] },
       renderer: 'zelos',
       theme: dark ? darkTheme : lightTheme,
-      trashcan: true,
+      trashcan: false,
       sounds: true,
       media: './blockly-media/',
       grid: { spacing: 24, length: 2, colour: dark ? '#262626' : '#e5e5e5', snap: true },
-      zoom: { controls: true, wheel: true, startScale: 0.8, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
+      zoom: { controls: false, wheel: true, startScale: START_SCALE, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
       move: { scrollbars: true, drag: true, wheel: false },
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     });
@@ -175,62 +178,82 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const searchBar = prefs.hidden ? (
+    <div className="flex items-center pl-2">
+      <SidebarButton label="Show blocks" onClick={() => setPrefs((p) => ({ ...p, hidden: false }))}>
+        <PanelLeftOpen />
+      </SidebarButton>
+    </div>
+  ) : (
+    // -mb-px hides the top bar's bottom border under the search bar, joining it to the blocks below.
+    <div className="-mb-px flex items-center gap-1 border-r bg-background px-2" style={{ width: sidebarWidth }}>
+      <SidebarButton label="Hide blocks" onClick={() => setPrefs((p) => ({ ...p, hidden: true }))}>
+        <PanelLeftClose />
+      </SidebarButton>
+      <div className="relative min-w-0 flex-1">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <input
+          ref={search}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
+          placeholder="Search blocks"
+          aria-label="Search blocks"
+          className="h-8 w-full rounded-lg border border-input bg-background pr-7 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+        />
+        {query ? (
+          <button
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-3.5" />
+          </button>
+        ) : (
+          <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 font-mono text-[10px] text-muted-foreground">
+            /
+          </kbd>
+        )}
+      </div>
+      <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
+        {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+      </SidebarButton>
+    </div>
+  );
+
   return (
     <>
       <div ref={host} className="absolute inset-0" />
-      {prefs.hidden ? (
-        <div className="absolute top-2.5 left-2.5 z-30">
-          <SidebarButton label="Show blocks" onClick={() => setPrefs((p) => ({ ...p, hidden: false }))}>
-            <PanelLeftOpen />
-          </SidebarButton>
-        </div>
-      ) : (
-        <>
-          <div
-            onPointerDown={startResize}
-            onDoubleClick={() => setPrefs((p) => ({ ...p, width: DEFAULT_WIDTH }))}
-            title="Drag to resize. Double-click to reset."
-            className="absolute top-0 bottom-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-ring/40"
-            style={{ left: sidebarWidth - 3 }}
-          />
-          <div
-            className="absolute bottom-0 left-0 z-20 flex items-center gap-1 border-t border-r bg-background px-2"
-            style={{ width: sidebarWidth, height: SIDEBAR_FOOTER }}
-          >
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                ref={search}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
-                placeholder="Search blocks"
-                aria-label="Search blocks"
-                className="h-8 w-full rounded-lg border border-input bg-background pr-7 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-              />
-              {query ? (
-                <button
-                  onClick={() => setQuery('')}
-                  aria-label="Clear search"
-                  className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-3.5" />
-                </button>
-              ) : (
-                <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 font-mono text-[10px] text-muted-foreground">
-                  /
-                </kbd>
-              )}
-            </div>
-            <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
-              {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
-            </SidebarButton>
-            <SidebarButton label="Hide blocks" onClick={() => setPrefs((p) => ({ ...p, hidden: true }))}>
-              <PanelLeftClose />
-            </SidebarButton>
-          </div>
-        </>
+      {!prefs.hidden && (
+        <div
+          onPointerDown={startResize}
+          onDoubleClick={() => setPrefs((p) => ({ ...p, width: DEFAULT_WIDTH }))}
+          title="Drag to resize. Double-click to reset."
+          className="absolute top-0 bottom-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-ring/40"
+          style={{ left: sidebarWidth - 3 }}
+        />
       )}
+      {sidebarSlot && createPortal(searchBar, sidebarSlot)}
+      {/* Zoom buttons, smaller than Blockly's own. */}
+      <div className="absolute right-6 bottom-6 z-20 flex flex-col items-center gap-0.5 rounded-lg border bg-background/90 p-0.5 shadow-xs backdrop-blur">
+        <ZoomButton label="Zoom in" onClick={() => ws.current?.zoomCenter(1)}>
+          <Plus />
+        </ZoomButton>
+        <ZoomButton label="Zoom out" onClick={() => ws.current?.zoomCenter(-1)}>
+          <Minus />
+        </ZoomButton>
+        <ZoomButton
+          label="Fit and center"
+          onClick={() => {
+            const w = ws.current;
+            if (!w) return;
+            w.setScale(START_SCALE);
+            w.scrollCenter();
+          }}
+        >
+          <LocateFixed />
+        </ZoomButton>
+      </div>
     </>
   );
 });
@@ -258,4 +281,8 @@ function SidebarButton({
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+function ZoomButton(props: { label: string; children: React.ReactNode; onClick: () => void }) {
+  return <SidebarButton {...props} className="size-6 [&_svg]:size-3.5" />;
 }

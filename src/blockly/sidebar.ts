@@ -113,13 +113,9 @@ export function registerSectionHeaders(workspace: Blockly.WorkspaceSvg, toggle: 
 /** Names of every sidebar section, for "collapse all". */
 export const sectionNames = categories.map((c) => c.name);
 
-/** Height in pixels of the search bar under the sidebar. */
-export const SIDEBAR_FOOTER = 48;
-
 /**
  * The flyout that draws the sidebar. Compared with Blockly's vertical flyout it
  * - draws blocks at a fixed small scale, whatever the workspace zoom,
- * - stops SIDEBAR_FOOTER pixels above the bottom, leaving room for the search bar,
  * - can be given a fixed width (the user dragged its edge), or sizes to fit its blocks,
  * - can be hidden, giving the workspace the whole width.
  */
@@ -161,20 +157,6 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
       this.targetWorkspace.resizeContents();
       this.targetWorkspace.recordDragTargets();
     }
-    this.report();
-  }
-
-  override position() {
-    if (!this.isVisible() || !this.targetWorkspace.isVisible()) return;
-    super.position();
-    // Leave the bottom strip to the search bar.
-    const height = Math.max(this.targetWorkspace.getMetricsManager().getViewMetrics().height - SIDEBAR_FOOTER, 0);
-    this.height_ = height;
-    (this as unknown as { setBackgroundPath(w: number, h: number): void }).setBackgroundPath(
-      this.width_ - this.CORNER_RADIUS,
-      height - 2 * this.CORNER_RADIUS,
-    );
-    this.positionAt_(this.width_, height, this.getX(), this.getY());
     this.report();
   }
 

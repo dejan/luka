@@ -105,6 +105,7 @@ export default function App() {
   }
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(440);
+  const [sidebarSlot, setSidebarSlot] = useState<HTMLDivElement | null>(null);
   const busy = status.kind === 'busy';
 
   // ── Code generation + autosave ────────────────────────────────────
@@ -305,7 +306,9 @@ export default function App() {
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
         {/* ── Top bar ─────────────────────────────────────────────── */}
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-3">
+          {/* The block sidebar's search bar sits here, so the sidebar runs the full height of the window. */}
+          <div ref={setSidebarSlot} className="flex shrink-0 self-stretch" />
           <div className="flex items-center">
             <input
               value={name}
@@ -444,6 +447,7 @@ export default function App() {
               initial={autosave?.workspace ?? defaultWorkspace}
               dark={dark}
               onChange={handleChange}
+              sidebarSlot={sidebarSlot}
             />
             <UploadStatus
               status={status}

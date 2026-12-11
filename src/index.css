@@ -145,3 +145,4 @@
 .code-view .hljs-string { @apply text-amber-700 dark:text-amber-300; }
 .code-view .hljs-comment,
 .code-view .hljs-meta { @apply text-muted-foreground; }
+
