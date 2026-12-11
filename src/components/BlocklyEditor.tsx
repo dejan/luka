@@ -112,7 +112,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       renderer: 'zelos',
       theme: dark ? darkTheme : lightTheme,
       trashcan: false,
-      sounds: true,
+      sounds: false,
       media: './blockly-media/',
       grid: { spacing: 24, length: 2, colour: dark ? '#262626' : '#e5e5e5', snap: true },
       zoom: { controls: false, wheel: true, startScale: START_SCALE, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
