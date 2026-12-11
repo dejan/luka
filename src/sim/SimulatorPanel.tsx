@@ -169,37 +169,6 @@ export function SimulatorView({ ed, running, onPower, sound, setSound }: ViewPro
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-1.5 border-b bg-background px-2 text-[13px]">
-        <Tip label={running ? 'Switch off (stops the program)' : 'Switch on (runs the program from the start)'}>
-          <button
-            role="switch"
-            aria-checked={running}
-            aria-label="Power"
-            onClick={() => onPower(!running)}
-            className={cn(
-              'flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs font-medium [&_svg]:size-3.5',
-              running
-                ? 'border-success/40 bg-success/10 text-success'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-            )}
-          >
-            <Power />
-            {running ? 'On' : 'Off'}
-          </button>
-        </Tip>
-        <div className="flex-1" />
-        <Tip label={sound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}>
-          <Button variant="ghost" size="icon" className="size-7" aria-label={sound ? 'Mute' : 'Sound on'} onClick={() => setSound(!sound)}>
-            {sound ? <Volume2 /> : <VolumeX />}
-          </Button>
-        </Tip>
-        <Tip label="Fit to view">
-          <Button variant="ghost" size="icon" className="size-7" aria-label="Fit to view" onClick={() => view.current?.fit()}>
-            <Maximize />
-          </Button>
-        </Tip>
-      </div>
-
       <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view">
         <Board2D
           ref={view}
@@ -215,8 +184,34 @@ export function SimulatorView({ ed, running, onPower, sound, setSound }: ViewPro
         />
 
 
+        {/* Power, sound and fit float over the bottom-left corner of the board. */}
+        <div className="absolute bottom-2 left-2 flex flex-col gap-1 rounded-md border bg-background/90 p-0.5 shadow-sm">
+          <Tip label={running ? 'Switch off' : 'Switch on'} side="right">
+            <Button
+              variant="ghost"
+              size="icon"
+              role="switch"
+              aria-checked={running}
+              aria-label="Power"
+              className={cn('size-7', running ? 'text-success hover:text-success' : 'text-muted-foreground')}
+              onClick={() => onPower(!running)}
+            >
+              <Power />
+            </Button>
+          </Tip>
+          <Tip label={sound ? 'Mute the buzzer' : 'Turn the buzzer sound on'} side="right">
+            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label={sound ? 'Mute' : 'Sound on'} onClick={() => setSound(!sound)}>
+              {sound ? <Volume2 /> : <VolumeX />}
+            </Button>
+          </Tip>
+          <Tip label="Fit to view" side="right">
+            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Fit to view" onClick={() => view.current?.fit()}>
+              <Maximize />
+            </Button>
+          </Tip>
+        </div>
         {hover && (
-          <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {describeEnd(hover, circuit)}
           </div>
         )}
@@ -367,11 +362,11 @@ export function PartsPanel({ ed }: { ed: SimEditor }) {
   );
 }
 
-function Tip({ label, children }: { label: string; children: React.ReactNode }) {
+function Tip({ label, side, children }: { label: string; side?: 'top' | 'right'; children: React.ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   );
 }
