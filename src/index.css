@@ -126,7 +126,8 @@
 .sidebarEmpty .blocklyFlyoutLabelText {
   fill: var(--muted-foreground) !important;
   font-family: var(--font-sans) !important;
-  font-size: 15px !important;
+  /* Sidebar units: 20 × SIDEBAR_SCALE (0.6) = 12px on screen. */
+  font-size: 20px !important;
   font-weight: 500 !important;
 }
 .sidebarHeader:hover .blocklyText {

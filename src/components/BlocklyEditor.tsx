@@ -1,7 +1,7 @@
 import { Search, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Blockly, darkTheme, lightTheme } from '@/blockly';
-import { buildSidebar, loadCollapsed, registerSectionHeaders, saveCollapsed } from '@/blockly/sidebar';
+import { buildSidebar, loadCollapsed, registerSectionHeaders, saveCollapsed, SIDEBAR_SCALE } from '@/blockly/sidebar';
 
 export type BlocklyEditorHandle = {
   load: (json: object) => void;
@@ -65,6 +65,9 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     });
     ws.current = workspace;
+    // Keep sidebar blocks small, whatever the workspace zoom.
+    const flyout = workspace.getFlyout() as Blockly.Flyout | null;
+    if (flyout) flyout.getFlyoutScale = () => SIDEBAR_SCALE;
 
     Blockly.serialization.workspaces.load(initial, workspace);
     registerSectionHeaders(workspace, (name) =>

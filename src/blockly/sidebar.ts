@@ -13,8 +13,14 @@ type Category = { name: string; contents?: Item[]; custom?: string };
 
 const categories = toolbox.contents.filter((c): c is typeof c & Category => c.kind === 'category') as Category[];
 
-/** Top padding that leaves room for the search box drawn over the flyout. */
-export const SEARCH_GAP = 52;
+/**
+ * Blocks in the sidebar are drawn at this fixed size, smaller than the
+ * workspace (which starts at 0.8) and unaffected by zooming the workspace.
+ */
+export const SIDEBAR_SCALE = 0.6;
+
+/** Top padding, in sidebar units, that leaves 42px for the search box drawn over the flyout. */
+export const SEARCH_GAP = Math.round(42 / SIDEBAR_SCALE);
 
 const COLLAPSED_KEY = 'diagrammatic.sidebar.collapsed';
 
@@ -87,8 +93,8 @@ export function buildSidebar(
       'web-class': 'sidebarHeader',
     });
     if (open) {
-      contents.push({ kind: 'sep', gap: 12 });
-      for (const it of items) contents.push(it, { kind: 'sep', gap: 12 });
+      contents.push({ kind: 'sep', gap: 14 });
+      for (const it of items) contents.push(it, { kind: 'sep', gap: 14 });
     }
     contents.push({ kind: 'sep', gap: open ? 16 : 4 });
   }

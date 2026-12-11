@@ -6,6 +6,7 @@ import {
   FilePlus2,
   FolderOpen,
   Loader2,
+  PanelRightClose,
   Play,
   RefreshCw,
   Save,
@@ -26,7 +27,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useDarkMode } from '@/hooks';
@@ -46,6 +46,7 @@ import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
+const PANEL_KEY = 'diagrammatic.panel';
 
 function loadAutosave() {
   try {
@@ -81,7 +82,18 @@ export default function App() {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [log, setLog] = useState<string[]>([]);
   const [showLog, setShowLog] = useState(false);
-  const [tab, setTab] = useState('code');
+  const [tab, setTab] = useState<'code' | 'serial'>('code');
+  // The Code / Serial Monitor panel on the right; collapsed until opened.
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) === 'open');
+  useEffect(() => localStorage.setItem(PANEL_KEY, panelOpen ? 'open' : 'closed'), [panelOpen]);
+  /** Opens the panel on `next`, or closes it when that view is already showing. */
+  function togglePanel(next: 'code' | 'serial') {
+    if (panelOpen && tab === next) setPanelOpen(false);
+    else {
+      setTab(next);
+      setPanelOpen(true);
+    }
+  }
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(440);
   const busy = status.kind === 'busy';
@@ -429,33 +441,36 @@ export default function App() {
               onChange={handleChange}
             />
           </div>
+          {/* Kept mounted while collapsed so the Serial Monitor keeps its connection and text. */}
           <div
+            hidden={!panelOpen}
             onPointerDown={startResize}
-            className="w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring relative"
+            className="relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
           />
-          <aside style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background">
-            <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
-              <TabsList className="mx-2 my-2 self-start">
-                <TabsTrigger value="code">
-                  <Code2 /> Code
-                </TabsTrigger>
-                <TabsTrigger value="serial">
-                  <Terminal /> Serial Monitor
-                  {serialConnected && <span className="size-1.5 rounded-full bg-success" />}
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="code" className="min-h-0">
-                <CodePanel code={code} />
-              </TabsContent>
-              <TabsContent value="serial" forceMount hidden={tab !== 'serial'} className="min-h-0">
-                <SerialMonitor
-                  port={port}
-                  connected={serialConnected}
-                  setConnected={setSerialConnected}
-                />
-              </TabsContent>
-            </Tabs>
+          <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background">
+            <div className="flex h-11 shrink-0 items-center gap-2 px-3 text-[13px] font-medium">
+              {tab === 'code' ? <Code2 className="size-4" /> : <Terminal className="size-4" />}
+              {tab === 'code' ? 'Code' : 'Serial Monitor'}
+              <IconButton label="Hide panel" className="ml-auto size-7" onClick={() => setPanelOpen(false)}>
+                <PanelRightClose />
+              </IconButton>
+            </div>
+            <div className="min-h-0 flex-1" hidden={tab !== 'code'}>
+              <CodePanel code={code} />
+            </div>
+            <div className="min-h-0 flex-1" hidden={tab !== 'serial'}>
+              <SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} />
+            </div>
           </aside>
+          <nav className="flex w-11 shrink-0 flex-col items-center gap-1 border-l bg-background py-2" aria-label="Side panel">
+            <RailButton label="Code" active={panelOpen && tab === 'code'} onClick={() => togglePanel('code')}>
+              <Code2 />
+            </RailButton>
+            <RailButton label="Serial Monitor" active={panelOpen && tab === 'serial'} onClick={() => togglePanel('serial')}>
+              <Terminal />
+              {serialConnected && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-success" />}
+            </RailButton>
+          </nav>
 
           <UploadStatus
             status={status}
@@ -504,4 +519,25 @@ function MenuChoice({
 /** "/dev/cu.usbmodem14101" → "usbmodem14101"; "COM3" stays "COM3". */
 function shortPort(address: string) {
   return address.replace(/^\/dev\/(cu\.|tty\.?)?/, '');
+}
+
+/** An icon button on the right-hand rail that opens a panel view. */
+function RailButton({ label, active, children, ...props }: { label: string; active: boolean; children: React.ReactNode } & React.ComponentProps<typeof Button>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          aria-pressed={active}
+          className={cn('relative', active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
+          {...props}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="left">{label}</TooltipContent>
+    </Tooltip>
+  );
 }
