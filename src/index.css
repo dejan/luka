@@ -33,12 +33,13 @@
 }
 
 .dark {
-  /* omniradio's Graphite: background, panel, ink and accent. */
-  --background: #1f1f1f;
+  /* omniradio's Graphite (background, panel, ink, accent). As in Obsidian the
+     chrome (top bar, ribbon, sidebars) is the lighter panel grey around a darker canvas. */
+  --background: #262626;
   --foreground: rgb(242 242 242);
-  --card: #262626;
+  --card: #2c2c2c;
   --card-foreground: var(--foreground);
-  --popover: #262626;
+  --popover: #2c2c2c;
   --popover-foreground: var(--foreground);
   --primary: rgb(242 242 242);
   --primary-foreground: #1f1f1f;
@@ -54,7 +55,7 @@
   --border: rgb(242 242 242 / 0.12);
   --input: rgb(242 242 242 / 0.18);
   --ring: color-mix(in srgb, rgb(242 242 242) 40%, #1f1f1f);
-  --canvas: #262626;
+  --canvas: #1f1f1f;
 }
 
 /* Code view accents. */
@@ -76,6 +77,7 @@ pattern[id^='blocklyGridPattern'] line {
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --color-background: var(--background);
+  --color-canvas: var(--canvas);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);

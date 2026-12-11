@@ -8,7 +8,10 @@ import {
   ListTree,
   Loader2,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelRightClose,
+  PanelRightOpen,
   Play,
   RefreshCw,
   Save,
@@ -51,6 +54,11 @@ import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
 const PANEL_KEY = 'diagrammatic.panel';
+const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
+/** Width of the icon ribbon on the far left. */
+const RIBBON = 44;
+/** On macOS the window's title bar is hidden and its controls sit over our window bar. */
+const isMacDesktop = isDesktop && navigator.userAgent.includes('Mac');
 
 type View = 'code' | 'output' | 'serial';
 const VIEWS: { id: View; label: string; icon: React.ReactNode }[] = [
@@ -107,7 +115,10 @@ export default function App() {
   }
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(440);
-  const [sidebarSlot, setSidebarSlot] = useState<HTMLDivElement | null>(null);
+  // The block sidebar: hidden or shown (toggle in the window bar), and its width.
+  const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem(SIDEBAR_HIDDEN_KEY) === 'true');
+  useEffect(() => localStorage.setItem(SIDEBAR_HIDDEN_KEY, String(sidebarHidden)), [sidebarHidden]);
+  const [sidebarWidth, setSidebarWidth] = useState(0);
   const busy = status.kind === 'busy';
 
   // ── Code generation + autosave ────────────────────────────────────
@@ -308,35 +319,77 @@ export default function App() {
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full flex-col">
         {/* ── Top bar ─────────────────────────────────────────────── */}
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background pr-3">
-          {/* The block sidebar's search bar sits here, so the sidebar runs the full height of the window. */}
-          <div ref={setSidebarSlot} className="flex shrink-0 self-stretch" />
-          <div className="flex items-center">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-8 w-44 rounded-md border border-transparent bg-transparent px-2 text-[13px] font-medium outline-none hover:bg-muted/60 focus:border-input focus:bg-background"
-              aria-label="Project name"
-            />
-            {dirty && <span className="-ml-1 size-1.5 rounded-full bg-muted-foreground" title="Not saved" />}
+        {/* ── Window bar. On macOS the window controls sit in its left end (titleBarStyle Overlay). */}
+        <header data-tauri-drag-region className="flex h-10 shrink-0 items-stretch border-b bg-background">
+          <div
+            data-tauri-drag-region
+            className={cn('flex shrink-0 items-center justify-end border-r px-1.5', isMacDesktop && 'pl-20')}
+            style={{ width: Math.max(RIBBON + (sidebarHidden ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
+          >
+            <IconButton
+              label={sidebarHidden ? 'Show blocks' : 'Hide blocks'}
+              className="size-7"
+              onClick={() => setSidebarHidden(!sidebarHidden)}
+            >
+              {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </IconButton>
           </div>
+          {/* The project, as a tab. */}
+          <div className="flex items-end pl-1.5">
+            <div className="-mb-px flex h-8 items-center gap-1 rounded-t-md border border-b-0 bg-canvas px-2">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                style={{ width: `${Math.max(name.length, 6) + 1}ch` }}
+                className="h-6 max-w-64 rounded bg-transparent px-1 text-[13px] outline-none focus:bg-muted"
+                aria-label="Project name"
+              />
+              <span
+                className={cn('size-1.5 rounded-full', dirty ? 'bg-muted-foreground' : 'bg-transparent')}
+                title={dirty ? 'Not saved' : undefined}
+              />
+            </div>
+          </div>
+          <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button onClick={run} disabled={busy} size="sm" className="h-7 min-w-20">
+                  {busy ? <Loader2 className="animate-spin" /> : <Play className="size-3.5 fill-current" />}
+                  {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Run'}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {selectedPort ? `Check the program and put it on the ${boardName}` : 'Check the program'} (Ctrl+Enter)
+              </TooltipContent>
+            </Tooltip>
+            <IconButton
+              label={panelOpen ? 'Hide side panel' : 'Show side panel'}
+              className="size-7"
+              onClick={() => (panelOpen ? setPanelOpen(false) : showView(view))}
+            >
+              {panelOpen ? <PanelRightClose /> : <PanelRightOpen />}
+            </IconButton>
+          </div>
+        </header>
 
-          <div className="ml-1 flex items-center gap-0.5">
-            <IconButton label="New project" onClick={newProject}>
+        <div className="flex min-h-0 flex-1">
+          {/* ── Ribbon: project actions down the left edge, as in Obsidian. */}
+          <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="Project">
+            <IconButton label="New project" side="right" className="size-8" onClick={newProject}>
               <FilePlus2 />
             </IconButton>
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="Examples">
+                    <Button variant="ghost" size="icon" className="size-8" aria-label="Examples">
                       <BookOpen />
                     </Button>
                   </DropdownMenuTrigger>
                 </TooltipTrigger>
-                <TooltipContent>Examples</TooltipContent>
+                <TooltipContent side="right">Examples</TooltipContent>
               </Tooltip>
-              <DropdownMenuContent align="start" className="w-72">
+              <DropdownMenuContent side="right" align="start" className="w-72">
                 <DropdownMenuLabel>Start from an example</DropdownMenuLabel>
                 {examples.map((ex) => (
                   <DropdownMenuItem
@@ -351,98 +404,17 @@ export default function App() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <IconButton label="Open project" onClick={open}>
+            <IconButton label="Open project" side="right" className="size-8" onClick={open}>
               <FolderOpen />
             </IconButton>
-            <IconButton label="Save project (Ctrl+S)" onClick={save}>
+            <IconButton label="Save project (Ctrl+S)" side="right" className="size-8" onClick={save}>
               <Save />
             </IconButton>
-          </div>
-
-          <div className="ml-auto flex items-center gap-1.5">
-            <IconButton label={dark ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>
+            <div className="mt-auto" />
+            <IconButton label={dark ? 'Light mode' : 'Dark mode'} side="right" className="size-8" onClick={toggleTheme}>
               {dark ? <Sun /> : <Moon />}
             </IconButton>
-            <DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" className="max-w-72 gap-2 px-2.5 font-normal" disabled={!isDesktop}>
-                      <span
-                        className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
-                      />
-                      <span className="truncate text-[13px]">
-                        {!isDesktop
-                          ? 'Desktop app only'
-                          : selectedPort
-                            ? `${boardName} · ${shortPort(selectedPort.address)}`
-                            : 'No Arduino plugged in'}
-                      </span>
-                      <ChevronDown className="size-3.5 opacity-50" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {selectedPort ? (boardAuto ? 'Found automatically. Click to change.' : 'Board and USB port') : 'Plug in your Arduino with the USB cable'}
-                </TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent align="end" className="w-72">
-                <DropdownMenuLabel>Board</DropdownMenuLabel>
-                <MenuChoice checked={boardAuto} onSelect={() => {
-                  setBoardAuto(true);
-                  const detected = selectedPort?.fqbn;
-                  if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
-                }}>
-                  Find automatically
-                </MenuChoice>
-                {BOARDS.map((b) => (
-                  <MenuChoice
-                    key={b.fqbn}
-                    checked={!boardAuto && board === b.fqbn}
-                    onSelect={() => {
-                      setBoardAuto(false);
-                      setBoard(b.fqbn);
-                    }}
-                  >
-                    {b.name}
-                  </MenuChoice>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>USB port</DropdownMenuLabel>
-                {ports.length === 0 && (
-                  <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
-                )}
-                {ports.map((p) => (
-                  <MenuChoice key={p.address} checked={p.address === port} onSelect={() => setPort(p.address)}>
-                    {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
-                  </MenuChoice>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    refreshPorts();
-                  }}
-                >
-                  <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
-                  Look for boards again
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button onClick={run} disabled={busy} className="min-w-24">
-                  {busy ? <Loader2 className="animate-spin" /> : <Play className="size-3.5 fill-current" />}
-                  {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Run'}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {selectedPort ? `Check the program and put it on the ${boardName}` : 'Check the program'} (Ctrl+Enter)
-              </TooltipContent>
-            </Tooltip>
-          </div>
-        </header>
+          </nav>
 
         {/* ── Workspace + side panel ───────────────────────────────── */}
         <main className="relative flex min-h-0 flex-1">
@@ -452,8 +424,83 @@ export default function App() {
               initial={autosave?.workspace ?? defaultWorkspace}
               dark={dark}
               onChange={handleChange}
-              sidebarSlot={sidebarSlot}
+              sidebarHidden={sidebarHidden}
+              onSidebarWidth={setSidebarWidth}
             />
+            {/* Status bar: a small pill in the canvas's bottom-right corner. */}
+            <div className="absolute right-0 bottom-0 z-20 flex items-center gap-1 rounded-tl-md border-t border-l bg-background px-1 py-0.5">
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <button className="flex h-6 max-w-72 items-center gap-1.5 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60" disabled={!isDesktop}>
+                        <span
+                          className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
+                        />
+                        <span className="truncate">
+                          {!isDesktop
+                            ? 'Desktop app only'
+                            : selectedPort
+                              ? `${boardName} · ${shortPort(selectedPort.address)}`
+                              : 'No Arduino plugged in'}
+                        </span>
+                        <ChevronDown className="size-3 opacity-60" />
+                      </button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {selectedPort ? (boardAuto ? 'Found automatically. Click to change.' : 'Board and USB port') : 'Plug in your Arduino with the USB cable'}
+                  </TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align="end" side="top" className="w-72">
+                  <DropdownMenuLabel>Board</DropdownMenuLabel>
+                  <MenuChoice checked={boardAuto} onSelect={() => {
+                    setBoardAuto(true);
+                    const detected = selectedPort?.fqbn;
+                    if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
+                  }}>
+                    Find automatically
+                  </MenuChoice>
+                  {BOARDS.map((b) => (
+                    <MenuChoice
+                      key={b.fqbn}
+                      checked={!boardAuto && board === b.fqbn}
+                      onSelect={() => {
+                        setBoardAuto(false);
+                        setBoard(b.fqbn);
+                      }}
+                    >
+                      {b.name}
+                    </MenuChoice>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>USB port</DropdownMenuLabel>
+                  {ports.length === 0 && (
+                    <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
+                  )}
+                  {ports.map((p) => (
+                    <MenuChoice key={p.address} checked={p.address === port} onSelect={() => setPort(p.address)}>
+                      {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
+                    </MenuChoice>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault();
+                      refreshPorts();
+                    }}
+                  >
+                    <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
+                    Look for boards again
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {serialConnected && (
+                <span className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
+                  <span className="size-1.5 rounded-full bg-success" /> Serial
+                </span>
+              )}
+            </div>
             <UploadStatus
               status={status}
               onDetails={log.length ? () => showView('output') : undefined}
@@ -467,7 +514,7 @@ export default function App() {
             className="relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
           />
           <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background">
-            <div className="flex h-11 shrink-0 items-center gap-2 px-3 text-[13px] font-medium [&_svg]:size-4">
+            <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-[13px] font-medium [&_svg]:size-4">
               {VIEWS.find((v) => v.id === view)!.icon}
               {VIEWS.find((v) => v.id === view)!.label}
               <IconButton label="Hide panel" className="ml-auto size-7" onClick={() => setPanelOpen(false)}>
@@ -495,6 +542,7 @@ export default function App() {
             ))}
           </nav>
         </main>
+        </div>
       </div>
     </TooltipProvider>
   );
@@ -502,9 +550,10 @@ export default function App() {
 
 function IconButton({
   label,
+  side,
   children,
   ...props
-}: { label: string; children: React.ReactNode } & React.ComponentProps<typeof Button>) {
+}: { label: string; side?: 'top' | 'right' | 'bottom' | 'left'; children: React.ReactNode } & React.ComponentProps<typeof Button>) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -512,7 +561,7 @@ function IconButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   );
 }
