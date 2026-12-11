@@ -1,6 +1,5 @@
-import { CheckCircle2, ChevronDown, ChevronUp, Loader2, Usb, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Loader2, Usb, X, XCircle } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 
 export type Status =
@@ -14,18 +13,12 @@ export type Status =
 
 type Props = {
   status: Status;
-  log: string[];
-  showLog: boolean;
-  setShowLog: (v: boolean) => void;
+  /** Opens the Output tab of the drawer, where the full messages are. */
+  onDetails?: () => void;
   onDismiss: () => void;
 };
 
-export function UploadStatus({ status, log, showLog, setShowLog, onDismiss }: Props) {
-  const logRef = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [log, showLog]);
-
+export function UploadStatus({ status, onDetails, onDismiss }: Props) {
   const visible = status.kind !== 'idle';
   return (
     <AnimatePresence>
@@ -49,9 +42,8 @@ export function UploadStatus({ status, log, showLog, setShowLog, onDismiss }: Pr
               <p className="text-[13px]">{status.message}</p>
               {status.kind === 'busy' && status.step && <Steps step={status.step} />}
             </div>
-            {log.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => setShowLog(!showLog)}>
-                {showLog ? <ChevronDown /> : <ChevronUp />}
+            {onDetails && (
+              <Button variant="ghost" size="sm" onClick={onDetails}>
                 Details
               </Button>
             )}
@@ -61,24 +53,6 @@ export function UploadStatus({ status, log, showLog, setShowLog, onDismiss }: Pr
               </Button>
             )}
           </div>
-          <AnimatePresence initial={false}>
-            {showLog && (
-              <motion.div
-                initial={{ height: 0 }}
-                animate={{ height: 220 }}
-                exit={{ height: 0 }}
-                transition={{ duration: 0.2 }}
-                className="border-t"
-              >
-                <pre
-                  ref={logRef}
-                  className="h-full overflow-auto bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap select-text"
-                >
-                  {log.join('\n')}
-                </pre>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </motion.div>
       )}
     </AnimatePresence>

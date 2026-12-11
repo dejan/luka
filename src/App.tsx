@@ -10,12 +10,12 @@ import {
   Play,
   RefreshCw,
   Save,
-  Terminal,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
+import { type DrawerTab, BottomDrawer } from '@/components/BottomDrawer';
 import { CodePanel } from '@/components/CodePanel';
 import { SerialMonitor } from '@/components/SerialMonitor';
 import { Button } from '@/components/ui/button';
@@ -47,6 +47,7 @@ import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
 const PANEL_KEY = 'diagrammatic.panel';
+const DRAWER_KEY = 'diagrammatic.drawer';
 
 function loadAutosave() {
   try {
@@ -81,18 +82,17 @@ export default function App() {
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [log, setLog] = useState<string[]>([]);
-  const [showLog, setShowLog] = useState(false);
-  const [tab, setTab] = useState<'code' | 'serial'>('code');
-  // The Code / Serial Monitor panel on the right; collapsed until opened.
+  // The panel on the right (Code for now); collapsed until opened.
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) === 'open');
   useEffect(() => localStorage.setItem(PANEL_KEY, panelOpen ? 'open' : 'closed'), [panelOpen]);
-  /** Opens the panel on `next`, or closes it when that view is already showing. */
-  function togglePanel(next: 'code' | 'serial') {
-    if (panelOpen && tab === next) setPanelOpen(false);
-    else {
-      setTab(next);
-      setPanelOpen(true);
-    }
+  // The drawer under the blocks: Output and Serial Monitor.
+  const [drawerOpen, setDrawerOpen] = useState(() => localStorage.getItem(DRAWER_KEY) === 'open');
+  useEffect(() => localStorage.setItem(DRAWER_KEY, drawerOpen ? 'open' : 'closed'), [drawerOpen]);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('output');
+  const [drawerHeight, setDrawerHeight] = useState(220);
+  function showDrawer(tab: DrawerTab) {
+    setDrawerTab(tab);
+    setDrawerOpen(true);
   }
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(440);
@@ -220,7 +220,6 @@ export default function App() {
       return;
     }
     setLog([]);
-    setShowLog(false);
     setStatus({ kind: 'busy', step: 'check', message: 'Checking your program…' });
 
     // Look again right before uploading, in case the board was just plugged in.
@@ -241,6 +240,7 @@ export default function App() {
       });
       if (!result.success) {
         setStatus({ kind: 'error', message: explainFailure(result.output) });
+        showDrawer('output');
       } else if (!target) {
         setStatus({
           kind: 'notice',
@@ -429,15 +429,33 @@ export default function App() {
 
         {/* ── Workspace + side panel ───────────────────────────────── */}
         <main className="relative flex min-h-0 flex-1">
-          <div className="relative min-w-0 flex-1">
-            <BlocklyEditor
-              ref={editor}
-              initial={autosave?.workspace ?? defaultWorkspace}
-              dark={dark}
-              onChange={handleChange}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1">
+              <BlocklyEditor
+                ref={editor}
+                initial={autosave?.workspace ?? defaultWorkspace}
+                dark={dark}
+                onChange={handleChange}
+              />
+              <UploadStatus
+                status={status}
+                onDetails={log.length ? () => showDrawer('output') : undefined}
+                onDismiss={() => setStatus({ kind: 'idle' })}
+              />
+            </div>
+            <BottomDrawer
+              open={drawerOpen}
+              setOpen={setDrawerOpen}
+              tab={drawerTab}
+              setTab={setDrawerTab}
+              height={drawerHeight}
+              setHeight={setDrawerHeight}
+              output={log}
+              clearOutput={() => setLog([])}
+              serialConnected={serialConnected}
+              serial={<SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} />}
             />
           </div>
-          {/* Kept mounted while collapsed so the Serial Monitor keeps its connection and text. */}
           <div
             hidden={!panelOpen}
             onPointerDown={startResize}
@@ -445,36 +463,21 @@ export default function App() {
           />
           <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background">
             <div className="flex h-11 shrink-0 items-center gap-2 px-3 text-[13px] font-medium">
-              {tab === 'code' ? <Code2 className="size-4" /> : <Terminal className="size-4" />}
-              {tab === 'code' ? 'Code' : 'Serial Monitor'}
+              <Code2 className="size-4" />
+              Code
               <IconButton label="Hide panel" className="ml-auto size-7" onClick={() => setPanelOpen(false)}>
                 <PanelRightClose />
               </IconButton>
             </div>
-            <div className="min-h-0 flex-1" hidden={tab !== 'code'}>
+            <div className="min-h-0 flex-1">
               <CodePanel code={code} />
-            </div>
-            <div className="min-h-0 flex-1" hidden={tab !== 'serial'}>
-              <SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} />
             </div>
           </aside>
           <nav className="flex w-11 shrink-0 flex-col items-center gap-1 border-l bg-background py-2" aria-label="Side panel">
-            <RailButton label="Code" active={panelOpen && tab === 'code'} onClick={() => togglePanel('code')}>
+            <RailButton label="Code" active={panelOpen} onClick={() => setPanelOpen(!panelOpen)}>
               <Code2 />
             </RailButton>
-            <RailButton label="Serial Monitor" active={panelOpen && tab === 'serial'} onClick={() => togglePanel('serial')}>
-              <Terminal />
-              {serialConnected && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-success" />}
-            </RailButton>
           </nav>
-
-          <UploadStatus
-            status={status}
-            log={log}
-            showLog={showLog}
-            setShowLog={setShowLog}
-            onDismiss={() => setStatus({ kind: 'idle' })}
-          />
         </main>
       </div>
     </TooltipProvider>
