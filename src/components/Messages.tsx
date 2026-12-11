@@ -17,10 +17,12 @@ type Props = {
   setConnected: (v: boolean) => void;
   /** The virtual Arduino is the device: its "send to computer" text shows here. */
   virtual: boolean;
+  /** The tab switcher, shown at the left of the header. */
+  tabs?: React.ReactNode;
 };
 
 /** The bottom of the device panel: what the board sends, and a box to send it a message (read with the "message from computer" blocks). */
-export function Messages({ port, connected, setConnected, virtual }: Props) {
+export function Messages({ port, connected, setConnected, virtual, tabs }: Props) {
   const [baud, setBaud] = useState(9600);
   const [text, setText] = useState('');
   const [input, setInput] = useState('');
@@ -93,7 +95,7 @@ export function Messages({ port, connected, setConnected, virtual }: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1 px-2">
-        <span className="px-1 text-xs font-medium text-muted-foreground">Serial</span>
+        {tabs ?? <span className="px-1 text-xs font-medium text-muted-foreground">Serial</span>}
         <div className="flex-1" />
         {!virtual && (
           <>

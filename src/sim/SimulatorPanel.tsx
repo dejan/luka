@@ -11,12 +11,16 @@ import { type Circuit, type CircuitPart, describeEnd, PART_NAMES, padRef, TURNAB
 import { hex, PartShape, partBounds } from './draw';
 import { type Part, REMOTES, SENSOR_DEFAULTS } from './parts';
 
-type Props = {
+type EditorProps = {
   board: SimBoard;
   circuit: Circuit;
   setCircuit: (c: Circuit) => void;
   /** The parts the blocks use, for "Wire it for me". */
   blockParts: Part[];
+};
+
+type ViewProps = {
+  ed: SimEditor;
   /** The program is running: the board is switched on. */
   running: boolean;
   /** Switch the board on (runs the program from the start) or off. */
@@ -67,7 +71,13 @@ const WIRE_COLORS = [WIRE.red, WIRE.black, ...WIRE.signal.slice(0, 6)];
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
 
-export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running, onPower, sound, setSound }: Props) {
+export type SimEditor = ReturnType<typeof useSimEditor>;
+
+/**
+ * What the board view and the Parts tab share: the tool in hand, the picked
+ * part or wire, and the actions on the circuit.
+ */
+export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorProps) {
   const view = useRef<Board2DHandle>(null);
   const snap = useSyncExternalStore(board.subscribe, board.snapshot);
   const [tool, setTool] = useState<Tool>({ kind: 'select' });
@@ -148,6 +158,15 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
     return same.length > 1 ? `${PART_NAMES[p.kind]} ${same.indexOf(p) + 1}` : PART_NAMES[p.kind];
   };
 
+  return {
+    board, circuit, setCircuit, blockParts, view, snap, tool, setTool, wireColor, setWireColor,
+    selected, hover, setHover, setSelected, setPending, remove, turn, wireForMe, clearAll,
+    parts, buttons, sensors, ir, remote, issues, selectedPart, selectedWire, numbered,
+  };
+}
+
+export function SimulatorView({ ed, running, onPower, sound, setSound }: ViewProps) {
+  const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       <div className="flex h-10 shrink-0 items-center gap-1.5 border-b bg-background px-2 text-[13px]">
@@ -203,7 +222,18 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
         )}
       </div>
 
-      <div className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-t bg-background p-2">
+    </div>
+  );
+}
+
+/** The Parts tab: the tray of parts and tools, the picked part, wiring hints and the controls. */
+export function PartsPanel({ ed }: { ed: SimEditor }) {
+  const {
+    board, circuit, blockParts, snap, tool, setTool, wireColor, setWireColor, selected, remove, turn, wireForMe, clearAll,
+    parts, buttons, sensors, ir, remote, issues, selectedPart, selectedWire, numbered,
+  } = ed;
+  return (
+    <div className="space-y-2 p-2 pt-0">
           <div className="flex flex-wrap items-center gap-1">
             <TrayButton active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
               <MousePointer2 className="size-3.5" /> Pick
@@ -333,7 +363,6 @@ export function SimulatorPanel({ board, circuit, setCircuit, blockParts, running
                 </div>
               </div>
             )}
-      </div>
     </div>
   );
 }

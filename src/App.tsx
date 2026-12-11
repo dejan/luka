@@ -54,7 +54,7 @@ import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { BlockRunner } from '@/sim/interpreter';
 import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
 import { onSimInput, sendSimSerial } from '@/sim/serial';
-import { SimulatorPanel } from '@/sim/SimulatorPanel';
+import { PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
 import { useSimSound } from '@/sim/sound';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
@@ -121,6 +121,9 @@ export default function App() {
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
+  /** The tab under the device view. Parts (virtual Arduino only) comes first. */
+  const [bottomTab, setBottomTab] = useState<'parts' | 'serial'>(() => (virtual ? 'parts' : 'serial'));
+  const tab = virtual ? bottomTab : 'serial';
 
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -394,12 +397,33 @@ export default function App() {
 
   function chooseVirtual(on: boolean) {
     if (!on) stopVirtual();
+    else if (!virtual) setBottomTab('parts');
     setVirtual(on);
   }
 
   const selectedPort = ports.find((p) => p.address === port);
+  const simEditor = useSimEditor({ board: simBoard, circuit, setCircuit, blockParts });
   /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
   const showMessages = virtual || !!selectedPort || serialConnected;
+
+  const bottomTabs = (
+    <div className="flex rounded-md bg-muted p-0.5" role="tablist" aria-label="Device panel">
+      {(['parts', 'serial'] as const).map((t) => (
+        <button
+          key={t}
+          role="tab"
+          aria-selected={tab === t}
+          onClick={() => setBottomTab(t)}
+          className={cn(
+            'h-6 rounded px-2 text-xs font-medium text-muted-foreground',
+            tab === t && 'bg-background text-foreground shadow-sm',
+          )}
+        >
+          {t === 'parts' ? 'Parts' : 'Serial'}
+        </button>
+      ))}
+    </div>
+  );
 
   // The device picker and Upload: at the top of the device panel, or in the window bar while it's hidden.
   const deviceControls = (
@@ -642,11 +666,8 @@ export default function App() {
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
             {virtual ? (
-              <SimulatorPanel
-                board={simBoard}
-                circuit={circuit}
-                setCircuit={setCircuit}
-                blockParts={blockParts}
+              <SimulatorView
+                ed={simEditor}
                 running={running}
                 onPower={(on) => (on ? runVirtual() : stopVirtual())}
                 sound={simSound}
@@ -667,9 +688,18 @@ export default function App() {
             onPointerDown={startSplitResize}
             className="relative h-px shrink-0 cursor-row-resize bg-border transition-colors before:absolute before:inset-x-0 before:-my-1 before:h-2 hover:bg-ring"
           />
+          {virtual && tab === 'parts' && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex h-9 shrink-0 items-center px-2">{bottomTabs}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <PartsPanel ed={simEditor} />
+              </div>
+            </div>
+          )}
           {/* Only with a board to talk to; kept mounted so the text stays. */}
-          <div className="min-h-0 flex-1" hidden={!showMessages}>
+          <div className="min-h-0 flex-1" hidden={!showMessages || tab !== 'serial'}>
             <Messages
+              tabs={virtual ? bottomTabs : undefined}
               port={port}
               connected={serialConnected}
               setConnected={setSerialConnected}
