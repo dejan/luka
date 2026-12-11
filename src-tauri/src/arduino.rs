@@ -145,27 +145,6 @@ pub async fn compile_sketch(
     run_compile(&app, &serial, sketch_dir, fqbn, port).await
 }
 
-/// Uploads StandardFirmata (bundled with the Firmata library), which lets
-/// Live mode drive the board's pins from the computer.
-#[tauri::command]
-pub async fn upload_firmata(
-    app: AppHandle,
-    serial: State<'_, SerialState>,
-    fqbn: String,
-    port: String,
-) -> Result<CompileResult, String> {
-    let sketch_dir = arduino_data_dir(&app)?
-        .join("user")
-        .join("libraries")
-        .join("Firmata")
-        .join("examples")
-        .join("StandardFirmata");
-    if !sketch_dir.exists() {
-        return Err("StandardFirmata is missing. Run `bun run setup:arduino` and rebuild.".into());
-    }
-    run_compile(&app, &serial, sketch_dir, fqbn, Some(port)).await
-}
-
 async fn run_compile(
     app: &AppHandle,
     serial: &SerialState,

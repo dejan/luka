@@ -6,14 +6,11 @@ It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
 - **Blocks** on the left (Google Blockly), **real Arduino code** on the right.
-- **Upload** button with board and USB port pickers. Uno, Nano, Mega and
-  Leonardo boards are recognised automatically.
-- **Live mode**: click any block and it runs on the Arduino right away, or
-  press Run to run the whole program from the computer, with the running block
-  lit up. Diagrammatic puts StandardFirmata on the board the first time (one
-  click) and drives the pins over USB. Lights, pins, buttons, sensors, servo,
-  wait, loops, logic, math and variables work live; the LCD, IR remote and
-  sound blocks need Upload mode.
+- **One Run button**: it checks the program and puts it on the board in one
+  click. The board and USB port are found automatically when you plug in
+  (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by
+  hand from the menu next to Run. With nothing plugged in, Run just checks
+  the program.
 - **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
@@ -95,8 +92,6 @@ src/blockly/examples.ts    starter projects
 src/App.tsx                main screen
 src/lib/backend.ts         calls into Rust (falls back gracefully in a browser)
 src-tauri/src/arduino.rs   port detection, compile + upload via the arduino-cli sidecar
-src/live/firmata.ts        Firmata protocol client (Live mode)
-src/live/interpreter.ts    runs blocks directly against the board (Live mode)
-src-tauri/src/serial.rs    serial monitor and the Live mode USB link
+src-tauri/src/serial.rs    serial monitor
 scripts/setup-arduino.ts   fetches and installs the bundled Arduino tools
 ```

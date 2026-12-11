@@ -139,28 +139,3 @@ export async function confirmDialog(message: string): Promise<boolean> {
   const { ask } = await import('@tauri-apps/plugin-dialog');
   return ask(message, { title: 'Diagrammatic', kind: 'warning' });
 }
-
-// ── Live mode ─────────────────────────────────────────────────────────
-
-/** Opens the port for binary traffic (Firmata). Bytes arrive through onSerialBytes. */
-export async function serialOpenBinary(port: string, baud: number) {
-  if (!isDesktop) throw new Error(NOT_DESKTOP);
-  await invoke('serial_open', { port, baud, binary: true });
-}
-export async function serialWriteBytes(data: number[]) {
-  await invoke('serial_write_bytes', { data });
-}
-export function onSerialBytes(handler: (bytes: number[]) => void) {
-  return isDesktop ? listen<number[]>('serial-bytes', handler) : Promise.resolve(() => {});
-}
-
-/** Uploads StandardFirmata so Live mode can talk to the board. */
-export async function uploadFirmata(fqbn: string, port: string, onLine: (line: string) => void) {
-  if (!isDesktop) throw new Error(NOT_DESKTOP);
-  const unlisten = await listen<string>('cli-output', onLine);
-  try {
-    return await invoke<CompileResult>('upload_firmata', { fqbn, port });
-  } finally {
-    unlisten();
-  }
-}

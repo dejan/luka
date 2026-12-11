@@ -11,11 +11,9 @@ type Props = {
   port: string | null;
   connected: boolean;
   setConnected: (v: boolean) => void;
-  /** In Live mode the app owns the USB connection and shows its own messages. */
-  live?: { text: string; clear: () => void };
 };
 
-export function SerialMonitor({ port, connected, setConnected, live }: Props) {
+export function SerialMonitor({ port, connected, setConnected }: Props) {
   const [baud, setBaud] = useState(9600);
   const [text, setText] = useState('');
   const [input, setInput] = useState('');
@@ -40,8 +38,6 @@ export function SerialMonitor({ port, connected, setConnected, live }: Props) {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [text]);
-
-  if (live) return <LiveMessages {...live} />;
 
   async function toggle() {
     setError(null);
@@ -95,7 +91,7 @@ export function SerialMonitor({ port, connected, setConnected, live }: Props) {
       </div>
       {error && <p className="text-[13px] text-destructive">{error}</p>}
       {!port && !connected && (
-        <p className="text-xs text-muted-foreground">Plug in your Arduino and pick its port at the top.</p>
+        <p className="text-xs text-muted-foreground">Plug in your Arduino with the USB cable.</p>
       )}
       <pre
         ref={scroller}
@@ -119,26 +115,3 @@ export function SerialMonitor({ port, connected, setConnected, live }: Props) {
   );
 }
 
-function LiveMessages({ text, clear }: { text: string; clear: () => void }) {
-  const scroller = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [text]);
-  return (
-    <div className="flex h-full flex-col gap-2 p-3 pt-1">
-      <div className="flex items-center gap-2">
-        <p className="text-xs text-muted-foreground">Live mode messages</p>
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={clear}>
-          <Trash2 /> Clear
-        </Button>
-      </div>
-      <pre
-        ref={scroller}
-        className="min-h-0 flex-1 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
-      >
-        {text || <span className="font-sans text-muted-foreground">Messages from “send to computer” blocks show up here.</span>}
-      </pre>
-    </div>
-  );
-}

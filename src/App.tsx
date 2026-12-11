@@ -1,20 +1,16 @@
 import {
   BookOpen,
-  CheckCheck,
+  Check,
+  ChevronDown,
   Code2,
   FilePlus2,
   FolderOpen,
+  Loader2,
   Play,
-  Square,
-  Unplug,
-  Zap,
   RefreshCw,
   Save,
   Terminal,
-  Upload,
-  Usb,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
@@ -27,9 +23,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { type Status, UploadStatus } from '@/components/UploadStatus';
@@ -45,10 +41,7 @@ import {
   saveFile,
   serialClose,
   serialOpen,
-  uploadFirmata,
 } from '@/lib/backend';
-import { LiveRunner, LiveUnsupported } from '@/live/interpreter';
-import { LiveSession, NeedsFirmata } from '@/live/session';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
 
@@ -74,9 +67,15 @@ export default function App() {
   const [filePath, setFilePath] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [board, setBoard] = useState(autosave?.board ?? BOARDS[0].fqbn);
+  /** While true, the board follows whatever Arduino is plugged in. Picking one by hand turns it off. */
+  const [boardAuto, setBoardAuto] = useState(true);
+  const boardAutoRef = useRef(boardAuto);
+  boardAutoRef.current = boardAuto;
 
   const [ports, setPorts] = useState<Port[]>([]);
   const [port, setPort] = useState<string | null>(null);
+  const portRef = useRef(port);
+  portRef.current = port;
   const [scanning, setScanning] = useState(false);
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -86,13 +85,6 @@ export default function App() {
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(440);
   const busy = status.kind === 'busy';
-
-  // Live mode: the board runs StandardFirmata and blocks run from the computer.
-  const [mode, setMode] = useState<'upload' | 'live'>('upload');
-  const [live, setLive] = useState<LiveSession | null>(null);
-  const [running, setRunning] = useState(false);
-  const [liveText, setLiveText] = useState('');
-  const runner = useRef<{ runner: LiveRunner; rootId: string | null } | null>(null);
 
   // ── Code generation + autosave ────────────────────────────────────
   // The workspace as last loaded or saved; "dirty" means it differs from this.
@@ -113,21 +105,25 @@ export default function App() {
   }, [code, name, board]);
 
   // ── Ports ─────────────────────────────────────────────────────────
-  const refreshPorts = useCallback(async () => {
-    if (!isDesktop) return;
+  /** Looks for USB boards, picks a port and (unless the user chose one) the board. Returns the chosen port. */
+  const refreshPorts = useCallback(async (): Promise<string | null> => {
+    if (!isDesktop) return null;
     setScanning(true);
     try {
       const found = await listPorts();
       setPorts(found);
-      setPort((current) => {
-        if (current && found.some((p) => p.address === current)) return current;
-        return (found.find((p) => p.boardName) ?? found[0])?.address ?? null;
-      });
-      // If arduino-cli recognised the board, pick it for the user.
-      const known = found.find((p) => p.fqbn);
-      if (known?.fqbn && BOARDS.some((b) => b.fqbn === known.fqbn)) setBoard(known.fqbn);
+      const current = portRef.current;
+      const chosen =
+        current && found.some((p) => p.address === current)
+          ? current
+          : ((found.find((p) => p.boardName) ?? found[0])?.address ?? null);
+      setPort(chosen);
+      const detected = found.find((p) => p.address === chosen)?.fqbn;
+      if (boardAutoRef.current && detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
+      return chosen;
     } catch (e) {
       console.error(e);
+      return null;
     } finally {
       setScanning(false);
     }
@@ -202,43 +198,52 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [save]);
 
-  // ── Compile / upload ──────────────────────────────────────────────
-  async function run(upload: boolean) {
+  // ── Run: compile and upload in one go ─────────────────────────────
+  const boardName = BOARDS.find((b) => b.fqbn === board)?.name ?? 'Arduino';
+
+  async function run() {
+    if (busy) return;
     if (!isDesktop) {
-      setStatus({ kind: 'error', message: 'Uploading needs the Diagrammatic desktop app.' });
+      setStatus({ kind: 'error', message: 'Running on a board needs the Diagrammatic desktop app.' });
       return;
     }
-    if (upload && !port) {
-      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port.' });
-      return;
-    }
-    const reopenSerial = upload && serialConnected;
+    setLog([]);
+    setShowLog(false);
+    setStatus({ kind: 'busy', step: 'check', message: 'Checking your program…' });
+
+    // Look again right before uploading, in case the board was just plugged in.
+    const target = await refreshPorts();
+    if (!target) setStatus({ kind: 'busy', message: 'Checking your program…' });
+    const reopenSerial = !!target && serialConnected;
     if (reopenSerial) {
       await serialClose();
       setSerialConnected(false);
     }
-    setLog([]);
-    setShowLog(false);
-    setStatus({ kind: 'busy', message: upload ? 'Sending your program to the Arduino…' : 'Checking your program…' });
     try {
-      const result = await compileSketch(code, board, upload ? port : null, (line) =>
-        setLog((l) => [...l, line]),
-      );
-      if (result.success) {
+      const result = await compileSketch(code, board, target, (line) => {
+        setLog((l) => [...l, line]);
+        // arduino-cli prints the size summary when compiling is done and uploading starts.
+        if (target && /^Sketch uses|^Global variables use/.test(line)) {
+          setStatus({ kind: 'busy', step: 'upload', message: `Sending it to the ${boardName}…` });
+        }
+      });
+      if (!result.success) {
+        setStatus({ kind: 'error', message: explainFailure(result.output) });
+      } else if (!target) {
         setStatus({
-          kind: 'success',
-          message: upload ? 'Uploaded. Your program is running on the Arduino.' : 'No problems found. Ready to upload.',
+          kind: 'notice',
+          message: 'Your program looks good. Plug in your Arduino with the USB cable and press Run again.',
         });
       } else {
-        setStatus({ kind: 'error', message: explainFailure(result.output) });
+        setStatus({ kind: 'success', message: `Done. Your program is running on the ${boardName}.` });
       }
     } catch (e) {
       setStatus({ kind: 'error', message: String(e) });
     } finally {
-      if (reopenSerial && port) {
+      if (reopenSerial && target) {
         // Give the board a moment to restart after uploading.
         setTimeout(() => {
-          serialOpen(port, 9600)
+          serialOpen(target, 9600)
             .then(() => setSerialConnected(true))
             .catch(() => {});
         }, 1500);
@@ -246,118 +251,18 @@ export default function App() {
     }
   }
 
-  // ── Live mode ─────────────────────────────────────────────────────
-  async function connectLive() {
-    if (!isDesktop) {
-      setStatus({ kind: 'error', message: 'Live mode needs the Diagrammatic desktop app.' });
-      return;
-    }
-    if (!port) {
-      setStatus({ kind: 'error', message: 'Plug in your Arduino with the USB cable, then pick its port.' });
-      return;
-    }
-    setSerialConnected(false);
-    setLog([]);
-    setShowLog(false);
-    setStatus({ kind: 'busy', message: 'Connecting to the Arduino…' });
-    try {
-      let session: LiveSession;
-      try {
-        session = await LiveSession.connect(port, board);
-      } catch (e) {
-        if (!(e instanceof NeedsFirmata)) throw e;
-        setStatus({ kind: 'idle' });
-        const ok = await confirmDialog(
-          'Live mode needs a small helper program on your Arduino. Put it on the board now? It takes about 10 seconds.',
-        );
-        if (!ok) return;
-        setStatus({ kind: 'busy', message: 'Getting your Arduino ready for Live mode…' });
-        const result = await uploadFirmata(board, port, (line) => setLog((l) => [...l, line]));
-        if (!result.success) {
-          setStatus({ kind: 'error', message: explainFailure(result.output) });
-          return;
-        }
-        session = await LiveSession.connect(port, board);
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runRef.current();
       }
-      setLive(session);
-      setStatus({ kind: 'success', message: 'Live mode is on. Click any block to run it.' });
-      setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 2500);
-    } catch (e) {
-      setStatus({
-        kind: 'error',
-        message: e instanceof NeedsFirmata ? "The Arduino didn't answer. Unplug it, plug it back in and try again." : String(e),
-      });
-    }
-  }
-
-  async function stopRunning() {
-    runner.current?.runner.stop();
-    runner.current = null;
-    setRunning(false);
-    await live?.resetPins();
-  }
-
-  async function disconnectLive() {
-    runner.current?.runner.stop();
-    runner.current = null;
-    setRunning(false);
-    await live?.disconnect();
-    setLive(null);
-  }
-
-  async function switchMode(next: 'upload' | 'live') {
-    if (next === mode) return;
-    if (mode === 'live') await disconnectLive();
-    if (next === 'live' && serialConnected) {
-      await serialClose();
-      setSerialConnected(false);
-    }
-    setMode(next);
-  }
-
-  /** Starts a run; any run already going is stopped first. */
-  async function startRun(rootId: string | null, run: (r: LiveRunner) => Promise<unknown>) {
-    if (!live) return;
-    runner.current?.runner.stop();
-    const ws = editor.current?.workspace();
-    const r = new LiveRunner(live.firmata, {
-      highlight: (id) => ws?.highlightBlock(id),
-      print: (text) => setLiveText((t) => (t + text).slice(-100_000)),
-    });
-    runner.current = { runner: r, rootId };
-    setRunning(true);
-    try {
-      await run(r);
-    } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof LiveUnsupported ? e.message : `Live mode stopped: ${e}` });
-    } finally {
-      if (runner.current?.runner === r) {
-        runner.current = null;
-        setRunning(false);
-      }
-    }
-  }
-
-  function runWholeProgram() {
-    const ws = editor.current?.workspace();
-    if (ws) startRun(null, (r) => r.runProgram(ws));
-  }
-
-  function handleBlockClick(block: Blockly.BlockSvg) {
-    if (mode !== 'live' || !live) return;
-    const root = block.getRootBlock();
-    // Clicking the stack that is running stops it, like Scratch.
-    if (runner.current && runner.current.rootId === root.id) {
-      stopRunning();
-      return;
-    }
-    startRun(root.id, async (r) => {
-      const value = await r.runClicked(block);
-      if (value !== undefined) {
-        setStatus({ kind: 'success', message: `${root.toString()} → ${typeof value === 'boolean' ? (value ? 'yes' : 'no') : value}` });
-      }
-    });
-  }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // ── Resizable side panel ──────────────────────────────────────────
   function startResize(e: React.PointerEvent) {
@@ -433,106 +338,84 @@ export default function App() {
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
-            <Select value={board} onValueChange={setBoard}>
-              <SelectTrigger className="w-40" aria-label="Board">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BOARDS.map((b) => (
-                  <SelectItem key={b.fqbn} value={b.fqbn}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Select value={port ?? ''} onValueChange={setPort} disabled={!isDesktop}>
-              <SelectTrigger className="w-48" aria-label="USB port">
-                <Usb className="size-3.5 opacity-50" />
-                <SelectValue placeholder={isDesktop ? 'No Arduino found' : 'Desktop app only'}>
-                  {selectedPort ? selectedPort.boardName ?? selectedPort.address : undefined}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {ports.map((p) => (
-                  <SelectItem key={p.address} value={p.address}>
-                    {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <IconButton label="Look for boards again" onClick={refreshPorts} disabled={!isDesktop}>
-              <RefreshCw className={scanning ? 'animate-spin' : ''} />
-            </IconButton>
-
-            <span className="mx-1 h-4 w-px bg-border" />
-            <div className="flex rounded-lg border p-0.5" role="radiogroup" aria-label="Mode">
-              {(['upload', 'live'] as const).map((m) => (
-                <button
-                  key={m}
-                  role="radio"
-                  aria-checked={mode === m}
-                  onClick={() => switchMode(m)}
-                  disabled={busy}
-                  className={cn(
-                    'relative flex h-6 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground',
-                    mode === m && 'text-foreground',
-                  )}
-                >
-                  {mode === m && (
-                    <motion.span
-                      layoutId="mode-pill"
-                      className="absolute inset-0 rounded-md bg-muted"
-                      transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                    />
-                  )}
-                  <span className="relative flex items-center gap-1.5">
-                    {m === 'upload' ? <Upload className="size-3.5" /> : <Zap className="size-3.5" />}
-                    {m === 'upload' ? 'Upload' : 'Live'}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {mode === 'upload' ? (
-              <>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button variant="ghost" onClick={() => run(false)} disabled={busy}>
-                      <CheckCheck />
-                      Check
+            <DropdownMenu>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" className="max-w-72 gap-2 px-2.5 font-normal" disabled={!isDesktop}>
+                      <span
+                        className={cn('size-1.5 shrink-0 rounded-full', selectedPort ? 'bg-success' : 'bg-muted-foreground/40')}
+                      />
+                      <span className="truncate text-[13px]">
+                        {!isDesktop
+                          ? 'Desktop app only'
+                          : selectedPort
+                            ? `${boardName} · ${shortPort(selectedPort.address)}`
+                            : 'No Arduino plugged in'}
+                      </span>
+                      <ChevronDown className="size-3.5 opacity-50" />
                     </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Check the program without uploading</TooltipContent>
-                </Tooltip>
-                <Button onClick={() => run(true)} disabled={busy}>
-                  <Upload />
-                  Upload
-                </Button>
-              </>
-            ) : !live ? (
-              <Button onClick={connectLive} disabled={busy}>
-                <Zap />
-                Connect
-              </Button>
-            ) : (
-              <>
-                <IconButton label="Disconnect" onClick={disconnectLive}>
-                  <Unplug />
-                </IconButton>
-                {running ? (
-                  <Button variant="destructive" onClick={stopRunning}>
-                    <Square className="size-3.5 fill-current" />
-                    Stop
-                  </Button>
-                ) : (
-                  <Button onClick={runWholeProgram}>
-                    <Play className="size-3.5 fill-current" />
-                    Run
-                  </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {selectedPort ? (boardAuto ? 'Found automatically. Click to change.' : 'Board and USB port') : 'Plug in your Arduino with the USB cable'}
+                </TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuLabel>Board</DropdownMenuLabel>
+                <MenuChoice checked={boardAuto} onSelect={() => {
+                  setBoardAuto(true);
+                  const detected = selectedPort?.fqbn;
+                  if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
+                }}>
+                  Find automatically
+                </MenuChoice>
+                {BOARDS.map((b) => (
+                  <MenuChoice
+                    key={b.fqbn}
+                    checked={!boardAuto && board === b.fqbn}
+                    onSelect={() => {
+                      setBoardAuto(false);
+                      setBoard(b.fqbn);
+                    }}
+                  >
+                    {b.name}
+                  </MenuChoice>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>USB port</DropdownMenuLabel>
+                {ports.length === 0 && (
+                  <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
                 )}
-              </>
-            )}
+                {ports.map((p) => (
+                  <MenuChoice key={p.address} checked={p.address === port} onSelect={() => setPort(p.address)}>
+                    {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
+                  </MenuChoice>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    e.preventDefault();
+                    refreshPorts();
+                  }}
+                >
+                  <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
+                  Look for boards again
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button onClick={run} disabled={busy} className="min-w-24">
+                  {busy ? <Loader2 className="animate-spin" /> : <Play className="size-3.5 fill-current" />}
+                  {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Run'}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {selectedPort ? `Check the program and put it on the ${boardName}` : 'Check the program'} (Ctrl+Enter)
+              </TooltipContent>
+            </Tooltip>
           </div>
         </header>
 
@@ -544,26 +427,7 @@ export default function App() {
               initial={autosave?.workspace ?? defaultWorkspace}
               dark={dark}
               onChange={handleChange}
-              onBlockClick={handleBlockClick}
             />
-            <AnimatePresence>
-              {mode === 'live' && (
-                <motion.div
-                  initial={{ y: -8, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -8, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="pointer-events-none absolute top-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background/90 px-3 py-1 text-xs text-muted-foreground backdrop-blur"
-                >
-                  <span className={cn('size-1.5 rounded-full', live ? 'bg-success' : 'bg-muted-foreground/50', running && 'animate-pulse')} />
-                  {live
-                    ? running
-                      ? 'Running. Click the block again or press Stop.'
-                      : 'Live. Click any block to run it on the Arduino.'
-                    : 'Live mode. Press Connect to drive the Arduino from here.'}
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
           <div
             onPointerDown={startResize}
@@ -588,7 +452,6 @@ export default function App() {
                   port={port}
                   connected={serialConnected}
                   setConnected={setSerialConnected}
-                  live={mode === 'live' ? { text: liveText, clear: () => setLiveText('') } : undefined}
                 />
               </TabsContent>
             </Tabs>
@@ -622,4 +485,23 @@ function IconButton({
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
+}
+
+/** A menu item with a check mark when it's the current choice. */
+function MenuChoice({
+  checked,
+  children,
+  ...props
+}: { checked: boolean; children: React.ReactNode } & React.ComponentProps<typeof DropdownMenuItem>) {
+  return (
+    <DropdownMenuItem {...props}>
+      <Check className={cn('size-3.5', !checked && 'invisible')} />
+      <span className="truncate">{children}</span>
+    </DropdownMenuItem>
+  );
+}
+
+/** "/dev/cu.usbmodem14101" → "usbmodem14101"; "COM3" stays "COM3". */
+function shortPort(address: string) {
+  return address.replace(/^\/dev\/(cu\.|tty\.?)?/, '');
 }
