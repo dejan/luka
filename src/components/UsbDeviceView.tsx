@@ -1,0 +1,60 @@
+import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { Uno } from '@/sim/draw';
+
+type Props = {
+  /** "Arduino Uno", or null when nothing is plugged in. */
+  boardName: string | null;
+  port: string | null;
+  scanning: boolean;
+  rescan: () => void;
+  disabled?: boolean;
+};
+
+/** A real Arduino, drawn with its USB cable plugged in or lying next to it. */
+export function UsbDeviceView({ boardName, port, scanning, rescan, disabled }: Props) {
+  const plugged = !!port;
+  // The plug's right end sits in the Uno's USB socket (x −0.62) when plugged in.
+  const plugX = plugged ? -0.62 : -2.2;
+  return (
+    <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-6">
+      <svg viewBox="-7 -0.8 14.6 7" className="w-full max-w-md" aria-hidden>
+        <g opacity={plugged ? 1 : 0.55}>
+          <Uno led13={0} power={plugged} />
+        </g>
+        <g className={cn(plugged ? 'text-foreground' : 'text-muted-foreground')}>
+          <path
+            d={`M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 2.5} 4.6, -7 4.8`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={0.32}
+            strokeLinecap="round"
+            opacity={0.75}
+          />
+          <rect x={plugX - 1.35} y={1.2} width={1.0} height={0.75} rx={0.12} fill="currentColor" />
+          <rect x={plugX - 0.4} y={1.27} width={0.4} height={0.61} fill="#b8bcc2" />
+        </g>
+        {!plugged && (
+          <g stroke="var(--muted-foreground)" strokeWidth={0.07} strokeLinecap="round">
+            <line x1={-1.55} y1={1.0} x2={-1.25} y2={0.7} />
+            <line x1={-1.4} y1={1.575} x2={-1.0} y2={1.575} />
+            <line x1={-1.55} y1={2.15} x2={-1.25} y2={2.45} />
+          </g>
+        )}
+      </svg>
+      <div className="flex flex-col items-center gap-1 text-center">
+        <div className="flex items-center gap-1.5 text-[13px] font-medium">
+          <span className={cn('size-1.5 rounded-full', plugged ? 'bg-success' : 'bg-muted-foreground/40')} />
+          {disabled ? 'Real boards need the desktop app' : plugged ? `${boardName ?? 'Arduino'} connected` : 'No Arduino plugged in'}
+        </div>
+        <div className="text-xs text-muted-foreground">{plugged ? port : 'Plug it in with the USB cable.'}</div>
+        {!plugged && !disabled && (
+          <Button variant="ghost" size="sm" className="mt-1 h-7 text-xs" onClick={rescan}>
+            <RefreshCw className={cn(scanning && 'animate-spin')} /> Look again
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

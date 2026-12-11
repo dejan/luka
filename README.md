@@ -5,7 +5,8 @@ blocks together, see the Arduino C++ they make, and upload to the board over USB
 It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
-- **Blocks** on the left (Google Blockly), **real Arduino code** on the right.
+- **Blocks** (Google Blockly), with the **real Arduino code** in a drawer underneath.
+- **Device panel** on the right: the board you're sending to (the virtual Arduino, or your USB board with its cable plugged in or not), and below it the Serial and Output messages with a box to send the board a message.
 - **One Upload button**: it checks the program and puts it on the board in one
   click. The board and USB port are found automatically when you plug in
   (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by
@@ -16,7 +17,6 @@ bundled with the app.
   (parts, resistors and wires) or press "Wire it for me", then Upload runs the
   program on it. Press buttons, turn knobs and use the remote; hints explain
   wiring mistakes. The circuit is saved in the project file.
-- **Serial Monitor** to read what the Arduino sends back.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
 - **Examples** for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,

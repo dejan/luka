@@ -2,10 +2,8 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  Code2,
   FilePlus2,
   FolderOpen,
-  ListTree,
   Loader2,
   Cpu,
   Moon,
@@ -16,16 +14,15 @@ import {
   RefreshCw,
   Save,
   Sun,
-  Terminal,
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
-import { CodePanel } from '@/components/CodePanel';
-import { OutputPanel } from '@/components/OutputPanel';
-import { SerialMonitor } from '@/components/SerialMonitor';
+import { CodeDrawer } from '@/components/CodeDrawer';
+import { Messages, type MessagesView } from '@/components/Messages';
+import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -61,22 +58,17 @@ import { SimulatorPanel } from '@/sim/SimulatorPanel';
 import { useSimSound } from '@/sim/sound';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
-const PANEL_KEY = 'diagrammatic.panel';
+const PANEL_KEY = 'diagrammatic.device.panel';
 const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
 const DEVICE_KEY = 'diagrammatic.device';
-const SIM_SPLIT_KEY = 'diagrammatic.sim.split';
+const DEVICE_SPLIT_KEY = 'diagrammatic.device.split';
+const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 /** Width of the icon ribbon on the far left. */
 const RIBBON = 44;
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
 const isMacDesktop = isDesktop && navigator.userAgent.includes('Mac');
 
-type View = 'code' | 'output' | 'serial';
-const VIEWS: { id: View; label: string; icon: React.ReactNode }[] = [
-  { id: 'code', label: 'Code', icon: <Code2 /> },
-  { id: 'output', label: 'Output', icon: <ListTree /> },
-  { id: 'serial', label: 'Serial Monitor', icon: <Terminal /> },
-];
 
 function loadAutosave() {
   try {
@@ -122,30 +114,27 @@ export default function App() {
   const [blockParts, setBlockParts] = useState<Part[]>([]);
   const runner = useRef<BlockRunner | null>(null);
   const [running, setRunning] = useState(false);
-  const [simSplit, setSimSplit] = useState(() => Number(localStorage.getItem(SIM_SPLIT_KEY)) || 0.5);
-  useEffect(() => localStorage.setItem(SIM_SPLIT_KEY, String(simSplit)), [simSplit]);
+  /** How much of the device panel's height the device view takes; messages get the rest. */
+  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || 0.62);
+  useEffect(() => localStorage.setItem(DEVICE_SPLIT_KEY, String(deviceSplit)), [deviceSplit]);
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
+  const [msgView, setMsgView] = useState<MessagesView>('serial');
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [log, setLog] = useState<string[]>([]);
-  // The panel on the right: Code, Output and Serial Monitor. Collapsed until opened.
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) === 'open');
+  // The device panel on the right: the board, then its messages. Open unless closed.
+  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== 'closed');
   useEffect(() => localStorage.setItem(PANEL_KEY, panelOpen ? 'open' : 'closed'), [panelOpen]);
-  const [view, setView] = useState<View>('code');
-  function showView(next: View) {
-    setView(next);
+  function showOutput() {
+    setMsgView('output');
     setPanelOpen(true);
   }
-  /** Opens the panel on `next`, or closes it when that view is already showing. */
-  function toggleView(next: View) {
-    if (panelOpen && view === next) setPanelOpen(false);
-    else showView(next);
-  }
   const [serialConnected, setSerialConnected] = useState(false);
-  const [panelWidth, setPanelWidth] = useState(440);
+  const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
+  useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
   const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem(SIDEBAR_HIDDEN_KEY) === 'true');
   useEffect(() => localStorage.setItem(SIDEBAR_HIDDEN_KEY, String(sidebarHidden)), [sidebarHidden]);
@@ -340,7 +329,7 @@ export default function App() {
       });
       if (!result.success) {
         setStatus({ kind: 'error', message: explainFailure(result.output) });
-        showView('output');
+        showOutput();
       } else if (!target) {
         setStatus({
           kind: 'notice',
@@ -381,7 +370,7 @@ export default function App() {
     const startX = e.clientX;
     const startWidth = panelWidth;
     const move = (ev: PointerEvent) =>
-      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), 280), window.innerWidth * 0.6));
+      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), 320), window.innerWidth * 0.65));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -396,7 +385,7 @@ export default function App() {
     if (!host) return;
     const rect = host.getBoundingClientRect();
     const move = (ev: PointerEvent) =>
-      setSimSplit(Math.min(0.75, Math.max(0.25, (rect.right - ev.clientX) / rect.width)));
+      setDeviceSplit(Math.min(0.85, Math.max(0.2, (ev.clientY - rect.top) / rect.height)));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -405,6 +394,7 @@ export default function App() {
     window.addEventListener('pointerup', up);
   }
 
+
   function chooseVirtual(on: boolean) {
     if (!on) stopVirtual();
     setVirtual(on);
@@ -412,42 +402,9 @@ export default function App() {
 
   const selectedPort = ports.find((p) => p.address === port);
 
-  return (
-    <TooltipProvider delayDuration={400}>
-      <div className="flex h-full flex-col">
-        {/* ── Top bar ─────────────────────────────────────────────── */}
-        {/* ── Window bar. On macOS the window controls sit in its left end (titleBarStyle Overlay). */}
-        <header data-tauri-drag-region className="relative z-10 flex h-10 shrink-0 items-stretch border-b bg-background">
-          <div
-            data-tauri-drag-region
-            className={cn('flex shrink-0 items-center justify-end border-r px-1.5', isMacDesktop && 'pl-20')}
-            style={{ width: Math.max(RIBBON + (sidebarHidden ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
-          >
-            <IconButton
-              label={sidebarHidden ? 'Show blocks' : 'Hide blocks'}
-              className="size-7"
-              onClick={() => setSidebarHidden(!sidebarHidden)}
-            >
-              {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
-            </IconButton>
-          </div>
-          {/* The project name. */}
-          <div data-tauri-drag-region className="flex items-center pl-2">
-            <div className="flex h-7 items-center gap-1">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                style={{ width: `${Math.max(name.length, 6) + 1}ch` }}
-                className="h-6 max-w-64 rounded bg-transparent px-1 text-[13px] outline-none focus:bg-muted"
-                aria-label="Project name"
-              />
-              <span
-                className={cn('size-1.5 rounded-full', dirty ? 'bg-muted-foreground' : 'bg-transparent')}
-                title={dirty ? 'Not saved' : undefined}
-              />
-            </div>
-          </div>
-          <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
+  // The device picker and Upload: at the top of the device panel, or in the window bar while it's hidden.
+  const deviceControls = (
+    <>
               <DropdownMenu>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -563,13 +520,54 @@ export default function App() {
                 (Ctrl+Enter)
               </TooltipContent>
             </Tooltip>
+    </>
+  );
+
+  return (
+    <TooltipProvider delayDuration={400}>
+      <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* ── Top bar ─────────────────────────────────────────────── */}
+        {/* ── Window bar. On macOS the window controls sit in its left end (titleBarStyle Overlay). */}
+        <header data-tauri-drag-region className="relative z-10 flex h-10 shrink-0 items-stretch border-b bg-background">
+          <div
+            data-tauri-drag-region
+            className={cn('flex shrink-0 items-center justify-end border-r px-1.5', isMacDesktop && 'pl-20')}
+            style={{ width: Math.max(RIBBON + (sidebarHidden ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
+          >
             <IconButton
-              label={panelOpen ? 'Hide side panel' : 'Show side panel'}
+              label={sidebarHidden ? 'Show blocks' : 'Hide blocks'}
               className="size-7"
-              onClick={() => (panelOpen ? setPanelOpen(false) : showView(view))}
+              onClick={() => setSidebarHidden(!sidebarHidden)}
             >
-              {panelOpen ? <PanelRightClose /> : <PanelRightOpen />}
+              {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
             </IconButton>
+          </div>
+          {/* The project name. */}
+          <div data-tauri-drag-region className="flex items-center pl-2">
+            <div className="flex h-7 items-center gap-1">
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                style={{ width: `${Math.max(name.length, 6) + 1}ch` }}
+                className="h-6 max-w-64 rounded bg-transparent px-1 text-[13px] outline-none focus:bg-muted"
+                aria-label="Project name"
+              />
+              <span
+                className={cn('size-1.5 rounded-full', dirty ? 'bg-muted-foreground' : 'bg-transparent')}
+                title={dirty ? 'Not saved' : undefined}
+              />
+            </div>
+          </div>
+          <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
+            {!panelOpen && (
+              <>
+                {deviceControls}
+                <IconButton label="Show device panel" className="size-7" onClick={() => setPanelOpen(true)}>
+                  <PanelRightOpen />
+                </IconButton>
+              </>
+            )}
           </div>
         </header>
 
@@ -617,81 +615,85 @@ export default function App() {
             </IconButton>
           </nav>
 
-        {/* ── Workspace + side panel ───────────────────────────────── */}
-        <main className="relative flex min-h-0 flex-1">
-          <div ref={splitHost} className="flex min-w-0 flex-1">
-          <div className="relative min-w-0 flex-1">
-            <BlocklyEditor
-              ref={editor}
-              initial={autosave?.workspace ?? defaultWorkspace}
-              dark={dark}
-              onChange={handleChange}
-              sidebarHidden={sidebarHidden}
-              onSidebarWidth={setSidebarWidth}
-            />
-            <UploadStatus
-              status={status}
-              onDetails={log.length ? () => showView('output') : undefined}
-              onDismiss={() => setStatus({ kind: 'idle' })}
-            />
-          </div>
-          {virtual && (
-            <>
-              <div
-                onPointerDown={startSplitResize}
-                className="relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
+          {/* ── Blocks, with the code drawer underneath ─────────────── */}
+          <main className="relative flex min-w-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1">
+              <BlocklyEditor
+                ref={editor}
+                initial={autosave?.workspace ?? defaultWorkspace}
+                dark={dark}
+                onChange={handleChange}
+                sidebarHidden={sidebarHidden}
+                onSidebarWidth={setSidebarWidth}
               />
-              <section className="min-w-0 shrink-0" style={{ width: `${simSplit * 100}%` }} aria-label="Virtual Arduino">
-                <SimulatorPanel
-                  board={simBoard}
-                  circuit={circuit}
-                  setCircuit={setCircuit}
-                  blockParts={blockParts}
-                  running={running}
-                  onPower={(on) => (on ? runVirtual() : stopVirtual())}
-                  sound={simSound}
-                  setSound={setSimSound}
-                />
-              </section>
-            </>
-          )}
-          </div>
-          {/* Kept mounted while collapsed so the Serial Monitor keeps its connection and text. */}
-          <div
-            hidden={!panelOpen}
-            onPointerDown={startResize}
-            className="relative w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
-          />
-          <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background">
-            <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-[13px] font-medium [&_svg]:size-4">
-              {VIEWS.find((v) => v.id === view)!.icon}
-              {VIEWS.find((v) => v.id === view)!.label}
-              <IconButton label="Hide panel" className="ml-auto size-7" onClick={() => setPanelOpen(false)}>
-                <PanelRightClose />
-              </IconButton>
+              <UploadStatus
+                status={status}
+                onDetails={log.length ? showOutput : undefined}
+                onDismiss={() => setStatus({ kind: 'idle' })}
+              />
             </div>
-            <div className="min-h-0 flex-1" hidden={view !== 'code'}>
-              <CodePanel code={code} />
-            </div>
-            <div className="min-h-0 flex-1" hidden={view !== 'output'}>
-              <OutputPanel lines={log} clear={() => setLog([])} />
-            </div>
-            <div className="min-h-0 flex-1" hidden={view !== 'serial'}>
-              <SerialMonitor port={port} connected={serialConnected} setConnected={setSerialConnected} virtual={virtual} />
-            </div>
-          </aside>
-          <nav className="flex w-11 shrink-0 flex-col items-center gap-1 border-l bg-background py-2" aria-label="Side panel">
-            {VIEWS.map((v) => (
-              <RailButton key={v.id} label={v.label} active={panelOpen && view === v.id} onClick={() => toggleView(v.id)}>
-                {v.icon}
-                {v.id === 'serial' && serialConnected && (
-                  <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-success" />
-                )}
-              </RailButton>
-            ))}
-          </nav>
-        </main>
+            <CodeDrawer code={code} />
+          </main>
         </div>
+      </div>
+
+      {/* ── Device panel, full height: the board on top, its messages below.
+          Kept mounted while hidden so the serial connection and text stay. */}
+      <div
+        hidden={!panelOpen}
+        onPointerDown={startResize}
+        className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
+      />
+      <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
+        <div data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
+          <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1 [&>button:last-child]:ml-auto">
+            {deviceControls}
+          </div>
+          <IconButton label="Hide device panel" className="size-7" onClick={() => setPanelOpen(false)}>
+            <PanelRightClose />
+          </IconButton>
+        </div>
+        <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 shrink-0" style={{ height: `${deviceSplit * 100}%` }}>
+            {virtual ? (
+              <SimulatorPanel
+                board={simBoard}
+                circuit={circuit}
+                setCircuit={setCircuit}
+                blockParts={blockParts}
+                running={running}
+                onPower={(on) => (on ? runVirtual() : stopVirtual())}
+                sound={simSound}
+                setSound={setSimSound}
+              />
+            ) : (
+              <UsbDeviceView
+                boardName={selectedPort ? boardName : null}
+                port={selectedPort?.address ?? null}
+                scanning={scanning}
+                rescan={refreshPorts}
+                disabled={!isDesktop}
+              />
+            )}
+          </div>
+          <div
+            onPointerDown={startSplitResize}
+            className="relative h-px shrink-0 cursor-row-resize bg-border transition-colors before:absolute before:inset-x-0 before:-my-1 before:h-2 hover:bg-ring"
+          />
+          <div className="min-h-0 flex-1">
+            <Messages
+              view={msgView}
+              setView={setMsgView}
+              port={port}
+              connected={serialConnected}
+              setConnected={setSerialConnected}
+              virtual={virtual}
+              log={log}
+              clearLog={() => setLog([])}
+            />
+          </div>
+        </div>
+      </aside>
       </div>
     </TooltipProvider>
   );
@@ -732,25 +734,4 @@ function MenuChoice({
 /** "/dev/cu.usbmodem14101" → "usbmodem14101"; "COM3" stays "COM3". */
 function shortPort(address: string) {
   return address.replace(/^\/dev\/(cu\.|tty\.?)?/, '');
-}
-
-/** An icon button on the right-hand rail that opens a panel view. */
-function RailButton({ label, active, children, ...props }: { label: string; active: boolean; children: React.ReactNode } & React.ComponentProps<typeof Button>) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          aria-pressed={active}
-          className={cn('relative', active ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-          {...props}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="left">{label}</TooltipContent>
-    </Tooltip>
-  );
 }
