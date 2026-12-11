@@ -7,6 +7,9 @@ import {
   registerSectionHeaders,
   saveCollapsed,
   sectionNames,
+  SIDEBAR_INDENT,
+  SIDEBAR_PADDING,
+  SIDEBAR_SCALE,
   SIDEBAR_TOOLBAR,
   SidebarFlyout,
 } from '@/blockly/sidebar';
@@ -57,6 +60,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [varsVersion, setVarsVersion] = useState(0);
+  const [fontVersion, setFontVersion] = useState(0);
   const [sidebarWidth, setSidebarWidthState] = useState(0);
   const onSidebarWidthRef = useRef(onSidebarWidth);
   onSidebarWidthRef.current = onSidebarWidth;
@@ -113,6 +117,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
 
   useEffect(() => {
     if (!host.current) return;
+    // The stylesheet sizes the sidebar's section names from this (see index.css).
+    host.current.style.setProperty('--sidebar-scale', String(SIDEBAR_SCALE));
     const workspace = Blockly.inject(host.current, {
       plugins: { flyoutsVerticalToolbox: SidebarFlyout },
       toolbox: { kind: 'flyoutToolbox', contents: [{ kind: 'sep', gap: 1 }] },
@@ -151,6 +157,20 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     });
     onChangeRef.current(workspace);
 
+    // Blockly measures a block's text when it draws it. If the font arrives after
+    // that, the measurements are those of a stand-in font: measure everything again.
+    const { weight = '500', size = 11, family = 'sans-serif' } = workspace.getTheme().fontStyle ?? {};
+    const font = `${weight} ${size}pt ${family}`;
+    if (document.fonts && !document.fonts.check(font)) {
+      document.fonts.load(font).then(() => {
+        if (ws.current !== workspace) return;
+        for (const block of workspace.getAllBlocks(false))
+          for (const input of block.inputList) for (const field of input.fieldRow) field.forceRerender();
+        sidebar.refit();
+        setFontVersion((v) => v + 1);
+      });
+    }
+
     const resize = new ResizeObserver(() => Blockly.svgResize(workspace));
     resize.observe(host.current);
     return () => {
@@ -170,7 +190,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     const workspace = ws.current;
     if (!workspace) return;
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
-  }, [query, collapsed, varsVersion]);
+  }, [query, collapsed, varsVersion, fontVersion]);
 
   // "/" jumps to the search box, like on most sites.
   useEffect(() => {
@@ -184,14 +204,16 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // The sidebar's own toolbar: search and collapse / expand all, above the blocks.
+  // The sidebar's own toolbar, above the blocks: one flat row that is the search
+  // field, with collapse / expand all at its end. Its icon starts where the
+  // blocks do, and its bottom edge is the only line between it and the blocks.
   const toolbar = (
     <div
-      className="absolute top-0 left-0 z-20 flex items-center gap-1 border-r border-b bg-background px-2"
-      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR }}
+      className="absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-b-ring has-[input:focus]:text-foreground"
+      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING }}
     >
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <label className="flex h-full min-w-0 flex-1 cursor-text items-center" style={{ gap: SIDEBAR_INDENT - 14 }}>
+        <Search className="size-3.5 shrink-0 transition-colors" />
         <input
           ref={search}
           value={query}
@@ -199,22 +221,17 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
           placeholder="Search blocks"
           aria-label="Search blocks"
-          className="h-7 w-full rounded-md border border-transparent bg-muted/70 pr-7 pl-7 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-input focus-visible:bg-canvas"
+          className="peer h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
         />
-        {query ? (
-          <button
-            onClick={() => setQuery('')}
-            aria-label="Clear search"
-            className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-3.5" />
-          </button>
-        ) : (
-          <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-[10px] text-muted-foreground/70">
-            /
-          </kbd>
+        {!query && (
+          <kbd className="pointer-events-none px-1 font-mono text-[11px] text-muted-foreground/70 peer-focus:hidden">/</kbd>
         )}
-      </div>
+      </label>
+      {query && (
+        <SidebarButton label="Clear search" onClick={() => (setQuery(''), search.current?.focus())}>
+          <X />
+        </SidebarButton>
+      )}
       <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
         {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
       </SidebarButton>
@@ -226,13 +243,17 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       <div ref={host} className="absolute inset-0" />
       {!sidebarHidden && toolbar}
       {!sidebarHidden && (
+        // The sidebar's right edge: the one line between it and the canvas, and the
+        // handle to drag it wider. It lines up with the border in the window bar above.
         <div
           onPointerDown={startResize}
           onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
           title="Drag to widen. Double-click to fit the blocks."
-          className="absolute top-0 bottom-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-ring/40"
-          style={{ left: sidebarWidth - 3 }}
-        />
+          className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
+          style={{ left: sidebarWidth - 4 }}
+        >
+          <div className="mx-auto h-full w-px bg-border transition-colors group-hover:bg-ring" />
+        </div>
       )}
       {/* Zoom buttons, smaller than Blockly's own. */}
       <div className="absolute right-4 bottom-5 z-20 flex flex-col items-center gap-0.5 rounded-md border bg-background/90 p-0.5 backdrop-blur">

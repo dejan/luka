@@ -120,11 +120,12 @@ pattern[id^='blocklyGridPattern'] line {
   display: none;
 }
 
-/* Block sidebar (an always-open flyout, see blockly/sidebar.ts). Section
-   headers are flyout buttons dressed as plain text rows. */
+/* Block sidebar (an always-open flyout, see blockly/sidebar.ts). It has no
+   outline of its own: the ribbon, the search row and the divider on its right
+   edge (BlocklyEditor.tsx) each draw one border, so no line is drawn twice.
+   Section headers are flyout buttons dressed as plain text rows. */
 .blocklyFlyoutBackground {
-  stroke: var(--border);
-  stroke-width: 1px;
+  stroke: none;
 }
 .sidebarHeader {
   cursor: pointer;
@@ -141,12 +142,43 @@ pattern[id^='blocklyGridPattern'] line {
 .sidebarEmpty .blocklyFlyoutLabelText {
   fill: var(--muted-foreground) !important;
   font-family: var(--font-sans) !important;
-  /* Sidebar units: 20 × SIDEBAR_SCALE (0.6) = 12px on screen. */
-  font-size: 20px !important;
+  /* 13px on screen: the sidebar is drawn at --sidebar-scale (set from SIDEBAR_SCALE). */
+  font-size: calc(13px / var(--sidebar-scale, 0.7)) !important;
   font-weight: 500 !important;
 }
 .sidebarHeader:hover .blocklyText {
   fill: var(--foreground) !important;
+}
+.sidebarChevron {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sidebarHeader:hover .sidebarChevron {
+  stroke: var(--foreground);
+}
+/* Other buttons in the sidebar ("Create variable…") look like the app's outline buttons. */
+.blocklyFlyoutButton:not(.sidebarHeader) {
+  cursor: pointer;
+}
+.blocklyFlyoutButton:not(.sidebarHeader) .blocklyFlyoutButtonShadow {
+  display: none;
+}
+.blocklyFlyoutButton:not(.sidebarHeader) .blocklyFlyoutButtonBackground {
+  fill: var(--background) !important;
+  stroke: var(--input) !important;
+  stroke-width: calc(1px / var(--sidebar-scale, 0.7));
+}
+.blocklyFlyoutButton:not(.sidebarHeader):hover .blocklyFlyoutButtonBackground {
+  fill: var(--muted) !important;
+}
+.blocklyFlyoutButton:not(.sidebarHeader) .blocklyText {
+  fill: var(--foreground) !important;
+  font-family: var(--font-sans) !important;
+  font-size: calc(12px / var(--sidebar-scale, 0.7)) !important;
+  font-weight: 500 !important;
 }
 
 /* highlight.js tokens for the code view: mostly greys, one quiet accent. */
