@@ -15,15 +15,14 @@ import { cn } from '@/lib/utils';
 
 const SIDEBAR_KEY = 'diagrammatic.sidebar';
 const START_SCALE = 0.8;
-/** Wide enough for every block in the sidebar. */
-const DEFAULT_WIDTH = 280;
 
-function loadSidebarPrefs(): { hidden: boolean; width: number } {
+
+function loadSidebarPrefs(): { hidden: boolean; width: number | null } {
   try {
     const v = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? '{}');
-    return { hidden: v.hidden === true, width: typeof v.width === 'number' ? v.width : DEFAULT_WIDTH };
+    return { hidden: v.hidden === true, width: typeof v.width === 'number' ? v.width : null };
   } catch {
-    return { hidden: false, width: DEFAULT_WIDTH };
+    return { hidden: false, width: null };
   }
 }
 
@@ -72,13 +71,13 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     setCollapsed(next);
   }
 
-  /** Drag the sidebar's right edge to resize it; double-click to go back to the usual width. */
+  /** Drag the sidebar's right edge to widen it (it never gets narrower than its blocks); double-click to fit. */
   function startResize(e: React.PointerEvent) {
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = sidebarWidth;
     const move = (ev: PointerEvent) =>
-      setPrefs((p) => ({ ...p, width: Math.round(Math.min(Math.max(startWidth + ev.clientX - startX, 220), 640)) }));
+      setPrefs((p) => ({ ...p, width: Math.round(Math.min(Math.max(startWidth + ev.clientX - startX, 0), 640)) }));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -227,8 +226,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       {!prefs.hidden && (
         <div
           onPointerDown={startResize}
-          onDoubleClick={() => setPrefs((p) => ({ ...p, width: DEFAULT_WIDTH }))}
-          title="Drag to resize. Double-click to reset."
+          onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
+          title="Drag to widen. Double-click to fit the blocks."
           className="absolute top-0 bottom-0 z-30 w-1.5 cursor-col-resize transition-colors hover:bg-ring/40"
           style={{ left: sidebarWidth - 3 }}
         />

@@ -116,13 +116,14 @@ export const sectionNames = categories.map((c) => c.name);
 /**
  * The flyout that draws the sidebar. Compared with Blockly's vertical flyout it
  * - draws blocks at a fixed small scale, whatever the workspace zoom,
- * - can be given a fixed width (the user dragged its edge), or sizes to fit its blocks,
+ * - can be made wider than its blocks (the user dragged its edge), but never narrower,
  * - can be hidden, giving the workspace the whole width.
  */
 export class SidebarFlyout extends Blockly.VerticalFlyout {
   /** Square corners: the sidebar is a plain panel, not a rounded card. */
   override readonly CORNER_RADIUS = 0;
   private fixedWidth: number | null = null;
+  private contentWidth = 0;
   private hidden = false;
   /** Called with the on-screen width whenever it changes (0 while hidden). */
   onWidthChange: ((width: number) => void) | null = null;
@@ -136,7 +137,7 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     return this.hidden ? 0 : super.getWidth();
   }
 
-  /** Width in pixels, or null to fit the widest block. */
+  /** Width in pixels, or null to fit the widest block. Never narrower than the blocks. */
   setFixedWidth(width: number | null) {
     this.fixedWidth = width;
     this.reflow();
@@ -153,8 +154,13 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
 
   protected override reflowInternal_() {
     super.reflowInternal_();
-    if (this.fixedWidth !== null && this.width_ !== this.fixedWidth) {
-      this.width_ = this.fixedWidth;
+    // Never narrower than the widest block shown so far, so blocks are never cut
+    // off or slid under the scrollbar. (Remembering the widest means the sidebar
+    // doesn't jump narrower when a section is collapsed or a search narrows it.)
+    this.contentWidth = Math.max(this.contentWidth, this.width_);
+    const width = Math.max(this.fixedWidth ?? 0, this.contentWidth);
+    if (this.width_ !== width) {
+      this.width_ = width;
       this.position();
       this.targetWorkspace.resizeContents();
       this.targetWorkspace.recordDragTargets();
