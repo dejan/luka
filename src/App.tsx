@@ -406,8 +406,6 @@ export default function App() {
   const deviceControls = (
     <>
               <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
                     <DropdownMenuTrigger asChild>
                       <button className="flex h-7 max-w-72 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground">
                         {virtual ? (
@@ -429,17 +427,6 @@ export default function App() {
                         <ChevronDown className="size-3 opacity-60" />
                       </button>
                     </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  {!virtual && (
-                    <TooltipContent>
-                      {selectedPort
-                        ? boardAuto
-                          ? 'Found automatically. Click to change.'
-                          : 'Board and USB port'
-                        : 'Plug in your Arduino with the USB cable'}
-                    </TooltipContent>
-                  )}
-                </Tooltip>
                 <DropdownMenuContent align="end" className="w-72">
                   <DropdownMenuLabel>Virtual</DropdownMenuLabel>
                   <MenuChoice checked={virtual} onSelect={() => chooseVirtual(true)}>
