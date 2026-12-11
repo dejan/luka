@@ -398,6 +398,8 @@ export default function App() {
   }
 
   const selectedPort = ports.find((p) => p.address === port);
+  /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
+  const showMessages = virtual || !!selectedPort || serialConnected;
 
   // The device picker and Upload: at the top of the device panel, or in the window bar while it's hidden.
   const deviceControls = (
@@ -638,7 +640,7 @@ export default function App() {
           </IconButton>
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 shrink-0" style={{ height: `${deviceSplit * 100}%` }}>
+          <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
             {virtual ? (
               <SimulatorPanel
                 board={simBoard}
@@ -661,10 +663,12 @@ export default function App() {
             )}
           </div>
           <div
+            hidden={!showMessages}
             onPointerDown={startSplitResize}
             className="relative h-px shrink-0 cursor-row-resize bg-border transition-colors before:absolute before:inset-x-0 before:-my-1 before:h-2 hover:bg-ring"
           />
-          <div className="min-h-0 flex-1">
+          {/* Only with a board to talk to; kept mounted so the text stays. */}
+          <div className="min-h-0 flex-1" hidden={!showMessages}>
             <Messages
               port={port}
               connected={serialConnected}
