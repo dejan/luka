@@ -477,8 +477,8 @@ export default function App() {
               <Save />
             </IconButton>
             <div className="mt-auto" />
-            <IconButton label={dark ? 'Light mode' : 'Dark mode'} side="right" className="size-8" onClick={toggleTheme}>
-              {dark ? <Sun /> : <Moon />}
+            <IconButton label={dark ? 'Dark mode (click for light)' : 'Light mode (click for dark)'} side="right" className="size-8" onClick={toggleTheme}>
+              {dark ? <Moon /> : <Sun />}
             </IconButton>
           </nav>
 

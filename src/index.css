@@ -167,3 +167,26 @@ pattern[id^='blocklyGridPattern'] line {
 .blocklyMainBackground {
   stroke: none;
 }
+
+/* No focus or selection outlines on the canvas and block sidebar: Blockly's
+   yellow (focused block) and blue (focused area) rings, its yellow selected-
+   block outline, and the browser's own focus ring. The yellow highlight on a
+   connection while dragging stays, since it shows where a block will snap. */
+.injectionDiv {
+  --blockly-active-node-color: transparent;
+  --blockly-active-tree-color: transparent;
+}
+.injectionDiv :focus,
+.injectionDiv:focus,
+.injectionDiv :focus-visible {
+  outline: none !important;
+}
+.injectionDiv .blocklySelected > .blocklyPath,
+.injectionDiv .blocklySelected > .blocklyPathSelected,
+.injectionDiv .blocklyPathSelected {
+  stroke: none !important;
+}
+.blocklyWorkspaceFocusRing,
+.blocklyWorkspaceSelectionRing {
+  stroke: none !important;
+}
