@@ -680,6 +680,7 @@ export default function App() {
                 scanning={scanning}
                 rescan={refreshPorts}
                 disabled={!isDesktop}
+                uploading={status.kind === 'busy' && status.step === 'upload'}
               />
             )}
           </div>

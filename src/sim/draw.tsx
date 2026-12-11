@@ -125,7 +125,7 @@ function Header({ names }: { names: string[] }) {
   );
 }
 
-export function Uno({ led13, power }: { led13: number; power: boolean }) {
+export function Uno({ led13, power, blink }: { led13: number; power: boolean; blink?: boolean }) {
   const digital = [...Array(14).keys()].map((d) => `D${d}`).concat(['GND3', 'AREF']);
   const pwm = new Set([3, 5, 6, 9, 10, 11]);
   const label = (name: string) => (name.startsWith('D') ? `${pwm.has(+name.slice(1)) ? '~' : ''}${name.slice(1)}` : UNO_PINS[name].label);
@@ -171,7 +171,9 @@ export function Uno({ led13, power }: { led13: number; power: boolean }) {
       <rect x={0.45} y={0.25} width={0.6} height={0.6} rx={0.06} fill="#c9ccd0" />
       <circle cx={0.75} cy={0.55} r={0.2} fill="#b02a2a" />
       {/* on-board LEDs: L (pin 13) and ON */}
-      <BoardLed x={2.2} y={1.35} on={led13} color="#ffb020" label="L" />
+      <g className={blink ? 'usb-blink' : undefined}>
+        <BoardLed x={2.2} y={1.35} on={led13} color="#ffb020" label="L" />
+      </g>
       <BoardLed x={5.85} y={2.25} on={power ? 1 : 0} color="#3ee26a" label="ON" />
     </g>
   );

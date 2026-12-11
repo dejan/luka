@@ -10,28 +10,44 @@ type Props = {
   scanning: boolean;
   rescan: () => void;
   disabled?: boolean;
+  /** The program is on its way to the board: pulses run along the cable. */
+  uploading?: boolean;
 };
 
 /** A real Arduino, drawn with its USB cable plugged in or lying next to it. */
-export function UsbDeviceView({ boardName, port, scanning, rescan, disabled }: Props) {
+export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading }: Props) {
   const plugged = !!port;
   // The plug's right end sits in the Uno's USB socket (x −0.62) when plugged in.
   const plugX = plugged ? -0.62 : -2.2;
+  const cable = `M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 2.5} 4.6, -7 4.8`;
+  const sending = plugged && uploading;
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-6">
       <svg viewBox="-7 -0.8 14.6 7" className="w-full max-w-md" aria-hidden>
         <g opacity={plugged ? 1 : 0.55}>
-          <Uno led13={0} power={plugged} />
+          <Uno led13={sending ? 1 : 0} power={plugged} blink={sending} />
         </g>
         <g className={cn(plugged ? 'text-foreground' : 'text-muted-foreground')}>
           <path
-            d={`M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 2.5} 4.6, -7 4.8`}
+            d={cable}
             fill="none"
             stroke="currentColor"
             strokeWidth={0.32}
             strokeLinecap="round"
             opacity={0.75}
           />
+          {/* While uploading, bits of the program run along the cable into the board. */}
+          {sending && (
+            <path
+              d={cable}
+              fill="none"
+              stroke="var(--success)"
+              strokeWidth={0.16}
+              strokeLinecap="round"
+              strokeDasharray="0.35 0.6"
+              className="usb-upload"
+            />
+          )}
           <rect x={plugX - 1.35} y={1.2} width={1.0} height={0.75} rx={0.12} fill="currentColor" />
           <rect x={plugX - 0.4} y={1.27} width={0.4} height={0.61} fill="#b8bcc2" />
         </g>
@@ -46,7 +62,7 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled }: P
       <div className="flex flex-col items-center gap-1 text-center">
         <div className="flex items-center gap-1.5 text-[13px] font-medium">
           <span className={cn('size-1.5 rounded-full', plugged ? 'bg-success' : 'bg-muted-foreground/40')} />
-          {disabled ? 'Real boards need the desktop app' : plugged ? `${boardName ?? 'Arduino'} connected` : 'No Arduino plugged in'}
+          {disabled ? 'Real boards need the desktop app' : sending ? `Uploading to the ${boardName ?? 'Arduino'}…` : plugged ? `${boardName ?? 'Arduino'} connected` : 'No Arduino plugged in'}
         </div>
         <div className="text-xs text-muted-foreground">{plugged ? port : 'Plug it in with the USB cable.'}</div>
         {!plugged && !disabled && (
