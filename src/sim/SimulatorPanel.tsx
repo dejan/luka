@@ -21,12 +21,13 @@ type EditorProps = {
 
 type ViewProps = {
   ed: SimEditor;
+  /** Shown in isometric 3D, not flat from above. */
+  mode3d: boolean;
   dark: boolean;
 };
 
 // three.js is big: load the 3D view only when it's first shown.
 const View3D = lazy(() => import('./View3D'));
-const VIEW_KEY = 'diagrammatic.sim.view';
 
 /** TMP36: 10 mV per °C with 500 mV at 0 °C, read by a 10-bit, 5 V converter. */
 const celsiusFromRaw = (raw: number) => Math.round(((raw * 5) / 1024 - 0.5) * 100);
@@ -182,9 +183,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   };
 }
 
-export function SimulatorView({ ed, dark }: ViewProps) {
-  const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
-  useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
+export function SimulatorView({ ed, mode3d, dark }: ViewProps) {
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
@@ -222,27 +221,9 @@ export function SimulatorView({ ed, dark }: ViewProps) {
         )}
 
 
-        {/* The one control over the board: flat or in 3D. Power and sound are in the bar above. */}
-        <div role="radiogroup" aria-label="View" className="absolute right-2 bottom-2 flex flex-col gap-0.5 rounded-md border bg-background/90 p-0.5 shadow-sm">
-          {[false, true].map((in3d) => (
-            <button
-              key={String(in3d)}
-              type="button"
-              role="radio"
-              aria-checked={mode3d === in3d}
-              className={cn(
-                'size-7 rounded text-[11px] font-semibold',
-                mode3d === in3d ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
-              onClick={() => setMode3d(in3d)}
-            >
-              {in3d ? '3D' : '2D'}
-            </button>
-          ))}
-        </div>
         <Picked ed={ed} />
         {hover && (
-          <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {describeEnd(hover, circuit)}
           </div>
         )}

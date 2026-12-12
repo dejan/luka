@@ -74,6 +74,7 @@ const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 const DEVICE_SPLIT = 0.8;
 const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
+const SIM_VIEW_KEY = 'diagrammatic.sim.view';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
 const isMacDesktop = isDesktop && navigator.userAgent.includes('Mac');
@@ -134,6 +135,9 @@ export default function App() {
   const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
+  /** The virtual Arduino is drawn in isometric 3D, not flat from above. */
+  const [sim3d, setSim3d] = useState(() => localStorage.getItem(SIM_VIEW_KEY) === '3d');
+  useEffect(() => localStorage.setItem(SIM_VIEW_KEY, sim3d ? '3d' : '2d'), [sim3d]);
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
   /** The tab under the device view. Parts (virtual Arduino only) comes first. */
@@ -764,12 +768,12 @@ export default function App() {
       <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
-            switcher at its left end. On macOS the window controls sit there first (titleBarStyle
-            Overlay). A real board's Upload sits under its drawing in the device panel and the
-            virtual one runs live. */}
+            switcher in its middle. On macOS the window controls sit in its left end (titleBarStyle
+            Overlay), so it keeps clear of them on both sides to stay centred. A real board's Upload
+            sits under its drawing in the device panel and the virtual one runs live. */}
         <header
           data-tauri-drag-region
-          className={cn('relative z-10 flex h-10 shrink-0 items-center border-b bg-background pr-1.5', isMacDesktop ? 'pl-20' : 'pl-1.5')}
+          className={cn('relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background', isMacDesktop ? 'px-20' : 'px-1.5')}
         >
             <ProjectMenu
               name={name}
@@ -863,9 +867,27 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs while it's on) at the very end. */}
+          {/* The virtual Arduino's switches: how it is drawn, the buzzer's sound, then power (the
+              program runs while it's on) at the very end. */}
           {virtual && (
             <>
+              <div role="radiogroup" aria-label="View" className="mr-1 flex shrink-0 rounded-md bg-muted p-0.5">
+                {[false, true].map((in3d) => (
+                  <button
+                    key={String(in3d)}
+                    type="button"
+                    role="radio"
+                    aria-checked={sim3d === in3d}
+                    className={cn(
+                      'h-6 rounded-[5px] px-2 text-[11px] font-semibold',
+                      sim3d === in3d ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                    )}
+                    onClick={() => setSim3d(in3d)}
+                  >
+                    {in3d ? '3D' : '2D'}
+                  </button>
+                ))}
+              </div>
               <IconButton
                 label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
                 side="bottom"
@@ -892,7 +914,7 @@ export default function App() {
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
             {virtual ? (
-              <SimulatorView ed={simEditor} dark={dark} />
+              <SimulatorView ed={simEditor} mode3d={sim3d} dark={dark} />
             ) : (
               <UsbDeviceView
                 boardName={selectedPort ? boardName : null}

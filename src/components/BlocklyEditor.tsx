@@ -1,4 +1,4 @@
-import { ChevronsDownUp, ChevronsUpDown, LocateFixed, Minus, Plus, Search, X } from 'lucide-react';
+import { LocateFixed, Minus, Plus, Search, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Blockly, darkTheme, lightTheme } from '@/blockly';
 import {
@@ -6,7 +6,6 @@ import {
   loadCollapsed,
   registerSectionHeaders,
   saveCollapsed,
-  sectionNames,
   SIDEBAR_INDENT,
   SIDEBAR_PADDING,
   SIDEBAR_TOOLBAR,
@@ -90,13 +89,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
 
   useEffect(() => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(prefs)), [prefs]);
   useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
-
-  const allCollapsed = sectionNames.every((n) => collapsed.has(n));
-  function toggleAll() {
-    const next = new Set(allCollapsed ? [] : sectionNames);
-    saveCollapsed(next);
-    setCollapsed(next);
-  }
 
   /** Drag the sidebar's right edge: wider leaves room to spare, narrower shrinks the blocks. Double-click to fit. */
   function startResize(e: React.PointerEvent) {
@@ -235,9 +227,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           <X />
         </SidebarButton>
       )}
-      <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
-        {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
-      </SidebarButton>
     </div>
   );
 
@@ -246,7 +235,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       <div ref={host} className="absolute inset-0" />
       {toolbar}
       {/* The sidebar's right edge: the one line between it and the canvas, and the
-          handle to drag it wider. It lines up with the border in the window bar above. */}
+          handle to drag it wider. */}
       <div
         onPointerDown={startResize}
         onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}

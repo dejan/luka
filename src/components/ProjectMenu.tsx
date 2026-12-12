@@ -55,7 +55,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         </button>
       </DropdownMenuTrigger>
       {/* Focus stays off the button when the menu closes, so Rename's text box can take it. */}
-      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="center" className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuLabel>Projects</DropdownMenuLabel>
         <div className="max-h-64 overflow-y-auto" role="group" aria-label="Projects">
           {sorted.map((p) => (

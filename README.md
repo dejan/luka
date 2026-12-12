@@ -26,9 +26,9 @@ bundled with the app.
   parts in groups, **Controls** is where you press buttons, turn knobs and
   use the remote, and **Serial** shows what the board sends; hints explain
   wiring mistakes. The circuit is saved in the project file. The same circuit
-  can be shown from above (2D, the board standing upright) or in isometric 3D
-  (the switch in the corner of the board view); both can be edited. The
-  buzzer's sound and its power switch are at the top right of the device panel.
+  can be shown from above (2D, the board standing upright) or in isometric 3D;
+  both can be edited. The 2D / 3D switch, the buzzer's sound and the power
+  switch are at the top right of the device panel.
   Double-click the empty desk to bring the whole board back into view.
 - The **block sidebar** can be dragged wider, or narrower: its blocks then
   shrink to fit. Double-click its edge to go back to the usual size.

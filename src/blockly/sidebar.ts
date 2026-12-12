@@ -146,9 +146,6 @@ export function registerSectionHeaders(workspace: Blockly.WorkspaceSvg, toggle: 
   }
 }
 
-/** Names of every sidebar section, for "collapse all". */
-export const sectionNames = categories.map((c) => c.name);
-
 /**
  * The flyout that draws the sidebar. Compared with Blockly's vertical flyout it
  * - draws blocks at its own small scale, whatever the workspace zoom,
