@@ -32,8 +32,8 @@ type Props = {
   onDelete: () => void;
 };
 
-/** The name's box: the same size whatever the name, as a list button and as the text box for renaming. */
-const BOX = 'h-7 w-72 max-w-full shrink rounded-md text-[13px] font-medium';
+/** The name's box, as wide as the name: a list button, and the text box for renaming. */
+const BOX = 'h-7 max-w-72 min-w-0 shrink rounded-md text-[13px] font-medium';
 
 /**
  * The project switcher at the top: the open project's name, and under it every
@@ -48,14 +48,14 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         <button
           aria-label="Project"
           // No outline of its own: it shows as a box only under the pointer and while its list is open.
-          className={cn(BOX, 'flex items-center gap-1.5 pr-2 pl-2.5 hover:bg-muted data-[state=open]:bg-muted')}
+          className={cn(BOX, 'flex items-center gap-1.5 pr-1.5 pl-2.5 hover:bg-muted data-[state=open]:bg-muted')}
         >
-          <span className="min-w-0 flex-1 truncate text-right">{name}</span>
+          <span className="truncate">{name}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       {/* Focus stays off the button when the menu closes, so Rename's text box can take it. */}
-      <DropdownMenuContent align="end" className="w-72" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuLabel>Projects</DropdownMenuLabel>
         <div className="max-h-64 overflow-y-auto" role="group" aria-label="Projects">
           {sorted.map((p) => (
@@ -125,8 +125,9 @@ function NameBox({ name, onDone }: { name: string; onDone: (name: string | null)
         else if (e.key === 'Escape') finish(false);
       }}
       maxLength={60}
-      // Its text ends where the name did, before the list's arrows.
-      className={cn(BOX, 'border border-ring bg-background pr-[27px] pl-2.5 text-right')}
+      // Grows with what is typed; its text starts where the name did.
+      style={{ width: `${Math.max(text.length, 8) + 3}ch` }}
+      className={cn(BOX, 'border border-ring bg-background px-[9px]')}
       aria-label="Project name"
     />
   );
