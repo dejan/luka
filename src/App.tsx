@@ -136,7 +136,7 @@ export default function App() {
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
   /** The tab under the device view. Parts (virtual Arduino only) comes first. */
-  const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial' | 'board'>(() => (virtual ? 'parts' : 'serial'));
+  const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial' | 'board'>(() => (virtual ? 'parts' : 'board'));
   /** How much of the real board's memory the last compiled program took. */
   const [memory, setMemory] = useState<(MemoryUse & { fqbn: string }) | null>(null);
 
@@ -612,8 +612,14 @@ export default function App() {
   });
   /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
   const showMessages = virtual || !!selectedPort || serialConnected;
-  /** The open tab. A real board has Serial and Board; Controls is there while the circuit has something to press or turn. */
-  const tab = bottomTab === 'board' ? 'board' : !virtual ? 'serial' : bottomTab === 'controls' && !simEditor.hasControls ? 'parts' : bottomTab;
+  /** The open tab: the first one when the app starts, and whenever the chosen one isn't there. A real board has Board and Serial; Controls is there while the circuit has something to press or turn. */
+  const firstTab = virtual ? 'parts' : 'board';
+  const tab =
+    bottomTab === 'board' || bottomTab === 'serial'
+      ? bottomTab
+      : !virtual || (bottomTab === 'controls' && !simEditor.hasControls)
+        ? firstTab
+        : bottomTab;
 
   const bottomTabs = (
     <PanelTabs
