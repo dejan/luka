@@ -775,7 +775,7 @@ export default function App() {
                 rescan={refreshPorts}
                 disabled={!isDesktop}
                 uploading={status.kind === 'busy' && status.step === 'upload'}
-                action={uploadButton('h-8 min-w-32')}
+                action={selectedPort ? uploadButton('h-8 min-w-32') : undefined}
               />
             )}
           </div>
