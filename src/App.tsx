@@ -526,8 +526,8 @@ export default function App() {
       tabs={[
         ...(virtual ? [{ id: 'parts' as const, label: 'Parts', dot: simEditor.issues.length > 0 }] : []),
         ...(virtual && simEditor.hasControls ? [{ id: 'controls' as const, label: 'Controls' }] : []),
-        { id: 'serial', label: 'Serial' },
         { id: 'board', label: 'Board' },
+        { id: 'serial', label: 'Serial' },
       ]}
     />
   );
