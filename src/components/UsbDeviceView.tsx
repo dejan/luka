@@ -10,6 +10,8 @@ type Props = {
   scanning: boolean;
   rescan: () => void;
   disabled?: boolean;
+  /** The program is being checked (compiled), before it is sent. */
+  checking?: boolean;
   /** The program is on its way to the board: pulses run along the cable. */
   uploading?: boolean;
   /** The upload just finished: said here for a few seconds. */
@@ -22,7 +24,7 @@ type Props = {
  * A real Arduino, drawn with its USB cable plugged in or pulled out. Like the
  * virtual one it stands upright, USB socket at the top, to suit the tall panel.
  */
-export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading, uploaded, action }: Props) {
+export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, checking, uploading, uploaded, action }: Props) {
   const plugged = !!port;
   // Drawn in the Uno's own coordinates (board lying on its side, USB socket on
   // the left) and turned upright as a whole. The plug's end sits in the socket
@@ -31,7 +33,7 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
   const cable = `M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 3.4} 3.6, -8 3.9`;
   const area = viewBox({ x: -7.4, y: -0.6, w: 14.8, h: 6.6 });
   const sending = plugged && uploading;
-  const done = plugged && uploaded && !sending;
+  const done = plugged && uploaded && !sending && !checking;
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-6">
       <svg viewBox={`${area.x} ${area.y} ${area.w} ${area.h}`} className="min-h-0 w-full max-w-xs flex-1" style={{ maxHeight: 460 }} aria-hidden>
@@ -77,6 +79,8 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
               ? 'Real boards need the desktop app'
               : sending
                 ? `Uploading to the ${boardName ?? 'Arduino'}…`
+                : plugged && checking
+                  ? 'Checking your program…'
                 : done
                   ? 'Uploaded. Your program is running.'
                   : plugged

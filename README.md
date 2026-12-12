@@ -6,6 +6,7 @@ It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
 - **Blocks** (Google Blockly), with the **real Arduino code** in a drawer underneath.
+  The two icons down the left edge switch between the blocks and the code on its own.
 - **Device panel** on the right: the board you're sending to (the virtual Arduino, or your USB board with its cable plugged in or not), and below it the messages it sends, with a box to send it a message (read them with the "message from computer" blocks; this works on the virtual Arduino too).
 - **One Upload button**: it checks the program and puts it on the board in one
   click. The board and USB port are found automatically when you plug in
@@ -27,9 +28,13 @@ bundled with the app.
   both can be edited.
 - The **block sidebar** can be dragged wider, or narrower: its blocks then
   shrink to fit. Double-click its edge to go back to the usual size.
-- **Save and open** projects as `.diagram` files (JSON). The current project is
-  also autosaved.
-- **Examples** for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
+- **Projects** save themselves: there is no Save or Open. The name at the top
+  is a list of all your projects; pick one to switch to it, or make a new one,
+  rename or delete the open one from the same list. They are kept as `.diagram`
+  files (JSON) in the app's own folder: `projects` inside the app data folder
+  (`~/Library/Application Support/com.dejan.diagrammatic` on macOS,
+  `%APPDATA%\com.dejan.diagrammatic` on Windows).
+- **Examples** (under "New from an example" in the project list) for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
   Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
 
 ## Control it from Claude (MCP)

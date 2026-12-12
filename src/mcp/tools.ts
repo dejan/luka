@@ -20,12 +20,11 @@ export type AppControl = {
     boardName: string;
     virtual: boolean;
     port: string | null;
-    unsaved: boolean;
     running: boolean;
   };
   workspace(): Blockly.Workspace | null;
-  /** Replaces the blocks (and the name, when given). */
-  loadBlocks(workspace: object, name?: string, circuit?: Circuit): void;
+  /** Replaces the open project's blocks (and its name, when given). With asNew, they become a new project next to it. */
+  loadBlocks(workspace: object, name?: string, circuit?: Circuit, asNew?: boolean): void;
   ports(): Promise<Port[]>;
   selectDevice(choice: { virtual: boolean; board?: string; port?: string }): void;
   upload(): Promise<UploadOutcome>;
@@ -248,7 +247,6 @@ export const TOOLS: Tool[] = [
       const ws = app.workspace();
       return {
         name: p.name,
-        unsavedChanges: p.unsaved,
         ...deviceInfo(app),
         code: codeOf(ws),
         ...(args.include_blocks === false || !ws ? {} : { blocks: Blockly.serialization.workspaces.save(ws) }),
@@ -313,12 +311,12 @@ export const TOOLS: Tool[] = [
   {
     name: 'load_example',
     title: 'Open an example',
-    description: 'Replaces the program with an example (see list_examples) and clears the circuit.',
+    description: 'Opens an example (see list_examples) as a new project with an empty circuit. The project that was open is kept, saved, in the project list.',
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true, openWorldHint: false },
     run: (args, app) => {
       const ex = examples.find((e) => e.id === args.id) ?? fail(`No example "${args.id}". Try: ${examples.map((e) => e.id).join(', ')}.`);
-      app.loadBlocks(ex.workspace, ex.name, { parts: [], wires: [] });
+      app.loadBlocks(ex.workspace, ex.name, { parts: [], wires: [] }, true);
       return { ok: true, name: ex.name, code: codeOf(app.workspace()) };
     },
   },

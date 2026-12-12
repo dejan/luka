@@ -1,16 +1,14 @@
 import {
-  BookOpen,
+  Blocks,
   Check,
   ChevronDown,
-  FilePlus2,
-  FolderOpen,
+  Code2,
   Loader2,
   Cpu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  Save,
   Sun,
   Play,
   Usb,
@@ -20,8 +18,10 @@ import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodeDrawer } from '@/components/CodeDrawer';
+import { CodePanel } from '@/components/CodePanel';
 import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
+import { ProjectMenu } from '@/components/ProjectMenu';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
@@ -42,16 +42,15 @@ import {
   confirmDialog,
   isDesktop,
   listPorts,
-  openFile,
   type Port,
-  saveFile,
   serialClose,
   serialOpen,
   serialWrite,
 } from '@/lib/backend';
 import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { explainFailure } from '@/lib/messages';
-import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
+import { parseProject, serializeProject } from '@/lib/project';
+import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
 import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { BlockRunner } from '@/sim/interpreter';
@@ -63,7 +62,11 @@ import type { UploadOutcome } from '@/mcp/tools';
 import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
 import { useSimSound } from '@/sim/sound';
 
+/** The open project as it was a moment ago: what the window starts from. */
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
+/** Which project that is. */
+const PROJECT_KEY = 'diagrammatic.project';
+const VIEW_KEY = 'diagrammatic.view';
 const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
 const DEVICE_KEY = 'diagrammatic.device';
 /** Where the person dragged the divider under the device view to. Unset until they drag it. */
@@ -95,8 +98,13 @@ export default function App() {
 
   const [code, setCode] = useState('');
   const [name, setName] = useState(autosave?.name ?? 'My project');
-  const [filePath, setFilePath] = useState<string | null>(null);
-  const [dirty, setDirty] = useState(false);
+  /** Every project in the app's folder, and which one is open (null for a moment at the start). */
+  const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  /** Blocks on the left, or the Arduino code they make, in the middle of the window. */
+  const [view, setView] = useState<'blocks' | 'code'>(() => (localStorage.getItem(VIEW_KEY) === 'code' ? 'code' : 'blocks'));
+  useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
   const [board, setBoard] = useState(autosave?.board ?? BOARDS[0].fqbn);
   /** While true, the board follows whatever Arduino is plugged in. Picking one by hand turns it off. */
   const [boardAuto, setBoardAuto] = useState(true);
@@ -118,7 +126,6 @@ export default function App() {
   useEffect(() => localStorage.setItem(DEVICE_KEY, virtual ? 'virtual' : 'usb'), [virtual]);
   const [simBoard] = useState(() => new SimBoard());
   const [circuit, setCircuit] = useState<Circuit>(() => autosave?.circuit ?? emptyCircuit());
-  const circuitBaseline = useRef(JSON.stringify(circuit));
   const [blockParts, setBlockParts] = useState<Part[]>([]);
   const runner = useRef<BlockRunner | null>(null);
   const [running, setRunning] = useState(false);
@@ -151,29 +158,17 @@ export default function App() {
   const [uploaded, setUploaded] = useState(false);
   const uploadedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // ── Code generation + autosave ────────────────────────────────────
-  // The workspace as last loaded or saved; "dirty" means it differs from this.
-  const baseline = useRef<string | null>(null);
-  const [blocksDirty, setBlocksDirty] = useState(false);
+  // ── Code generation ───────────────────────────────────────────────
+  /** Counts changes to the blocks, so the project is saved after each one. */
+  const [revision, setRevision] = useState(0);
   const handleChange = useCallback((ws: Blockly.WorkspaceSvg) => {
     setCode(arduinoGenerator.generateSketch(ws));
-    const current = JSON.stringify(Blockly.serialization.workspaces.save(ws));
-    if (baseline.current === null) baseline.current = current;
-    setBlocksDirty(current !== baseline.current);
+    setRevision((r) => r + 1);
     // The parts the blocks use: for "Wire it for me" and the virtual Arduino's hints.
     const parts = partsFromWorkspace(ws);
     setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
     simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
   }, [simBoard]);
-  useEffect(() => setDirty(blocksDirty || JSON.stringify(circuit) !== circuitBaseline.current), [blocksDirty, circuit]);
-
-  useEffect(() => {
-    const id = setTimeout(() => {
-      const ws = editor.current?.save();
-      if (ws) localStorage.setItem(AUTOSAVE_KEY, serializeProject(name, board, ws, circuit));
-    }, 500);
-    return () => clearTimeout(id);
-  }, [code, name, board, circuit]);
 
   // ── Ports ─────────────────────────────────────────────────────────
   /** Looks for USB boards, picks a port and (unless the user chose one) the board. Returns the chosen port. */
@@ -208,72 +203,160 @@ export default function App() {
     return () => clearInterval(id);
   }, [refreshPorts]);
 
-  // ── Project files ─────────────────────────────────────────────────
-  function loadProject(projectName: string, workspace: object, path: string | null, fqbn?: string, nextCircuit?: Circuit) {
-    stopVirtual();
-    baseline.current = null;
-    editor.current?.load(workspace);
-    const c = nextCircuit ?? emptyCircuit();
-    circuitBaseline.current = JSON.stringify(c);
-    setCircuit(c);
-    setName(projectName);
-    setFilePath(path);
-    if (fqbn) setBoard(fqbn);
-    setBlocksDirty(false);
-  }
+  // ── Projects ──────────────────────────────────────────────────────
+  // There is no Save or Open. Every project is a file in the app's own folder;
+  // the open one is written half a second after each change, and the list at
+  // the top switches between them.
 
-  async function confirmDiscard() {
-    return !dirty || (await confirmDialog('Your changes are not saved. Continue anyway?'));
-  }
+  /** The open project as of right now, for code that runs outside a render. */
+  const projectNow = useRef({ id: projectId, name, board, circuit });
+  projectNow.current = { id: projectId, name, board, circuit };
+  /** What was last written, so an unchanged project isn't written again. */
+  const lastSaved = useRef<string | null>(null);
 
-  async function newProject() {
-    if (!(await confirmDiscard())) return;
-    loadProject('My project', emptyWorkspace, null);
-  }
-
-  async function open() {
-    if (!(await confirmDiscard())) return;
-    try {
-      const file = await openFile();
-      if (!file) return;
-      const project = parseProject(file.contents);
-      loadProject(isDesktop ? nameFromPath(file.path) : project.name, project.workspace, isDesktop ? file.path : null, project.board, project.circuit);
-    } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
-    }
-  }
-
-  const save = useCallback(async () => {
+  const saveNow = useCallback(async () => {
+    const { id, name: projectName, board: fqbn, circuit: c } = projectNow.current;
     const ws = editor.current?.save();
-    if (!ws) return;
+    if (!id || !ws) return;
+    const text = serializeProject(projectName, fqbn, ws, c);
+    localStorage.setItem(AUTOSAVE_KEY, text);
+    if (text === lastSaved.current) return;
+    lastSaved.current = text;
     try {
-      const path = await saveFile(serializeProject(name, board, ws, circuit), fileNameFor(name), filePath);
-      if (!path) return;
-      if (isDesktop) {
-        setFilePath(path);
-        setName(nameFromPath(path));
-      }
-      baseline.current = JSON.stringify(ws);
-      circuitBaseline.current = JSON.stringify(circuit);
-      setBlocksDirty(false);
-      setDirty(false);
-      setStatus({ kind: 'success', message: 'Saved' });
-      setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 1500);
+      await projectStore.write(id, text);
+      setProjects((list) => [...list.filter((p) => p.id !== id), { id, name: projectName, updated: Date.now() }]);
     } catch (e) {
-      setStatus({ kind: 'error', message: `Could not save: ${e}` });
+      lastSaved.current = null;
+      setStatus({ kind: 'error', message: `Could not save "${projectName}": ${e instanceof Error ? e.message : e}` });
     }
-  }, [name, board, filePath, circuit]);
+  }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        save();
-      }
+    if (!projectId) return;
+    const id = setTimeout(saveNow, 500);
+    return () => clearTimeout(id);
+  }, [revision, name, board, circuit, projectId, saveNow]);
+
+  // Leaving the window, or closing it: don't wait for the half second.
+  useEffect(() => {
+    const leave = () => void saveNow();
+    const hide = () => document.hidden && void saveNow();
+    window.addEventListener('beforeunload', leave);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('beforeunload', leave);
+      document.removeEventListener('visibilitychange', hide);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [save]);
+  }, [saveNow]);
+
+  /** Puts a project on screen and makes it the open one. */
+  function showProject(id: string, projectName: string, workspace: object, fqbn: string, nextCircuit?: Circuit) {
+    stopVirtual();
+    const c = nextCircuit ?? emptyCircuit();
+    // First who it is, then its blocks: a save that lands in between writes the right file.
+    projectNow.current = { id, name: projectName, board: fqbn, circuit: c };
+    lastSaved.current = null;
+    editor.current?.load(workspace);
+    circuitNow.current = c;
+    simBoard.setCircuit(c);
+    setCircuit(c);
+    setName(projectName);
+    setBoard(fqbn);
+    setProjectId(id);
+    setRenaming(false);
+    localStorage.setItem(PROJECT_KEY, id);
+  }
+
+  async function openProject(id: string) {
+    if (id === projectNow.current.id) return;
+    try {
+      const text = await projectStore.read(id);
+      if (!text) throw new Error('It is no longer in the projects folder.');
+      const project = parseProject(text);
+      await saveNow();
+      showProject(id, project.name, project.workspace, project.board, project.circuit);
+    } catch (e) {
+      setStatus({ kind: 'error', message: `Could not open that project. ${e instanceof Error ? e.message : e}` });
+      projectStore.list().then(setProjects, () => {});
+    }
+  }
+
+  /** A new project next to the others. The open one is saved first; nothing is replaced. */
+  function createProject(baseName: string, workspace: object, nextCircuit?: Circuit) {
+    void saveNow();
+    const projectName = uniqueName(baseName, projects.map((p) => p.name));
+    const id = newProjectId(projectName, projects.map((p) => p.id));
+    setProjects((list) => [...list, { id, name: projectName, updated: Date.now() }]);
+    showProject(id, projectName, workspace, projectNow.current.board, nextCircuit);
+    return projectName;
+  }
+
+  function renameProject(next: string) {
+    setRenaming(false);
+    const wanted = next.trim();
+    if (!wanted || wanted === name) return;
+    setName(uniqueName(wanted, projects.filter((p) => p.id !== projectId).map((p) => p.name)));
+  }
+
+  async function deleteProject() {
+    const id = projectNow.current.id;
+    if (!id || !(await confirmDialog(`Delete "${name}"? It can't be brought back.`))) return;
+    // Nobody is open until the next one is: nothing may write the deleted file again.
+    projectNow.current = { ...projectNow.current, id: null };
+    setProjectId(null);
+    try {
+      await projectStore.remove(id);
+    } catch (e) {
+      setStatus({ kind: 'error', message: `Could not delete "${name}": ${e instanceof Error ? e.message : e}` });
+    }
+    const rest = projects.filter((p) => p.id !== id).sort(byName);
+    setProjects(rest);
+    if (rest.length > 0) await openProject(rest[0].id);
+    if (!projectNow.current.id) {
+      // That was the last one (or the next would not open): start a fresh project.
+      const projectName = uniqueName('My project', rest.map((p) => p.name));
+      const fresh = newProjectId(projectName, rest.map((p) => p.id));
+      setProjects([...rest, { id: fresh, name: projectName, updated: Date.now() }]);
+      showProject(fresh, projectName, emptyWorkspace, projectNow.current.board);
+    }
+  }
+
+  // At the start: find the projects, and work out which one this window has open.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let list: ProjectMeta[] = [];
+      try {
+        list = await projectStore.list();
+      } catch (e) {
+        setStatus({ kind: 'error', message: `Could not read the projects folder: ${e instanceof Error ? e.message : e}` });
+      }
+      if (cancelled) return;
+      const last = localStorage.getItem(PROJECT_KEY);
+      if (last && autosave) {
+        // The window starts from the project as it was left. If its file is gone, the first save writes it again.
+        setProjects(list.some((p) => p.id === last) ? list : [...list, { id: last, name, updated: Date.now() }]);
+        setProjectId(last);
+      } else if (autosave || list.length === 0) {
+        // Nothing to go back to: what is on screen becomes a project of its own.
+        const projectName = uniqueName(name, list.map((p) => p.name));
+        const id = newProjectId(projectName, list.map((p) => p.id));
+        setProjects([...list, { id, name: projectName, updated: Date.now() }]);
+        setName(projectName);
+        setProjectId(id);
+        localStorage.setItem(PROJECT_KEY, id);
+      } else {
+        // The folder has projects but this window remembers none: open the newest.
+        setProjects(list);
+        await openProject([...list].sort((a, b) => b.updated - a.updated)[0].id);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Once, when the window opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── Upload: compile and upload in one go, or run on the virtual Arduino ──
   const boardName = BOARDS.find((b) => b.fqbn === board)?.name ?? 'Arduino';
@@ -469,14 +552,18 @@ export default function App() {
       boardName,
       virtual: virtualNow.current,
       port: portRef.current,
-      unsaved: dirty,
       running: runningNow.current,
     }),
     workspace: () => editor.current?.workspace() ?? null,
-    loadBlocks: (workspace, newName, nextCircuit) => {
+    loadBlocks: (workspace, newName, nextCircuit, asNew) => {
+      if (asNew) {
+        // An example opens as a project of its own; the open one is left as it is.
+        createProject(newName ?? 'My project', workspace, nextCircuit);
+        return;
+      }
       stopVirtual();
       editor.current?.load(workspace);
-      if (newName) setName(newName);
+      if (newName) renameProject(newName);
       if (nextCircuit) agentSetCircuit(nextCircuit);
     },
     ports: async () => {
@@ -648,31 +735,39 @@ export default function App() {
           <div
             data-tauri-drag-region
             className={cn('flex shrink-0 items-center justify-end border-r px-1.5', isMacDesktop && 'pl-20')}
-            style={{ width: Math.max(RIBBON + (sidebarHidden ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
+            style={{ width: Math.max(RIBBON + (sidebarHidden || view === 'code' ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
           >
-            <IconButton
-              label={sidebarHidden ? 'Show blocks' : 'Hide blocks'}
-              className="size-7"
-              onClick={() => setSidebarHidden(!sidebarHidden)}
-            >
-              {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
-            </IconButton>
+            {view === 'blocks' && (
+              <IconButton
+                label={sidebarHidden ? 'Show the block list' : 'Hide the block list'}
+                className="size-7"
+                onClick={() => setSidebarHidden(!sidebarHidden)}
+              >
+                {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+              </IconButton>
+            )}
           </div>
-          {/* The project name. */}
-          <div data-tauri-drag-region className="flex items-center pl-2">
-            <div className="flex h-7 items-center gap-1">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                style={{ width: `${Math.max(name.length, 6) + 1}ch` }}
-                className="h-6 max-w-64 rounded bg-transparent px-1 text-[13px] outline-none focus:bg-muted"
-                aria-label="Project name"
-              />
-              <span
-                className={cn('size-1.5 rounded-full', dirty ? 'bg-muted-foreground' : 'bg-transparent')}
-                title={dirty ? 'Not saved' : undefined}
-              />
-            </div>
+          {/* The project switcher. */}
+          <div data-tauri-drag-region className="flex items-center pl-1.5">
+            <ProjectMenu
+              name={name}
+              currentId={projectId}
+              projects={projects}
+              examples={examples}
+              renaming={renaming}
+              setRenaming={setRenaming}
+              onOpen={openProject}
+              onNew={() => {
+                createProject('My project', emptyWorkspace);
+                setRenaming(true);
+              }}
+              onExample={(id) => {
+                const ex = examples.find((e) => e.id === id);
+                if (ex) createProject(ex.name, ex.workspace);
+              }}
+              onRename={renameProject}
+              onDelete={deleteProject}
+            />
           </div>
           <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
             {/* For a real board, Upload sits under its drawing in the device panel. */}
@@ -681,43 +776,33 @@ export default function App() {
         </header>
 
         <div className="flex min-h-0 flex-1">
-          {/* ── Ribbon: project actions down the left edge, as in Obsidian. */}
-          <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="Project">
-            <IconButton label="New project" side="right" className="size-8" onClick={newProject}>
-              <FilePlus2 />
-            </IconButton>
-            <DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="size-8" aria-label="Examples">
-                      <BookOpen />
+          {/* ── Ribbon: the two ways to look at the program, down the left edge. */}
+          <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="View">
+            <div role="radiogroup" aria-label="Show the program as" className="flex flex-col gap-0.5">
+              {(
+                [
+                  ['blocks', 'Blocks', <Blocks key="i" />],
+                  ['code', 'Arduino code', <Code2 key="i" />],
+                ] as const
+              ).map(([id, label, icon]) => (
+                <Tooltip key={id}>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      role="radio"
+                      aria-checked={view === id}
+                      aria-label={label}
+                      className={cn('size-8', view === id && 'bg-muted text-foreground')}
+                      onClick={() => setView(id)}
+                    >
+                      {icon}
                     </Button>
-                  </DropdownMenuTrigger>
-                </TooltipTrigger>
-                <TooltipContent side="right">Examples</TooltipContent>
-              </Tooltip>
-              <DropdownMenuContent side="right" align="start" className="w-72">
-                <DropdownMenuLabel>Start from an example</DropdownMenuLabel>
-                {examples.map((ex) => (
-                  <DropdownMenuItem
-                    key={ex.id}
-                    onSelect={async () => (await confirmDiscard()) && loadProject(ex.name, ex.workspace, null)}
-                  >
-                    <span className="flex flex-col gap-0.5 py-0.5">
-                      <span className="font-medium">{ex.name}</span>
-                      <span className="text-xs text-muted-foreground">{ex.description}</span>
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <IconButton label="Open project" side="right" className="size-8" onClick={open}>
-              <FolderOpen />
-            </IconButton>
-            <IconButton label="Save project (Ctrl+S)" side="right" className="size-8" onClick={save}>
-              <Save />
-            </IconButton>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{label}</TooltipContent>
+                </Tooltip>
+              ))}
+            </div>
             <div className="mt-auto" />
             <IconButton label={dark ? 'Dark mode (click for light)' : 'Light mode (click for dark)'} side="right" className="size-8" onClick={toggleTheme}>
               {dark ? <Moon /> : <Sun />}
@@ -727,21 +812,29 @@ export default function App() {
           {/* ── Blocks, with the code drawer underneath ─────────────── */}
           <main className="relative flex min-w-0 flex-1 flex-col">
             <div className="relative min-h-0 flex-1">
-              <BlocklyEditor
-                ref={editor}
-                initial={autosave?.workspace ?? defaultWorkspace}
-                dark={dark}
-                onChange={handleChange}
-                sidebarHidden={sidebarHidden}
-                onSidebarWidth={setSidebarWidth}
-              />
+              {/* The blocks stay where they are under the code view, so nothing has to be laid out again. */}
+              <div className="absolute inset-0 isolate" inert={view === 'code'}>
+                <BlocklyEditor
+                  ref={editor}
+                  initial={autosave?.workspace ?? defaultWorkspace}
+                  dark={dark}
+                  onChange={handleChange}
+                  sidebarHidden={sidebarHidden}
+                  onSidebarWidth={setSidebarWidth}
+                />
+              </div>
+              {view === 'code' && (
+                <div className="absolute inset-0 z-10 bg-background" aria-label="Arduino code">
+                  <CodePanel code={code} />
+                </div>
+              )}
               <UploadStatus
                 status={status}
                 details={log}
                 onDismiss={() => setStatus({ kind: 'idle' })}
               />
             </div>
-            <CodeDrawer code={code} />
+            {view === 'blocks' && <CodeDrawer code={code} />}
           </main>
         </div>
       </div>
@@ -775,6 +868,7 @@ export default function App() {
                 scanning={scanning}
                 rescan={refreshPorts}
                 disabled={!isDesktop}
+                checking={status.kind === 'busy' && status.step !== 'upload'}
                 uploading={status.kind === 'busy' && status.step === 'upload'}
                 uploaded={uploaded}
                 action={selectedPort ? uploadButton('h-8 min-w-36') : undefined}

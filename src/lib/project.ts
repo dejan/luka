@@ -31,9 +31,3 @@ export function parseProject(text: string): ProjectFile {
     circuit: parseCircuit(data.circuit),
   };
 }
-
-export const fileNameFor = (name: string) =>
-  `${name.trim().replace(/[\\/:*?"<>|]+/g, '-') || 'my-project'}.diagram`;
-
-export const nameFromPath = (path: string) =>
-  path.split(/[\\/]/).pop()!.replace(/\.(diagram|json)$/i, '');

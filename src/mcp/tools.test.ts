@@ -17,7 +17,7 @@ function fakeApp() {
   const log = createSerialLog();
   const state = { name: 'Test', virtual: true, uploads: 0 };
   const app: AppControl = {
-    project: () => ({ name: state.name, board: 'arduino:avr:uno', boardName: 'Arduino Uno', virtual: state.virtual, port: null, unsaved: false, running: false }),
+    project: () => ({ name: state.name, board: 'arduino:avr:uno', boardName: 'Arduino Uno', virtual: state.virtual, port: null, running: false }),
     workspace: () => ws,
     loadBlocks: (json, name, c) => {
       ws.clear();

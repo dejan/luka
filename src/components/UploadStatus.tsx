@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, Usb, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Usb, X, XCircle } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,8 @@ type Props = {
 };
 
 export function UploadStatus({ status, details, onDismiss }: Props) {
-  const visible = status.kind !== 'idle';
+  // Checking and uploading are shown where the board is, in the device panel: here only what needs reading.
+  const visible = status.kind !== 'idle' && status.kind !== 'busy';
   const [open, setOpen] = useState(false);
   const scroller = useRef<HTMLPreElement>(null);
   // A new status starts with the details closed.
@@ -43,25 +44,19 @@ export function UploadStatus({ status, details, onDismiss }: Props) {
         >
           <div className="flex items-center gap-3 py-2 pr-2 pl-3.5">
             <div className="shrink-0">
-              {status.kind === 'busy' && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
               {status.kind === 'success' && <CheckCircle2 className="size-4 text-success" />}
               {status.kind === 'error' && <XCircle className="size-4 text-destructive" />}
               {status.kind === 'notice' && <Usb className="size-4 text-muted-foreground" />}
             </div>
-            <div className="flex flex-1 flex-col gap-1.5">
-              <p className="text-[13px]">{status.message}</p>
-              {status.kind === 'busy' && status.step && <Steps step={status.step} />}
-            </div>
+            <p className="flex-1 text-[13px]">{status.message}</p>
             {canShow && (
               <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
                 {open ? 'Hide details' : 'Details'}
               </Button>
             )}
-            {status.kind !== 'busy' && (
-              <Button variant="ghost" size="icon" className="size-7" onClick={onDismiss} aria-label="Close">
-                <X />
-              </Button>
-            )}
+            <Button variant="ghost" size="icon" className="size-7" onClick={onDismiss} aria-label="Close">
+              <X />
+            </Button>
           </div>
           {canShow && open && (
             <pre
@@ -74,16 +69,5 @@ export function UploadStatus({ status, details, onDismiss }: Props) {
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-/** Two-step progress for Run: check the program, then upload it. */
-function Steps({ step }: { step: 'check' | 'upload' }) {
-  return (
-    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground" aria-hidden>
-      <span className={step === 'check' ? 'font-medium text-foreground' : ''}>1 Check</span>
-      <span className="h-px w-4 bg-border" />
-      <span className={step === 'upload' ? 'font-medium text-foreground' : ''}>2 Upload</span>
-    </div>
   );
 }

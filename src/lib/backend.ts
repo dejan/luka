@@ -89,51 +89,6 @@ export function onSerialClosed(handler: (reason: string) => void) {
   return isDesktop ? listen<string>('serial-closed', handler) : Promise.resolve(() => {});
 }
 
-// ── Project files ─────────────────────────────────────────────────────
-
-const FILTERS = [{ name: 'Diagrammatic project', extensions: ['diagram', 'json'] }];
-
-/** Saves text to a file. Returns the path (desktop) or null if cancelled. */
-export async function saveFile(contents: string, suggestedName: string, path?: string | null) {
-  if (!isDesktop) {
-    const blob = new Blob([contents], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = suggestedName;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    return suggestedName;
-  }
-  let target = path ?? null;
-  if (!target) {
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    target = await save({ defaultPath: suggestedName, filters: FILTERS });
-    if (!target) return null;
-  }
-  await invoke('write_text_file', { path: target, contents });
-  return target;
-}
-
-export async function openFile(): Promise<{ path: string; contents: string } | null> {
-  if (!isDesktop) {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.diagram,.json';
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        resolve(file ? { path: file.name, contents: await file.text() } : null);
-      };
-      input.click();
-    });
-  }
-  const { open } = await import('@tauri-apps/plugin-dialog');
-  const path = await open({ multiple: false, directory: false, filters: FILTERS });
-  if (!path || Array.isArray(path)) return null;
-  const contents = await invoke<string>('read_text_file', { path });
-  return { path, contents };
-}
-
 export async function confirmDialog(message: string): Promise<boolean> {
   if (!isDesktop) return window.confirm(message);
   const { ask } = await import('@tauri-apps/plugin-dialog');

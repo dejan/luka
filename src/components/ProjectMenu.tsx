@@ -1,0 +1,129 @@
+import { BookOpen, Check, ChevronsUpDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { byName, type ProjectMeta } from '@/lib/projects';
+import { cn } from '@/lib/utils';
+
+type Example = { id: string; name: string; description: string };
+
+type Props = {
+  /** The open project's name. */
+  name: string;
+  currentId: string | null;
+  projects: ProjectMeta[];
+  examples: Example[];
+  /** The name is being typed over, in place of the menu button. */
+  renaming: boolean;
+  setRenaming: (on: boolean) => void;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+  onExample: (id: string) => void;
+  onRename: (name: string) => void;
+  onDelete: () => void;
+};
+
+/**
+ * The project switcher at the top: the open project's name, and under it every
+ * project there is. There is no Save or Open; projects save themselves.
+ */
+export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, onOpen, onNew, onExample, onRename, onDelete }: Props) {
+  if (renaming) return <NameBox name={name} onDone={(next) => (next === null ? setRenaming(false) : onRename(next))} />;
+  const sorted = [...projects].sort(byName);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          aria-label="Project"
+          className="flex h-7 max-w-72 items-center gap-1.5 rounded-md pr-1.5 pl-2 text-[13px] font-medium hover:bg-muted data-[state=open]:bg-muted"
+        >
+          <span className="truncate">{name}</span>
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      {/* Focus stays off the button when the menu closes, so Rename's text box can take it. */}
+      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuLabel>Projects</DropdownMenuLabel>
+        <div className="max-h-64 overflow-y-auto" role="group" aria-label="Projects">
+          {sorted.map((p) => (
+            <DropdownMenuItem key={p.id} onSelect={() => onOpen(p.id)} aria-current={p.id === currentId || undefined}>
+              <Check className={cn('size-3.5 shrink-0', p.id !== currentId && 'invisible')} />
+              <span className="truncate">{p.id === currentId ? name : p.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onNew}>
+          <Plus className="size-3.5 shrink-0" /> New project
+        </DropdownMenuItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <BookOpen className="size-3.5 shrink-0" /> New from an example
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="max-h-[70vh] w-72 overflow-y-auto">
+            {examples.map((ex) => (
+              <DropdownMenuItem key={ex.id} onSelect={() => onExample(ex.id)}>
+                <span className="flex flex-col gap-0.5 py-0.5">
+                  <span className="font-medium">{ex.name}</span>
+                  <span className="text-xs text-muted-foreground">{ex.description}</span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setRenaming(true)}>
+          <Pencil className="size-3.5 shrink-0" /> Rename
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+          <Trash2 className="size-3.5 shrink-0" /> Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The name as a text box: Enter or clicking away keeps it, Escape puts the old one back. */
+function NameBox({ name, onDone }: { name: string; onDone: (name: string | null) => void }) {
+  const [text, setText] = useState(name);
+  const box = useRef<HTMLInputElement>(null);
+  const finished = useRef(false);
+  useEffect(() => {
+    // After the menu has closed and let go of the focus.
+    const id = setTimeout(() => {
+      box.current?.focus();
+      box.current?.select();
+    }, 30);
+    return () => clearTimeout(id);
+  }, []);
+  const finish = (keep: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(keep ? text : null);
+  };
+  return (
+    <input
+      ref={box}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finish(true);
+        else if (e.key === 'Escape') finish(false);
+      }}
+      maxLength={60}
+      style={{ width: `${Math.max(text.length, 8) + 2}ch` }}
+      className="h-7 max-w-72 rounded-md border border-ring bg-background px-2 text-[13px] font-medium"
+      aria-label="Project name"
+    />
+  );
+}
