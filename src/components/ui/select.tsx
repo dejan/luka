@@ -12,7 +12,7 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'flex h-8 w-fit items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-[13px] whitespace-nowrap outline-none transition-colors hover:bg-muted/60 dark:bg-input/30 dark:hover:bg-input/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground [&>span]:line-clamp-1 [&_svg]:shrink-0',
+        'flex h-8 w-fit items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-[13px] whitespace-nowrap outline-none transition-colors hover:bg-muted/60 dark:bg-input/30 dark:hover:bg-input/50 disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground [&>span]:line-clamp-1 [&_svg]:shrink-0',
         className,
       )}
       {...props}

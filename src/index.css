@@ -103,6 +103,12 @@ pattern[id^='blocklyGridPattern'] line {
   * {
     @apply border-border outline-ring/50;
   }
+  /* No focus rings anywhere: not the browser's (blue in the desktop app's web
+     view) and none of our own. Text boxes show focus with their border. */
+  :focus,
+  :focus-visible {
+    outline: none;
+  }
   html,
   body,
   #root {

@@ -65,7 +65,10 @@ import { useSimSound } from '@/sim/sound';
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
 const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
 const DEVICE_KEY = 'diagrammatic.device';
-const DEVICE_SPLIT_KEY = 'diagrammatic.device.split';
+/** Where the person dragged the divider under the device view to. Unset until they drag it. */
+const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
+/** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
+const DEVICE_SPLIT = 0.8;
 const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 /** Width of the icon ribbon on the far left. */
@@ -119,8 +122,7 @@ export default function App() {
   const runner = useRef<BlockRunner | null>(null);
   const [running, setRunning] = useState(false);
   /** How much of the device panel's height the device view takes; messages get the rest. */
-  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || 0.62);
-  useEffect(() => localStorage.setItem(DEVICE_SPLIT_KEY, String(deviceSplit)), [deviceSplit]);
+  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
   useSimSound(simBoard, virtual && simSound);
@@ -407,8 +409,11 @@ export default function App() {
     const host = splitHost.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
-    const move = (ev: PointerEvent) =>
-      setDeviceSplit(Math.min(0.85, Math.max(0.2, (ev.clientY - rect.top) / rect.height)));
+    const move = (ev: PointerEvent) => {
+      const split = Math.min(0.85, Math.max(0.2, (ev.clientY - rect.top) / rect.height));
+      setDeviceSplit(split);
+      localStorage.setItem(DEVICE_SPLIT_KEY, String(split));
+    };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
