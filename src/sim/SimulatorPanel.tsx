@@ -1,4 +1,4 @@
-import { Cable, CircuitBoard, Hand, Maximize, MousePointer2, Power, RotateCw, Sparkles, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { Cable, ChevronUp, CircuitBoard, Hand, Maximize, Moon, MousePointer2, Power, RotateCw, Sparkles, Sun, Trash2, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -45,32 +45,48 @@ const DEFAULT_VALUES: Partial<Record<CircuitPart['kind'], number>> = {
   tmp36: SENSOR_DEFAULTS.TMP36,
 };
 
-type TrayItem = { label: string; tool: Tool; preview: CircuitPart };
+type TrayItem = { label: string; short: string; tool: Tool; preview: CircuitPart };
 const at = { c: 10, r: 4 };
-const TRAY: TrayItem[] = [
-  ...(['red', 'yellow', 'green', 'blue'] as const).map((color) => ({
-    label: `${color[0].toUpperCase()}${color.slice(1)} LED`,
-    tool: { kind: 'place', part: { kind: 'led', color } } as Tool,
-    preview: { id: 'p', kind: 'led', color, at } as CircuitPart,
-  })),
-  { label: '220 Ω resistor', tool: { kind: 'resistor', ohms: 220 }, preview: { id: 'p', kind: 'resistor', ohms: 220, at, to: { c: 13, r: 4 } } },
-  { label: '10k resistor', tool: { kind: 'resistor', ohms: 10000 }, preview: { id: 'p', kind: 'resistor', ohms: 10000, at, to: { c: 13, r: 4 } } },
-  ...(
-    [
-      ['Button', 'button'],
-      ['Knob', 'pot'],
-      ['Light sensor', 'ldr'],
-      ['Temperature', 'tmp36'],
-      ['Buzzer', 'buzzer'],
-      ['IR receiver', 'ir'],
-    ] as const
-  ).map(([label, kind]) => ({
-    label,
-    tool: { kind: 'place', part: { kind } } as Tool,
-    preview: { id: 'p', kind, at: kind === 'button' ? { c: 10, r: 6 } : at } as CircuitPart,
-  })),
-  { label: 'Servo', tool: { kind: 'place', part: { kind: 'servo' } }, preview: { id: 'p', kind: 'servo', pos: { x: 0, z: 0 } } },
-  { label: 'LCD screen', tool: { kind: 'place', part: { kind: 'lcd' } }, preview: { id: 'p', kind: 'lcd', pos: { x: 0, z: 0 } } },
+const place = (label: string, short: string, kind: Exclude<CircuitPart['kind'], 'led' | 'resistor' | 'servo' | 'lcd'>): TrayItem => ({
+  label,
+  short,
+  tool: { kind: 'place', part: { kind } },
+  preview: { id: 'p', kind, at: kind === 'button' ? { c: 10, r: 6 } : at },
+});
+const resistor = (label: string, short: string, ohms: number): TrayItem => ({
+  label,
+  short,
+  tool: { kind: 'resistor', ohms },
+  preview: { id: 'p', kind: 'resistor', ohms, at, to: { c: 13, r: 4 } },
+});
+/** The parts tray, in the groups it's shown in. */
+const TRAY: { name: string; items: TrayItem[] }[] = [
+  {
+    name: 'LEDs',
+    items: (['red', 'yellow', 'green', 'blue'] as const).map((color) => {
+      const name = `${color[0].toUpperCase()}${color.slice(1)}`;
+      return { label: `${name} LED`, short: name, tool: { kind: 'place', part: { kind: 'led', color } }, preview: { id: 'p', kind: 'led', color, at } };
+    }),
+  },
+  { name: 'Resistors', items: [resistor('220 Ω resistor', '220 Ω', 220), resistor('10k resistor', '10 kΩ', 10000)] },
+  {
+    name: 'Inputs',
+    items: [
+      place('Button', 'Button', 'button'),
+      place('Knob', 'Knob', 'pot'),
+      place('Light sensor', 'Light', 'ldr'),
+      place('Temperature', 'Temp', 'tmp36'),
+      place('IR receiver', 'IR', 'ir'),
+    ],
+  },
+  {
+    name: 'Outputs',
+    items: [
+      place('Buzzer', 'Buzzer', 'buzzer'),
+      { label: 'Servo', short: 'Servo', tool: { kind: 'place', part: { kind: 'servo' } }, preview: { id: 'p', kind: 'servo', pos: { x: 0, z: 0 } } },
+      { label: 'LCD screen', short: 'LCD', tool: { kind: 'place', part: { kind: 'lcd' } }, preview: { id: 'p', kind: 'lcd', pos: { x: 0, z: 0 } } },
+    ],
+  },
 ];
 const WIRE_COLORS = [WIRE.red, WIRE.black, ...WIRE.signal.slice(0, 6)];
 
@@ -87,7 +103,7 @@ const VIEWS: { mode: ViewMode; label: string; icon: React.ReactNode }[] = [
 ];
 
 /**
- * What the board view and the Parts tab share: the tool in hand, the picked
+ * What the board view and the Parts and Controls tabs share: the tool in hand, the picked
  * part or wire, and the actions on the circuit.
  */
 export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorProps) {
@@ -162,6 +178,8 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   const buttons = parts.filter((p) => p.kind === 'button');
   const sensors = parts.filter((p) => p.kind === 'pot' || p.kind === 'ldr' || p.kind === 'tmp36');
   const ir = parts.find((p) => p.kind === 'ir');
+  /** Something on the board can be pressed, turned or set by hand. */
+  const hasControls = buttons.length + sensors.length > 0 || !!ir;
   const remote = blockParts.find((p) => p.kind === 'ir');
   const issues = snap.electrics.issues;
   const selectedPart = parts.find((p) => p.id === selected);
@@ -174,7 +192,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   return {
     board, circuit, setCircuit, blockParts, view, snap, tool, setTool, wireColor, setWireColor,
     selected, hover, setHover, setSelected, setPending, remove, turn, wireForMe, clearAll,
-    parts, buttons, sensors, ir, remote, issues, selectedPart, selectedWire, numbered,
+    parts, buttons, sensors, ir, hasControls, remote, issues, selectedPart, selectedWire, numbered,
   };
 }
 
@@ -266,6 +284,7 @@ export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: V
             </Button>
           </Tip>
         </div>
+        {mode !== 'schematic' && <Picked ed={ed} />}
         {hover && (
           <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {describeEnd(hover, circuit)}
@@ -277,144 +296,220 @@ export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: V
   );
 }
 
-/** The Parts tab: the tray of parts and tools, the picked part, wiring hints and the controls. */
+/** The Parts tab: the tools and the tray of parts, in groups, and the wiring hints. */
 export function PartsPanel({ ed }: { ed: SimEditor }) {
-  const {
-    board, circuit, blockParts, snap, tool, setTool, wireColor, setWireColor, selected, remove, turn, wireForMe, clearAll,
-    parts, buttons, sensors, ir, remote, issues, selectedPart, selectedWire, numbered,
-  } = ed;
+  const { tool, setTool, wireColor, setWireColor, issues } = ed;
   return (
-    <div className="space-y-2 p-2 pt-0">
-          <div className="flex flex-wrap items-center gap-1">
-            <TrayButton active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
-              <MousePointer2 className="size-3.5" /> Pick
-            </TrayButton>
-            <TrayButton active={tool.kind === 'wire'} onClick={() => setTool({ kind: 'wire', color: wireColor })}>
-              <Cable className="size-3.5" /> Wire
-            </TrayButton>
-            {tool.kind === 'wire' && (
-              <div className="flex h-7 items-center gap-1 px-1">
-                {WIRE_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    aria-label={`Wire colour ${hex(c)}`}
-                    onClick={() => {
-                      setWireColor(c);
-                      setTool({ kind: 'wire', color: c });
-                    }}
-                    className={cn('size-4 rounded-full ring-offset-1 ring-offset-background', wireColor === c && 'ring-2 ring-foreground')}
-                    style={{ background: hex(c) }}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="flex-1" />
-            <Button size="sm" variant="outline" className="h-7" onClick={wireForMe} disabled={blockParts.length === 0}>
-              <Sparkles /> Wire it for me
-            </Button>
-            <Button size="sm" variant="ghost" className="h-7" onClick={clearAll} disabled={parts.length + circuit.wires.length === 0}>
-              Clear all
-            </Button>
-          </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1">
-            {TRAY.map((item) => (
-              <TrayButton key={item.label} active={sameTool(tool, item.tool)} onClick={() => setTool(item.tool)}>
-                <PartIcon part={item.preview} />
-                <span className="truncate">{item.label}</span>
-              </TrayButton>
+    <div className="flex min-h-full flex-col">
+      <div className="flex flex-1 flex-wrap content-start gap-x-5 gap-y-3 p-3">
+        <Group name="Tools">
+          <Tile label="Pick" active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
+            <MousePointer2 className="size-5" strokeWidth={1.75} />
+          </Tile>
+          <Tile label="Wire" active={tool.kind === 'wire'} onClick={() => setTool({ kind: 'wire', color: wireColor })}>
+            <Cable className="size-5" strokeWidth={1.75} />
+          </Tile>
+          {/* The wire's colour is always in reach: picking one takes the wire in hand. */}
+          <div role="radiogroup" aria-label="Wire colour" className="ml-1 grid grid-cols-4 content-center gap-1.5">
+            {WIRE_COLORS.map((c) => (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={wireColor === c}
+                aria-label={`Wire colour ${hex(c)}`}
+                onClick={() => {
+                  setWireColor(c);
+                  setTool({ kind: 'wire', color: c });
+                }}
+                className={cn(
+                  'size-4 rounded-full outline-1 -outline-offset-1 outline-black/15 ring-offset-2 ring-offset-background dark:outline-white/30',
+                  wireColor === c && 'ring-2 ring-foreground',
+                )}
+                style={{ background: hex(c) }}
+              />
             ))}
           </div>
-          {selectedPart || selectedWire ? (
-            <div className="flex h-9 items-center gap-2 rounded-md bg-muted px-2.5 text-xs font-medium">
-              <span className="flex-1 truncate">
-                {selectedPart
-                  ? `${selectedPart.kind === 'led' ? `${selectedPart.color} ` : ''}${PART_NAMES[selectedPart.kind]}${selectedPart.kind === 'resistor' ? ` (${selectedPart.ohms! >= 1000 ? `${selectedPart.ohms! / 1000}k` : `${selectedPart.ohms} Ω`})` : ''}`
-                  : `Wire from ${describeEnd(selectedWire!.a, circuit)} to ${describeEnd(selectedWire!.b, circuit)}`}
-              </span>
-              {selectedPart && TURNABLE.includes(selectedPart.kind) && (
-                <Button size="sm" variant="outline" className="h-7" onClick={() => turn(selectedPart.id)}>
-                  <RotateCw /> Turn
-                </Button>
-              )}
-              <Button size="sm" variant="outline" className="h-7" onClick={() => remove(selected!)}>
-                <Trash2 /> Remove
-              </Button>
-            </div>
-          ) : null}
-          <Issues issues={issues} />
-            {buttons.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {buttons.map((b) => (
-                  <button
-                    key={b.id}
-                    onPointerDown={(e) => {
-                      try {
-                        e.currentTarget.setPointerCapture(e.pointerId);
-                      } catch {
-                        /* not a real pointer */
-                      }
-                      board.setPressed(b.id, true);
-                    }}
-                    onPointerUp={() => board.setPressed(b.id, false)}
-                    onPointerCancel={() => board.setPressed(b.id, false)}
-                    className={cn(
-                      'flex h-7 select-none items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium',
-                      snap.pressed.has(b.id) ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
-                    )}
-                  >
-                    <Hand className="size-3.5" /> Hold {numbered(b)}
-                  </button>
-                ))}
-              </div>
-            )}
-            {sensors.map((s) => {
-              const raw = snap.values.get(s.id) ?? 0;
-              const temp = s.kind === 'tmp36';
-              const value = temp ? celsiusFromRaw(raw) : raw;
-              return (
-                <label key={s.id} className="block text-xs">
-                  <span className="mb-1 flex justify-between font-medium">
-                    <span>{numbered(s)}</span>
-                    <span className="font-mono text-muted-foreground">{temp ? `${value} °C` : value}</span>
-                  </span>
-                  <input
-                    type="range"
-                    className="w-full accent-[var(--primary)]"
-                    min={temp ? -10 : 0}
-                    max={temp ? 50 : 1023}
-                    value={value}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      board.setValue(s.id, temp ? rawFromCelsius(v) : v);
-                    }}
-                  />
-                  {s.kind === 'ldr' && (
-                    <span className="flex justify-between text-muted-foreground">
-                      <span>dark</span>
-                      <span>bright</span>
-                    </span>
-                  )}
-                </label>
-              );
-            })}
-            {ir && (
-              <div>
-                <div className="mb-1 text-xs font-medium">Remote control</div>
-                <div className={cn('grid gap-1', remote?.kind === 'ir' && remote.remote === 'kit' ? 'grid-cols-7' : 'grid-cols-5')}>
-                  {REMOTES[remote?.kind === 'ir' ? remote.remote : 'mini'].map((btn) => (
-                    <button
-                      key={btn.label}
-                      onClick={() => board.pressRemote(btn.code)}
-                      className="h-7 rounded-md border bg-card text-xs font-medium whitespace-nowrap hover:bg-accent active:scale-95"
-                      title={`Code ${btn.code}`}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+        </Group>
+        {TRAY.map((group) => (
+          <Group key={group.name} name={group.name}>
+            {group.items.map((item) => (
+              <Tile key={item.label} label={item.short} name={item.label} active={sameTool(tool, item.tool)} onClick={() => setTool(item.tool)}>
+                <PartIcon part={item.preview} />
+              </Tile>
+            ))}
+          </Group>
+        ))}
+      </div>
+      <Issues issues={issues} />
     </div>
+  );
+}
+
+/** What goes at the right of the tab bar while the Parts tab is open. */
+export function PartsActions({ ed }: { ed: SimEditor }) {
+  const { circuit, blockParts, parts, wireForMe, clearAll } = ed;
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Wire it for me" title="Wire it for me">
+        <Sparkles /> <span className="@max-[22rem]:hidden">Wire it for me</span>
+      </Button>
+      <Tip label="Clear all">
+        <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" aria-label="Clear all" onClick={clearAll} disabled={parts.length + circuit.wires.length === 0}>
+          <Trash2 />
+        </Button>
+      </Tip>
+    </>
+  );
+}
+
+/** The Controls tab: what your hands would do to the real parts. One row for each. */
+export function ControlsPanel({ ed }: { ed: SimEditor }) {
+  const { board, snap, buttons, sensors, ir, remote, numbered } = ed;
+  const title = (p: CircuitPart) => {
+    const name = numbered(p);
+    return `${name[0].toUpperCase()}${name.slice(1)}`;
+  };
+  return (
+    <div className="grid grid-cols-[minmax(5.5rem,auto)_1fr] px-3 py-1 text-xs [&>*]:border-b [&>*]:py-2.5 [&>*:nth-last-child(-n+2)]:border-b-0">
+      {buttons.map((b) => (
+        <Row key={b.id} name={title(b)}>
+          <button
+            aria-label={`Hold ${numbered(b)}`}
+            onPointerDown={(e) => {
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                /* not a real pointer */
+              }
+              board.setPressed(b.id, true);
+            }}
+            onPointerUp={() => board.setPressed(b.id, false)}
+            onPointerCancel={() => board.setPressed(b.id, false)}
+            className={cn(
+              'flex h-7 select-none items-center gap-1.5 rounded-md border px-2.5 font-medium',
+              snap.pressed.has(b.id) ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
+            )}
+          >
+            <Hand className="size-3.5" /> Hold to press
+          </button>
+        </Row>
+      ))}
+      {sensors.map((s) => {
+        const raw = snap.values.get(s.id) ?? 0;
+        const temp = s.kind === 'tmp36';
+        const value = temp ? celsiusFromRaw(raw) : raw;
+        return (
+          <Row key={s.id} name={title(s)}>
+            {s.kind === 'ldr' && <Moon className="size-3.5 shrink-0 text-muted-foreground" aria-label="dark" />}
+            <input
+              type="range"
+              aria-label={numbered(s)}
+              className="min-w-0 flex-1 accent-[var(--primary)]"
+              min={temp ? -10 : 0}
+              max={temp ? 50 : 1023}
+              value={value}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                board.setValue(s.id, temp ? rawFromCelsius(v) : v);
+              }}
+            />
+            {s.kind === 'ldr' && <Sun className="size-3.5 shrink-0 text-muted-foreground" aria-label="bright" />}
+            <span className="w-12 shrink-0 text-right font-mono whitespace-nowrap text-muted-foreground">{temp ? `${value} °C` : value}</span>
+          </Row>
+        );
+      })}
+      {ir && (
+        <Row name="Remote" top>
+          <div className={cn('grid flex-1 gap-1', remote?.kind === 'ir' && remote.remote === 'kit' ? 'grid-cols-7' : 'grid-cols-5')}>
+            {REMOTES[remote?.kind === 'ir' ? remote.remote : 'mini'].map((btn) => (
+              <button
+                key={btn.label}
+                onClick={() => board.pressRemote(btn.code)}
+                className="h-7 rounded-md border bg-card font-medium whitespace-nowrap hover:bg-accent active:scale-95"
+                title={`Code ${btn.code}`}
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </Row>
+      )}
+    </div>
+  );
+}
+
+/** One control: its name, then the thing to press or slide. */
+function Row({ name, top, children }: { name: string; top?: boolean; children: React.ReactNode }) {
+  return (
+    <>
+      <div className="flex pr-4 font-medium">
+        <span className={top ? 'mt-1.5' : 'self-center'}>{name}</span>
+      </div>
+      <div className="flex min-w-0 items-center gap-2">{children}</div>
+    </>
+  );
+}
+
+/** The picked part or wire, and what can be done with it. Floats over the board, where the part is. */
+function Picked({ ed }: { ed: SimEditor }) {
+  const { circuit, selected, selectedPart, selectedWire, turn, remove } = ed;
+  if (!selectedPart && !selectedWire) return null;
+  let name: string;
+  if (selectedPart) {
+    const kind = PART_NAMES[selectedPart.kind];
+    const ohms = selectedPart.ohms ?? 0;
+    name =
+      selectedPart.kind === 'led'
+        ? `${selectedPart.color} ${kind}`
+        : selectedPart.kind === 'resistor'
+          ? `${ohms >= 1000 ? `${ohms / 1000} kΩ` : `${ohms} Ω`} ${kind}`
+          : kind;
+    name = `${name[0].toUpperCase()}${name.slice(1)}`;
+  } else name = `Wire from ${describeEnd(selectedWire!.a, circuit)} to ${describeEnd(selectedWire!.b, circuit)}`;
+  return (
+    <div
+      role="toolbar"
+      aria-label="Picked"
+      className="absolute top-2 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 rounded-md border bg-background/95 p-0.5 pl-2.5 text-xs font-medium shadow-sm"
+    >
+      <span className="min-w-0 truncate pr-1.5">{name}</span>
+      {selectedPart && TURNABLE.includes(selectedPart.kind) && (
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => turn(selectedPart.id)}>
+          <RotateCw /> Turn
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => remove(selected!)}>
+        <Trash2 /> Remove
+      </Button>
+    </div>
+  );
+}
+
+/** A named cluster of tiles in the tray. */
+function Group({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={name}>
+      <div className="mb-1.5 text-[11px] leading-none font-medium text-muted-foreground">{name}</div>
+      <div className="flex gap-1">{children}</div>
+    </div>
+  );
+}
+
+/** Something to take in hand: a drawing over a short name. */
+function Tile({ label, name, active, onClick, children }: { label: string; name?: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      aria-label={name ?? label}
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'flex h-13 w-13 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border bg-card text-[11px] leading-none font-medium outline-none focus-visible:border-ring',
+        active ? 'border-foreground ring-1 ring-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+      )}
+    >
+      <span className="flex size-6 items-center justify-center">{children}</span>
+      {label}
+    </button>
   );
 }
 
@@ -432,7 +527,7 @@ function PartIcon({ part }: { part: CircuitPart }) {
   const b = partBounds(part)!;
   const size = Math.max(b.w, b.h);
   return (
-    <svg viewBox={`${b.x + b.w / 2 - size / 2} ${b.y + b.h / 2 - size / 2} ${size} ${size}`} className="size-4 shrink-0">
+    <svg viewBox={`${b.x + b.w / 2 - size / 2} ${b.y + b.h / 2 - size / 2} ${size} ${size}`} className="size-6 shrink-0 dark:drop-shadow-[0_0_1px_rgb(255_255_255/0.75)]">
       {/* turned like the board view, around the part's middle */}
       <g transform={`rotate(90 ${b.x + b.w / 2} ${b.y + b.h / 2})`}>
         <PartShape part={part} />
@@ -441,30 +536,39 @@ function PartIcon({ part }: { part: CircuitPart }) {
   );
 }
 
-function TrayButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium',
-        active ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
+/** Wiring hints: one line pinned under the tray, which opens to show them all. */
 function Issues({ issues }: { issues: { level: 'error' | 'warn'; text: string }[] }) {
+  const [open, setOpen] = useState(false);
   if (issues.length === 0) return null;
+  const many = issues.length > 1;
+  const tone = (level: 'error' | 'warn') => (level === 'error' ? 'text-red-600 dark:text-red-300' : undefined);
   return (
-    <ul className="space-y-1 rounded-md border border-amber-300/60 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-      {issues.slice(0, 6).map((i, n) => (
-        <li key={n} className={cn(i.level === 'error' && 'text-red-600 dark:text-red-300')}>
-          {i.text}
-        </li>
-      ))}
-      {issues.length > 6 && <li className="opacity-75">…and {issues.length - 6} more</li>}
-    </ul>
+    <div className="sticky bottom-0 bg-background" role="status" aria-label="Wiring hints">
+      <div className="border-t border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <button
+          className={cn('flex w-full items-center gap-2 text-left', !many && 'cursor-default')}
+          aria-expanded={many ? open : undefined}
+          onClick={() => many && setOpen(!open)}
+        >
+          <TriangleAlert className="size-3.5 shrink-0" />
+          <span className={cn('min-w-0 flex-1', !(open && many) && 'truncate', tone(issues[0].level))}>{issues[0].text}</span>
+          {many && (
+            <span className="flex shrink-0 items-center gap-0.5 font-medium">
+              {open ? 'Less' : `+${issues.length - 1} more`}
+              <ChevronUp className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+            </span>
+          )}
+        </button>
+        {open && many && (
+          <ul className="mt-1.5 max-h-36 space-y-1 overflow-y-auto pl-5.5">
+            {issues.slice(1).map((i, n) => (
+              <li key={n} className={tone(i.level)}>
+                {i.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }

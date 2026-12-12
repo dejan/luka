@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { PanelBar } from '@/components/PanelTabs';
 import { isDesktop, onSerialClosed, onSerialData, serialClose, serialOpen, serialWrite } from '@/lib/backend';
 import { cn } from '@/lib/utils';
 import { onSimSerial, sendToSim } from '@/sim/serial';
@@ -94,8 +95,8 @@ export function Messages({ port, connected, setConnected, virtual, tabs }: Props
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 px-2">
-        {tabs ?? <span className="px-1 text-xs font-medium text-muted-foreground">Serial</span>}
+      <PanelBar>
+        {tabs ?? <span className="text-[13px] font-medium">Serial</span>}
         <div className="flex-1" />
         {!virtual && (
           <>
@@ -137,11 +138,11 @@ export function Messages({ port, connected, setConnected, virtual, tabs }: Props
             <Trash2 />
           </Button>
         </Tip>
-      </div>
-      {error && <p className="px-3 pb-1 text-xs text-destructive">{error}</p>}
+      </PanelBar>
+      {error && <p className="px-3 pt-2 text-xs text-destructive">{error}</p>}
       <pre
         ref={scroller}
-        className="min-h-0 flex-1 overflow-auto px-3 pb-2 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
+        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
       >
         {text || <span className="font-sans text-xs text-muted-foreground">{empty}</span>}
       </pre>

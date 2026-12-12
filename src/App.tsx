@@ -22,6 +22,7 @@ import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples }
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodeDrawer } from '@/components/CodeDrawer';
 import { Messages } from '@/components/Messages';
+import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,7 +55,7 @@ import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { BlockRunner } from '@/sim/interpreter';
 import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
 import { onSimInput, sendSimSerial } from '@/sim/serial';
-import { PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
+import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
 import { useSimSound } from '@/sim/sound';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
@@ -122,8 +123,7 @@ export default function App() {
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
   /** The tab under the device view. Parts (virtual Arduino only) comes first. */
-  const [bottomTab, setBottomTab] = useState<'parts' | 'serial'>(() => (virtual ? 'parts' : 'serial'));
-  const tab = virtual ? bottomTab : 'serial';
+  const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial'>(() => (virtual ? 'parts' : 'serial'));
 
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -405,24 +405,19 @@ export default function App() {
   const simEditor = useSimEditor({ board: simBoard, circuit, setCircuit, blockParts });
   /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
   const showMessages = virtual || !!selectedPort || serialConnected;
+  /** The open tab. A real board only has Serial; Controls is there while the circuit has something to press or turn. */
+  const tab = !virtual ? 'serial' : bottomTab === 'controls' && !simEditor.hasControls ? 'parts' : bottomTab;
 
   const bottomTabs = (
-    <div className="flex rounded-md bg-muted p-0.5" role="tablist" aria-label="Device panel">
-      {(['parts', 'serial'] as const).map((t) => (
-        <button
-          key={t}
-          role="tab"
-          aria-selected={tab === t}
-          onClick={() => setBottomTab(t)}
-          className={cn(
-            'h-6 rounded px-2 text-xs font-medium text-muted-foreground',
-            tab === t && 'bg-background text-foreground shadow-sm',
-          )}
-        >
-          {t === 'parts' ? 'Parts' : 'Serial'}
-        </button>
-      ))}
-    </div>
+    <PanelTabs
+      value={tab}
+      onChange={setBottomTab}
+      tabs={[
+        { id: 'parts', label: 'Parts', dot: simEditor.issues.length > 0 },
+        ...(simEditor.hasControls ? [{ id: 'controls' as const, label: 'Controls' }] : []),
+        { id: 'serial', label: 'Serial' },
+      ]}
+    />
   );
 
   // The device picker: at the top of the device panel, or in the window bar while the panel is hidden.
@@ -691,11 +686,15 @@ export default function App() {
             onPointerDown={startSplitResize}
             className="relative h-px shrink-0 cursor-row-resize bg-border transition-colors before:absolute before:inset-x-0 before:-my-1 before:h-2 hover:bg-ring"
           />
-          {virtual && tab === 'parts' && (
+          {virtual && tab !== 'serial' && (
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex h-9 shrink-0 items-center px-2">{bottomTabs}</div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <PartsPanel ed={simEditor} />
+              <PanelBar>
+                {bottomTabs}
+                <div className="flex-1" />
+                {tab === 'parts' && <PartsActions ed={simEditor} />}
+              </PanelBar>
+              <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
+                {tab === 'parts' ? <PartsPanel ed={simEditor} /> : <ControlsPanel ed={simEditor} />}
               </div>
             </div>
           )}

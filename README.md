@@ -15,7 +15,9 @@ bundled with the app.
 - **Virtual Arduino**: pick "Virtual Arduino Uno" in the device menu and a 2D
   Uno with a breadboard opens next to the blocks. Build the circuit yourself
   (parts, resistors and wires) or press "Wire it for me", then Upload runs the
-  program on it. Press buttons, turn knobs and use the remote; hints explain
+  program on it. Under the board, the **Parts** tab has the tools and the
+  parts in groups, **Controls** is where you press buttons, turn knobs and
+  use the remote, and **Serial** shows what the board sends; hints explain
   wiring mistakes. The circuit is saved in the project file. The same circuit
   can be shown three ways: from above (2D, the board standing upright), in
   isometric 3D, or as a **schematic** drawn from the circuit, where pointing at
