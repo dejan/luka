@@ -5,11 +5,10 @@ import {
   Code2,
   Loader2,
   Cpu,
-  Moon,
   Power,
   PowerOff,
   RefreshCw,
-  Sun,
+  Settings,
   Usb,
   Volume2,
   VolumeX,
@@ -22,6 +21,7 @@ import { CodePanel } from '@/components/CodePanel';
 import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
 import { ProjectMenu } from '@/components/ProjectMenu';
+import { SettingsPage } from '@/components/SettingsPage';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
@@ -52,6 +52,7 @@ import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
 import { parseProject, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
+import { setProjectsDir } from '@/lib/settings';
 import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { BlockRunner } from '@/sim/interpreter';
@@ -93,7 +94,7 @@ function loadAutosave() {
 }
 
 export default function App() {
-  const { dark, toggle: toggleTheme } = useTheme();
+  const { dark, choice: theme, choose: chooseTheme } = useTheme();
   const editor = useRef<BlocklyEditorHandle>(null);
   const [autosave] = useState(loadAutosave);
 
@@ -103,9 +104,12 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
-  /** Blocks on the left, or the Arduino code they make, in the middle of the window. */
-  const [view, setView] = useState<'blocks' | 'code'>(() => (localStorage.getItem(VIEW_KEY) === 'code' ? 'code' : 'blocks'));
-  useEffect(() => localStorage.setItem(VIEW_KEY, view), [view]);
+  /** What the middle of the window shows: the blocks, the Arduino code they make, or the settings. */
+  const [view, setView] = useState<'blocks' | 'code' | 'settings'>(() => (localStorage.getItem(VIEW_KEY) === 'code' ? 'code' : 'blocks'));
+  // The window opens on the program again, never on the settings.
+  useEffect(() => {
+    if (view !== 'settings') localStorage.setItem(VIEW_KEY, view);
+  }, [view]);
   const [board, setBoard] = useState(autosave?.board ?? BOARDS[0].fqbn);
   /** While true, the board follows whatever Arduino is plugged in. Picking one by hand turns it off. */
   const [boardAuto, setBoardAuto] = useState(true);
@@ -320,6 +324,47 @@ export default function App() {
       setProjects([...rest, { id: fresh, name: projectName, updated: Date.now() }]);
       showProject(fresh, projectName, emptyWorkspace, projectNow.current.board);
     }
+  }
+
+  /**
+   * Keeps projects in another folder from now on (null: the app's own), from Settings.
+   * The open project is saved where it was, then the newest project in the new folder
+   * opens. An empty folder gets the project on screen, so there is always one open.
+   */
+  async function changeProjectsDir(path: string | null) {
+    await saveNow();
+    const open = projectNow.current;
+    // Nobody is open while the folder changes: nothing may be written to the wrong one.
+    projectNow.current = { ...open, id: null };
+    setProjectId(null);
+    let settings;
+    try {
+      settings = await setProjectsDir(path);
+    } catch (e) {
+      // The folder could not be used: carry on in the old one.
+      projectNow.current = { ...projectNow.current, id: open.id };
+      setProjectId(open.id);
+      throw e;
+    }
+    let list: ProjectMeta[] = [];
+    try {
+      list = await projectStore.list();
+    } catch (e) {
+      setStatus({ kind: 'error', message: `Could not read the projects folder: ${e instanceof Error ? e.message : e}` });
+    }
+    setProjects(list);
+    if (list.length > 0) await openProject([...list].sort((a, b) => b.updated - a.updated)[0].id);
+    if (!projectNow.current.id) {
+      const projectName = uniqueName(open.name, list.map((p) => p.name));
+      const id = newProjectId(projectName, list.map((p) => p.id));
+      projectNow.current = { ...projectNow.current, id, name: projectName };
+      lastSaved.current = null;
+      setProjects([...list, { id, name: projectName, updated: Date.now() }]);
+      setName(projectName);
+      setProjectId(id);
+      localStorage.setItem(PROJECT_KEY, id);
+    }
+    return settings;
   }
 
   // At the start: find the projects, and work out which one this window has open.
@@ -801,13 +846,15 @@ export default function App() {
         </header>
 
         <div className="flex min-h-0 flex-1">
-          {/* ── Ribbon: the two ways to look at the program, down the left edge. */}
+          {/* ── Ribbon: what the middle of the window shows, down the left edge:
+              the program as blocks or as code, then the settings. */}
           <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="View">
-            <div role="radiogroup" aria-label="Show the program as" className="flex flex-col gap-0.5">
+            <div role="radiogroup" aria-label="Show" className="flex flex-col gap-0.5">
               {(
                 [
                   ['blocks', 'Blocks', <Blocks key="i" />],
                   ['code', 'Arduino code', <Code2 key="i" />],
+                  ['settings', 'Settings', <Settings key="i" />],
                 ] as const
               ).map(([id, label, icon]) => (
                 <Tooltip key={id}>
@@ -828,17 +875,13 @@ export default function App() {
                 </Tooltip>
               ))}
             </div>
-            <div className="mt-auto" />
-            <IconButton label={dark ? 'Dark mode (click for light)' : 'Light mode (click for dark)'} side="right" className="size-8" onClick={toggleTheme}>
-              {dark ? <Moon /> : <Sun />}
-            </IconButton>
           </nav>
 
-          {/* ── The blocks, or the code they make ───────────────────── */}
+          {/* ── The blocks, the code they make, or the settings ─────── */}
           <main className="relative flex min-w-0 flex-1 flex-col">
             <div className="relative min-h-0 flex-1">
-              {/* The blocks stay where they are under the code view, so nothing has to be laid out again. */}
-              <div className="absolute inset-0 isolate" inert={view === 'code'}>
+              {/* The blocks stay where they are under the other views, so nothing has to be laid out again. */}
+              <div className="absolute inset-0 isolate" inert={view !== 'blocks'}>
                 <BlocklyEditor
                   ref={editor}
                   initial={autosave?.workspace ?? defaultWorkspace}
@@ -849,6 +892,11 @@ export default function App() {
               {view === 'code' && (
                 <div className="absolute inset-0 z-10 bg-background" aria-label="Arduino code">
                   <CodePanel code={code} />
+                </div>
+              )}
+              {view === 'settings' && (
+                <div className="absolute inset-0 z-10 bg-background" aria-label="Settings">
+                  <SettingsPage theme={theme} onTheme={chooseTheme} onProjectsDir={changeProjectsDir} />
                 </div>
               )}
               <UploadStatus

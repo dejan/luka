@@ -5,8 +5,9 @@ blocks together, see the Arduino C++ they make, and upload to the board over USB
 It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
-- **Blocks** (Google Blockly) and the **real Arduino code** they make: the two
-  icons down the left edge switch between them.
+- **Blocks** (Google Blockly) and the **real Arduino code** they make: the
+  icons down the left edge switch between them. The third icon opens the
+  **Settings**.
 - **Device panel** on the right: the board you're sending to (the virtual Arduino, or your USB board with its cable plugged in or not), and below it the messages it sends, with a box to send it a message (read them with the "message from computer" blocks; this works on the virtual Arduino too).
 - **One Upload button**: it checks the program and puts it on the board in one
   click. The board and USB port are found automatically when you plug in
@@ -40,9 +41,16 @@ bundled with the app.
 - **Projects** save themselves: there is no Save or Open. The name at the top
   is a list of all your projects; pick one to switch to it, or make a new one,
   rename or delete the open one from the same list. They are kept as `.diagram`
-  files (JSON) in the app's own folder: `projects` inside the app data folder
+  files (JSON) in one folder. Unless you pick another in Settings, that is the
+  app's own: `projects` inside the app data folder
   (`~/Library/Application Support/com.dejan.diagrammatic` on macOS,
   `%APPDATA%\com.dejan.diagrammatic` on Windows).
+- **Settings** (the gear under Blocks and Code): light, dark or the computer's
+  theme; the projects folder, with buttons to change it, open it, or go back
+  to the default (changing it shows the projects in the new folder; the ones
+  you already have stay where they are); and whether AI agents may control
+  the app, with the lines to copy to connect Claude. The desktop app keeps
+  these in `settings.json` in the app data folder.
 - **Examples** (under "New from an example" in the project list) for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
   Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
   An example opens with its circuit already built on the virtual Arduino, so
@@ -58,6 +66,9 @@ look at its LEDs and screen. Everything the agent does shows up in the app.
 
 It listens on `http://127.0.0.1:7457/mcp` (only this computer can reach it)
 whenever the app is open. Set `DIAGRAMMATIC_MCP_PORT` to use another port.
+"Let AI agents control Diagrammatic" in Settings turns it off: an agent that
+tries is then told so. The Settings page also has both snippets below ready
+to copy, with the path of your own copy of the app filled in.
 
 **Claude Code:**
 

@@ -9,6 +9,10 @@
 //! `tools/call` to the web view as an `mcp-request` event, then waits for its
 //! `mcp_respond` reply.
 //!
+//! The Settings page has a switch for all of this. While it is off the server
+//! still answers, with an error that says so, so that an agent can pass the
+//! reason on (and the stdio bridge below doesn't open a second copy of the app).
+//!
 //! Clients that only start stdio servers (Claude Desktop) run the app's own
 //! binary with `--mcp`: see [`run_stdio_bridge`].
 
@@ -36,6 +40,10 @@ set_circuit, then use get_board_state, press_button, set_sensor, press_remote an
 read_serial to watch and test it. Changes show up live in the app the person is looking at, \
 so keep programs simple and kid-friendly.";
 
+/// What an agent is told while the switch in Settings is off.
+const TURNED_OFF: &str = "Diagrammatic is not taking requests from AI agents: \
+\"Let AI agents control Diagrammatic\" is turned off in the app's Settings.";
+
 pub fn port() -> u16 {
     std::env::var("DIAGRAMMATIC_MCP_PORT")
         .ok()
@@ -49,6 +57,10 @@ pub struct McpState {
     next_id: AtomicU64,
     /// The web view has its tool handler listening.
     ready: AtomicBool,
+    /// Agents may drive the app: the switch in Settings. Off until the settings are read.
+    pub enabled: AtomicBool,
+    /// The server has its port. False when another program had it at the start.
+    pub listening: AtomicBool,
 }
 
 /// The web view says its tool handler is listening.
@@ -79,6 +91,7 @@ pub fn start(app: AppHandle, state: Arc<McpState>) {
             return;
         }
     };
+    state.listening.store(true, Ordering::SeqCst);
     std::thread::spawn(move || {
         for request in server.incoming_requests() {
             let app = app.clone();
@@ -163,6 +176,9 @@ pub fn handle_message(message: Value, app: &AppHandle, state: &McpState) -> Opti
     };
     if method.is_empty() {
         return None; // a response to something we never send
+    }
+    if !state.enabled.load(Ordering::SeqCst) {
+        return Some(rpc_error(id, -32000, TURNED_OFF));
     }
     Some(match method.as_str() {
         "initialize" => {

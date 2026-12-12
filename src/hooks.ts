@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react';
 const THEME_KEY = 'diagrammatic.theme';
 const query = '(prefers-color-scheme: dark)';
 
+export type ThemeChoice = 'system' | 'light' | 'dark';
+
 /**
- * Light or dark. Until the user flips the switch the app follows the computer;
- * after that their choice is remembered. Applied as the `dark` class on <html>
- * (index.html does the same before first paint).
+ * Light or dark. Until the person picks one in Settings the app follows the
+ * computer; after that their choice is remembered. Applied as the `dark` class
+ * on <html> (index.html does the same before first paint).
  */
 export function useTheme() {
-  const [saved, setSaved] = useState(() => {
+  const [saved, setSaved] = useState<'light' | 'dark' | null>(() => {
     const v = localStorage.getItem(THEME_KEY);
     return v === 'light' || v === 'dark' ? v : null;
   });
@@ -26,10 +28,11 @@ export function useTheme() {
     document.documentElement.classList.toggle('dark', dark);
   }, [dark]);
 
-  function toggle() {
-    const next = dark ? 'light' : 'dark';
-    localStorage.setItem(THEME_KEY, next);
-    setSaved(next);
+  function choose(next: ThemeChoice) {
+    if (next === 'system') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
+    setSaved(next === 'system' ? null : next);
   }
-  return { dark, toggle };
+  const choice: ThemeChoice = saved ?? 'system';
+  return { dark, choice, choose };
 }

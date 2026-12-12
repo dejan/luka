@@ -1,4 +1,5 @@
-//! Projects live in the app's own folder, one `.diagram` file each. There is
+//! Projects live in one folder (the app's own unless another is chosen in
+//! Settings), one `.diagram` file each. There is
 //! no Save or Open: the app writes the open project as it changes and lists
 //! what is in the folder.
 
@@ -6,7 +7,7 @@ use serde::Serialize;
 use std::fs;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const EXT: &str = "diagram";
 
@@ -20,13 +21,9 @@ pub struct ProjectEntry {
     updated: u64,
 }
 
-/// `<app data>/projects`, made on first use.
+/// The projects folder (the app's own, or the one chosen in Settings), made on first use.
 fn dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Could not find the app's folder: {e}"))?
-        .join("projects");
+    let dir = crate::settings::projects_dir(app)?;
     fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
     Ok(dir)
 }

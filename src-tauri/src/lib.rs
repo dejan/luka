@@ -2,6 +2,7 @@ mod arduino;
 pub mod mcp;
 mod projects;
 mod serial;
+mod settings;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -14,7 +15,10 @@ pub fn run() {
         .manage(serial::SerialState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
+            let saved = settings::load(app.handle());
             let state = app.state::<Arc<mcp::McpState>>().inner().clone();
+            state.enabled.store(saved.mcp_enabled, std::sync::atomic::Ordering::SeqCst);
+            app.manage(settings::SettingsState(std::sync::Mutex::new(saved)));
             mcp::start(app.handle().clone(), state);
             Ok(())
         })
@@ -32,6 +36,10 @@ pub fn run() {
             serial::serial_write,
             mcp::mcp_ready,
             mcp::mcp_respond,
+            settings::get_settings,
+            settings::set_projects_dir,
+            settings::set_mcp_enabled,
+            settings::show_projects_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Diagrammatic");
