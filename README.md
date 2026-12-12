@@ -15,8 +15,9 @@ bundled with the app.
   checks the program.
 - **Board info**: the **Board** tab under the device shows what the chosen
   board has: its chip, its memory (program, variables, EEPROM) and its pins.
-  After an upload to a real board it also shows how much of the program and
-  variable memory your program takes.
+  It also shows how much of the program and variable memory your program
+  takes: after an upload for a real board, and kept up to date for the virtual
+  Arduino (the program is compiled in the background while the tab is open).
 - **Virtual Arduino**: pick "Virtual Arduino Uno" in the device menu and a 2D
   Uno with a breadboard opens next to the blocks. Build the circuit yourself
   (parts, resistors and wires) or press "Wire it for me". There is
@@ -25,8 +26,10 @@ bundled with the app.
   parts in groups, **Controls** is where you press buttons, turn knobs and
   use the remote, and **Serial** shows what the board sends; hints explain
   wiring mistakes. The circuit is saved in the project file. The same circuit
-  can be shown from above (2D, the board standing upright) or in isometric 3D;
-  both can be edited.
+  can be shown from above (2D, the board standing upright) or in isometric 3D
+  (the switch in the corner of the board view); both can be edited. Its power
+  switch and the buzzer's sound are at the top right of the device panel.
+  Double-click the empty desk to bring the whole board back into view.
 - The **block sidebar** can be dragged wider, or narrower: its blocks then
   shrink to fit. Double-click its edge to go back to the usual size.
 - **Projects** save themselves: there is no Save or Open. The name at the top

@@ -139,23 +139,33 @@ pub async fn compile_sketch(
     fqbn: String,
     port: Option<String>,
 ) -> Result<CompileResult, String> {
-    let sketch_dir = cache_dir(&app)?.join("sketch");
-    std::fs::create_dir_all(&sketch_dir).map_err(|e| e.to_string())?;
-    std::fs::write(sketch_dir.join("sketch.ino"), &code).map_err(|e| e.to_string())?;
-    run_compile(&app, &serial, sketch_dir, fqbn, port).await
-}
-
-async fn run_compile(
-    app: &AppHandle,
-    serial: &SerialState,
-    sketch_dir: PathBuf,
-    fqbn: String,
-    port: Option<String>,
-) -> Result<CompileResult, String> {
     // A serial monitor holding the port would make the upload fail.
     if let Some(port) = &port {
         serial.close_if(port);
     }
+    run_compile(&app, "sketch", &code, fqbn, port, true).await
+}
+
+/// Compiles the sketch only to learn how much of the board's memory it takes: nothing is
+/// uploaded and nothing is sent to the window. It builds in a folder of its own, so it
+/// never touches the files of an upload.
+#[tauri::command]
+pub async fn measure_sketch(app: AppHandle, code: String, fqbn: String) -> Result<CompileResult, String> {
+    run_compile(&app, "measure", &code, fqbn, None, false).await
+}
+
+/// `name` is the sketch's folder in the cache; arduino-cli wants the file inside named the same.
+async fn run_compile(
+    app: &AppHandle,
+    name: &str,
+    code: &str,
+    fqbn: String,
+    port: Option<String>,
+    announce: bool,
+) -> Result<CompileResult, String> {
+    let sketch_dir = cache_dir(app)?.join(name);
+    std::fs::create_dir_all(&sketch_dir).map_err(|e| e.to_string())?;
+    std::fs::write(sketch_dir.join(format!("{name}.ino")), code).map_err(|e| e.to_string())?;
 
     let mut args: Vec<String> = vec!["compile".into(), "--fqbn".into(), fqbn, "--no-color".into()];
     if let Some(port) = port {
@@ -176,12 +186,16 @@ async fn run_compile(
                 let line = String::from_utf8_lossy(&bytes).trim_end().to_string();
                 output.push_str(&line);
                 output.push('\n');
-                let _ = app.emit("cli-output", line);
+                if announce {
+                    let _ = app.emit("cli-output", line);
+                }
             }
             CommandEvent::Error(err) => {
                 output.push_str(&err);
                 output.push('\n');
-                let _ = app.emit("cli-output", err);
+                if announce {
+                    let _ = app.emit("cli-output", err);
+                }
             }
             CommandEvent::Terminated(status) => {
                 success = status.code == Some(0);

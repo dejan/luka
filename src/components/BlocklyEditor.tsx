@@ -39,14 +39,39 @@ type Props = {
   dark: boolean;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
-  /** Whether the block sidebar is hidden (the top bar has its toggle). */
-  sidebarHidden: boolean;
-  /** Called with the block sidebar's width in pixels (0 while hidden). */
+  /** Called with the block sidebar's width in pixels. */
   onSidebarWidth: (width: number) => void;
 };
 
+/** Room left around the blocks when they don't fit in the canvas, in pixels. */
+const CANVAS_PADDING = 28;
+
+/**
+ * Puts the program in the middle of the canvas: when it is first shown and when
+ * another project is opened. A program too wide or too tall to fit starts at
+ * the top left instead, so its beginning is what you see.
+ *
+ * It waits for the blocks to be drawn: until then Blockly doesn't know how big
+ * they are, and would centre their top-left corner instead of the whole program.
+ */
+function centerBlocks(workspace: Blockly.WorkspaceSvg) {
+  Blockly.renderManagement.finishQueuedRenders().then(() => {
+    if (!workspace.getParentSvg()?.isConnected) return; // closed in the meantime
+    const metrics = workspace.getMetricsManager();
+    const view = metrics.getViewMetrics();
+    const content = metrics.getContentMetrics();
+    if (!content.width || !view.width) return;
+    const place = (room: number, size: number) => (size + 2 * CANVAS_PADDING <= room ? (room - size) / 2 : CANVAS_PADDING);
+    workspace.scroll(place(view.width, content.width) - content.left, place(view.height, content.height) - content.top);
+    centred.set(workspace, `${workspace.scrollX},${workspace.scrollY}`);
+  });
+}
+/** Where centerBlocks left each canvas, to tell its scrolling from the person's. */
+const centred = new WeakMap<Blockly.WorkspaceSvg, string>();
+const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) => centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
+
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, onChange, sidebarHidden, onSidebarWidth },
+  { initial, dark, onChange, onSidebarWidth },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -72,7 +97,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const flyout = () => (ws.current?.getFlyout() as SidebarFlyout | null) ?? null;
 
   useEffect(() => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(prefs)), [prefs]);
-  useEffect(() => flyout()?.setHidden(sidebarHidden), [sidebarHidden]);
   useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
 
   const allCollapsed = sectionNames.every((n) => collapsed.has(n));
@@ -107,7 +131,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       } finally {
         Blockly.Events.enable();
       }
-      ws.current.scrollCenter();
+      centerBlocks(ws.current);
       onChangeRef.current(ws.current);
     },
     save: () => (ws.current ? Blockly.serialization.workspaces.save(ws.current) : {}),
@@ -130,12 +154,14 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     });
     ws.current = workspace;
+    /** The person has scrolled, zoomed or changed the blocks since they were put on screen. */
+    let touched = false;
     const sidebar = workspace.getFlyout() as SidebarFlyout;
     sidebar.onWidthChange = setSidebarWidth;
-    sidebar.setHidden(sidebarHidden);
     sidebar.setFixedWidth(prefs.width);
 
     Blockly.serialization.workspaces.load(initial, workspace);
+    centerBlocks(workspace);
     registerSectionHeaders(workspace, (name) =>
       setCollapsed((prev) => {
         const next = new Set(prev);
@@ -147,6 +173,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     // Grey out blocks that aren't inside "when Arduino starts" or "forever".
     workspace.addChangeListener(Blockly.Events.disableOrphans);
     workspace.addChangeListener((e: Blockly.Events.Abstract) => {
+      if (!e.isUiEvent || (e.type === Blockly.Events.VIEWPORT_CHANGE && movedSinceCentred(workspace))) touched = true;
       if (e.isUiEvent) return;
       if (e.type === Blockly.Events.VAR_CREATE || e.type === Blockly.Events.VAR_DELETE || e.type === Blockly.Events.VAR_RENAME)
         setVarsVersion((v) => v + 1);
@@ -165,6 +192,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           for (const input of block.inputList) for (const field of input.fieldRow) field.forceRerender();
         sidebar.refit();
         setFontVersion((v) => v + 1);
+        // The blocks changed size a little: put them back in the middle, unless they've been moved already.
+        if (!touched) centerBlocks(workspace);
       });
     }
 
@@ -223,20 +252,18 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   return (
     <>
       <div ref={host} className="absolute inset-0" />
-      {!sidebarHidden && toolbar}
-      {!sidebarHidden && (
-        // The sidebar's right edge: the one line between it and the canvas, and the
-        // handle to drag it wider. It lines up with the border in the window bar above.
-        <div
-          onPointerDown={startResize}
-          onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
-          title="Drag to resize. Double-click to fit the blocks."
-          className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
-          style={{ left: sidebarWidth - 4 }}
-        >
-          <div className="mx-auto h-full w-px bg-border transition-colors group-hover:bg-ring" />
-        </div>
-      )}
+      {toolbar}
+      {/* The sidebar's right edge: the one line between it and the canvas, and the
+          handle to drag it wider. It lines up with the border in the window bar above. */}
+      <div
+        onPointerDown={startResize}
+        onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
+        title="Drag to resize. Double-click to fit the blocks."
+        className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
+        style={{ left: sidebarWidth - 4 }}
+      >
+        <div className="mx-auto h-full w-px bg-border transition-colors group-hover:bg-ring" />
+      </div>
       {/* Zoom buttons, smaller than Blockly's own. */}
       <div className="absolute right-4 bottom-5 z-20 flex flex-col items-center gap-0.5 rounded-md border bg-background/90 p-0.5 backdrop-blur">
         <ZoomButton label="Zoom in" onClick={() => ws.current?.zoomCenter(1)}>

@@ -1,4 +1,4 @@
-import { Cable, ChevronUp, Hand, Maximize, Moon, MousePointer2, Power, RotateCw, Sparkles, Sun, Trash2, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
+import { Cable, ChevronUp, Hand, Moon, MousePointer2, RotateCw, Sparkles, Sun, Trash2, TriangleAlert } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -21,12 +21,6 @@ type EditorProps = {
 
 type ViewProps = {
   ed: SimEditor;
-  /** The program is running: the board is switched on. */
-  running: boolean;
-  /** Switch the board on (runs the program from the start) or off. */
-  onPower: (on: boolean) => void;
-  sound: boolean;
-  setSound: (on: boolean) => void;
   dark: boolean;
 };
 
@@ -188,13 +182,14 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   };
 }
 
-export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: ViewProps) {
+export function SimulatorView({ ed, dark }: ViewProps) {
   const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
   useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
-      <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view">
+      {/* Double-clicking the empty desk brings the whole board back into view. */}
+      <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view" onDoubleClick={() => !hover && view.current?.fit()}>
         {mode3d ? (
           <Suspense fallback={null}>
           <View3D
@@ -227,46 +222,27 @@ export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: V
         )}
 
 
-        {/* Power, sound and fit float over the bottom-left corner of the board. */}
-        <div className="absolute bottom-2 left-2 flex flex-col gap-1 rounded-md border bg-background/90 p-0.5 shadow-sm">
-          <Tip label={running ? 'Switch off' : 'Switch on'} side="right">
-            <Button
-              variant="ghost"
-              size="icon"
-              role="switch"
-              aria-checked={running}
-              aria-label="Power"
-              className={cn('size-7', running ? 'text-success hover:text-success' : 'text-muted-foreground')}
-              onClick={() => onPower(!running)}
+        {/* The one control over the board: flat or in 3D. Power and sound are in the bar above. */}
+        <div role="radiogroup" aria-label="View" className="absolute right-2 bottom-2 flex gap-0.5 rounded-md border bg-background/90 p-0.5 shadow-sm">
+          {[false, true].map((in3d) => (
+            <button
+              key={String(in3d)}
+              type="button"
+              role="radio"
+              aria-checked={mode3d === in3d}
+              className={cn(
+                'h-6 rounded px-2 text-[11px] font-semibold',
+                mode3d === in3d ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+              )}
+              onClick={() => setMode3d(in3d)}
             >
-              <Power />
-            </Button>
-          </Tip>
-          <Tip label={sound ? 'Mute the buzzer' : 'Turn the buzzer sound on'} side="right">
-            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label={sound ? 'Mute' : 'Sound on'} onClick={() => setSound(!sound)}>
-              {sound ? <Volume2 /> : <VolumeX />}
-            </Button>
-          </Tip>
-          <Tip label={mode3d ? 'Show in 2D' : 'Show in 3D'} side="right">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-[11px] font-semibold text-muted-foreground"
-              aria-label={mode3d ? 'Show in 2D' : 'Show in 3D'}
-              onClick={() => setMode3d(!mode3d)}
-            >
-              {mode3d ? '2D' : '3D'}
-            </Button>
-          </Tip>
-          <Tip label="Fit to view" side="right">
-            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Fit to view" onClick={() => view.current?.fit()}>
-              <Maximize />
-            </Button>
-          </Tip>
+              {in3d ? '3D' : '2D'}
+            </button>
+          ))}
         </div>
         <Picked ed={ed} />
         {hover && (
-          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {describeEnd(hover, circuit)}
           </div>
         )}

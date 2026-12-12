@@ -6,11 +6,12 @@ import {
   Loader2,
   Cpu,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Power,
   RefreshCw,
   Sun,
   Usb,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -46,6 +47,7 @@ import {
   serialWrite,
 } from '@/lib/backend';
 import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
+import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
 import { parseProject, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
@@ -65,7 +67,6 @@ const AUTOSAVE_KEY = 'diagrammatic.autosave';
 /** Which project that is. */
 const PROJECT_KEY = 'diagrammatic.project';
 const VIEW_KEY = 'diagrammatic.view';
-const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
 const DEVICE_KEY = 'diagrammatic.device';
 /** Where the person dragged the divider under the device view to. Unset until they drag it. */
 const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
@@ -150,8 +151,6 @@ export default function App() {
   const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
   useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
-  const [sidebarHidden, setSidebarHidden] = useState(() => localStorage.getItem(SIDEBAR_HIDDEN_KEY) === 'true');
-  useEffect(() => localStorage.setItem(SIDEBAR_HIDDEN_KEY, String(sidebarHidden)), [sidebarHidden]);
   const [sidebarWidth, setSidebarWidth] = useState(0);
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
@@ -650,6 +649,10 @@ export default function App() {
         ? firstTab
         : bottomTab;
 
+  // The virtual Arduino is never uploaded to, so its program is compiled quietly in the
+  // background, only while the Board tab is showing its memory.
+  const liveMemory = useMemoryUse(code, BOARDS[0].fqbn, isDesktop && virtual && tab === 'board');
+
   const bottomTabs = (
     <PanelTabs
       value={tab}
@@ -766,21 +769,12 @@ export default function App() {
         {/* ── Top bar ─────────────────────────────────────────────── */}
         {/* ── Window bar. On macOS the window controls sit in its left end (titleBarStyle Overlay). */}
         <header data-tauri-drag-region className="relative z-10 flex h-10 shrink-0 items-stretch border-b bg-background">
+          {/* As wide as the ribbon and the block list under it, so the bar's line meets the list's edge. */}
           <div
             data-tauri-drag-region
-            className={cn('flex shrink-0 items-center justify-end border-r px-1.5', isMacDesktop && 'pl-20')}
-            style={{ width: Math.max(RIBBON + (sidebarHidden || view === 'code' ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
-          >
-            {view === 'blocks' && (
-              <IconButton
-                label={sidebarHidden ? 'Show the block list' : 'Hide the block list'}
-                className="size-7"
-                onClick={() => setSidebarHidden(!sidebarHidden)}
-              >
-                {sidebarHidden ? <PanelLeftOpen /> : <PanelLeftClose />}
-              </IconButton>
-            )}
-          </div>
+            className="shrink-0 border-r"
+            style={{ width: Math.max(RIBBON + (view === 'code' ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
+          />
           {/* The project switcher, in the middle of the bar. A real board's Upload sits under its
               drawing in the device panel and the virtual one runs live, so nothing else is here. */}
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center px-1.5">
@@ -850,7 +844,6 @@ export default function App() {
                   initial={autosave?.workspace ?? defaultWorkspace}
                   dark={dark}
                   onChange={handleChange}
-                  sidebarHidden={sidebarHidden}
                   onSidebarWidth={setSidebarWidth}
                 />
               </div>
@@ -879,18 +872,36 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
+          {/* The virtual Arduino's switches: power (the program runs while it's on) and the buzzer's sound. */}
+          {virtual && (
+            <>
+              <IconButton
+                label={power ? 'Switch off' : 'Switch on'}
+                side="bottom"
+                role="switch"
+                aria-checked={power}
+                aria-label="Power"
+                className={cn('size-7', power ? 'text-success hover:text-success' : 'text-muted-foreground')}
+                onClick={() => powerVirtual(!power)}
+              >
+                <Power />
+              </IconButton>
+              <IconButton
+                label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
+                side="bottom"
+                aria-label={simSound ? 'Mute' : 'Sound on'}
+                className="size-7 text-muted-foreground"
+                onClick={() => setSimSound(!simSound)}
+              >
+                {simSound ? <Volume2 /> : <VolumeX />}
+              </IconButton>
+            </>
+          )}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
             {virtual ? (
-              <SimulatorView
-                ed={simEditor}
-                dark={dark}
-                running={power}
-                onPower={powerVirtual}
-                sound={simSound}
-                setSound={setSimSound}
-              />
+              <SimulatorView ed={simEditor} dark={dark} />
             ) : (
               <UsbDeviceView
                 boardName={selectedPort ? boardName : null}
@@ -926,8 +937,20 @@ export default function App() {
                   <BoardInfo
                     name={virtual ? 'Virtual Arduino Uno' : boardName}
                     fqbn={virtual ? BOARDS[0].fqbn : board}
-                    usage={!virtual && memory?.fqbn === board ? memory : null}
-                    real={!virtual}
+                    usage={virtual ? liveMemory.use : memory?.fqbn === board ? memory : null}
+                    note={
+                      virtual
+                        ? !isDesktop
+                          ? undefined
+                          : liveMemory.measuring
+                            ? 'Working out how much your program uses…'
+                            : liveMemory.failed
+                              ? 'Could not work out how much this program uses.'
+                              : 'Used by the program on screen. It updates as you change the blocks.'
+                        : memory?.fqbn === board
+                          ? 'Used by your last upload.'
+                          : 'Upload to see how much your program uses.'
+                    }
                   />
                 )}
               </div>

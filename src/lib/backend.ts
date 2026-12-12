@@ -59,6 +59,18 @@ export async function compileSketch(
   }
 }
 
+/**
+ * Compiles the sketch without uploading it or reporting its output, to learn how much
+ * of the board's memory it takes. One at a time: they share a build folder.
+ */
+export function measureSketch(code: string, fqbn: string): Promise<CompileResult> {
+  if (!isDesktop) return Promise.reject(new Error(NOT_DESKTOP));
+  const run = measuring.then(() => invoke<CompileResult>('measure_sketch', { code, fqbn }));
+  measuring = run.catch(() => undefined);
+  return run;
+}
+let measuring: Promise<unknown> = Promise.resolve();
+
 export async function arduinoVersion(): Promise<string | null> {
   if (!isDesktop) return null;
   try {

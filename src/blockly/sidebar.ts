@@ -175,8 +175,7 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
   /** What each button and gap measures on screen, in pixels. */
   private readonly buttonSizes = new WeakMap<Blockly.FlyoutButton, { width: number; height: number }>();
   private readonly gapSizes = new WeakMap<Blockly.FlyoutSeparator, number>();
-  private hidden = false;
-  /** Called with the on-screen width whenever it changes (0 while hidden). */
+  /** Called with the on-screen width whenever it changes. */
   onWidthChange: ((width: number) => void) | null = null;
   private reportedWidth = -1;
 
@@ -189,10 +188,6 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     return this.scale;
   }
 
-  override getWidth() {
-    return this.hidden ? 0 : super.getWidth();
-  }
-
   /**
    * Width in pixels, or null to fit the blocks at their usual size. A width too
    * narrow for the blocks shrinks them (down to SIDEBAR_MIN_SCALE) so they still fit.
@@ -202,14 +197,6 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     if (this.rescale()) this.resize();
     else this.reflow();
     this.targetWorkspace.resize();
-  }
-
-  setHidden(hidden: boolean) {
-    if (hidden === this.hidden) return;
-    this.hidden = hidden;
-    this.setContainerVisible(!hidden);
-    this.targetWorkspace.resize();
-    this.report();
   }
 
   /** Forget the widest block seen so far, for when blocks are measured afresh (the font arrived). */

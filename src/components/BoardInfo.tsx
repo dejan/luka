@@ -4,16 +4,16 @@ import { cn } from '@/lib/utils';
 type Props = {
   name: string;
   fqbn: string;
-  /** What the last upload to this board took, when there was one. */
+  /** What the program takes: the last upload to a real board, the program on screen for the virtual one. */
   usage?: MemoryUse | null;
-  /** A real board: its memory fills in after an upload. */
-  real: boolean;
+  /** A line under the memory, saying where its numbers come from. */
+  note?: string;
 };
 
 const bytes = (n: number) => `${n.toLocaleString('en-US')} bytes`;
 
 /** The Board tab: what the chosen Arduino has, and how much of it the program takes. */
-export function BoardInfo({ name, fqbn, usage, real }: Props) {
+export function BoardInfo({ name, fqbn, usage, note }: Props) {
   const spec = boardSpec(fqbn);
   if (!spec) return null;
   return (
@@ -29,7 +29,11 @@ export function BoardInfo({ name, fqbn, usage, real }: Props) {
         <Memory name="Variables" term="RAM" size={spec.variables} used={usage?.variables} />
         <Memory name="Storage" term="EEPROM" size={spec.eeprom} />
       </Section>
-      {real && <p className="-mt-2 text-muted-foreground">{usage ? 'Used by your last upload.' : 'Upload to see how much your program uses.'}</p>}
+      {note && (
+        <p className="-mt-2 text-muted-foreground" role="status">
+          {note}
+        </p>
+      )}
       <Section name="Pins">
         <Fact name="Digital">
           <span>
