@@ -45,12 +45,14 @@ bundled with the app.
   app's own: `projects` inside the app data folder
   (`~/Library/Application Support/com.dejan.diagrammatic` on macOS,
   `%APPDATA%\com.dejan.diagrammatic` on Windows).
-- **Settings** (the gear under Blocks and Code): light, dark or the computer's
-  theme; the projects folder, with buttons to change it, open it, or go back
-  to the default (changing it shows the projects in the new folder; the ones
-  you already have stay where they are); and whether AI agents may control
-  the app, with the lines to copy to connect Claude. The desktop app keeps
-  these in `settings.json` in the app data folder.
+- **Settings** (the gear under Blocks and Code) has the window to itself: the
+  project list and the device panel are out of the way while it is open. It
+  has the projects folder, with buttons to change it, open it, or go back to
+  the default (changing it shows the projects in the new folder; the ones you
+  already have stay where they are), and whether AI agents may control the
+  app, with the lines to copy to connect Claude. The desktop app keeps these
+  in `settings.json` in the app data folder. Light or dark is the button at
+  the bottom of the left edge.
 - **Examples** (under "New from an example" in the project list) for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
   Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
   An example opens with its circuit already built on the virtual Arduino, so

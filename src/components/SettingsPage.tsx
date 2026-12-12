@@ -1,14 +1,11 @@
-import { Check, Copy, FolderOpen, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, Copy, FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { ThemeChoice } from '@/hooks';
 import { arduinoVersion, isDesktop } from '@/lib/backend';
 import { type AppSettings, claudeCodeCommand, claudeDesktopConfig, getSettings, pickFolder, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  theme: ThemeChoice;
-  onTheme: (theme: ThemeChoice) => void;
   /** Moves the app to another projects folder (null: the app's own) and opens what is there. */
   onProjectsDir: (path: string | null) => Promise<AppSettings>;
 };
@@ -17,8 +14,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const platform = typeof navigator === 'undefined' ? '' : navigator.userAgent;
 const SHOW_FOLDER = platform.includes('Mac') ? 'Show in Finder' : platform.includes('Windows') ? 'Show in Explorer' : 'Open folder';
 
-/** The Settings view: how the app looks, where projects are kept, and who may drive it. */
-export function SettingsPage({ theme, onTheme, onProjectsDir }: Props) {
+/** The Settings view: where projects are kept, and whether AI agents may drive the app. Its name is in the top bar. */
+export function SettingsPage({ onProjectsDir }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cli, setCli] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,28 +48,12 @@ export function SettingsPage({ theme, onTheme, onProjectsDir }: Props) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl px-8 pt-7 pb-12 text-[13px]">
-        <h1 className="text-lg font-semibold">Settings</h1>
+      <div className="mx-auto max-w-2xl px-8 pt-8 pb-12 text-[13px]">
         {error && (
-          <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-destructive select-text">
+          <p role="alert" className="mb-5 rounded-md bg-destructive/10 px-3 py-2 text-destructive select-text">
             {error}
           </p>
         )}
-
-        <Section name="Appearance">
-          <Row name="Theme" about="System follows your computer's light or dark mode.">
-            <Choice
-              label="Theme"
-              value={theme}
-              onChange={onTheme}
-              options={[
-                ['system', 'System', <Monitor key="i" />],
-                ['light', 'Light', <Sun key="i" />],
-                ['dark', 'Dark', <Moon key="i" />],
-              ]}
-            />
-          </Row>
-        </Section>
 
         <Section name="Projects">
           {!isDesktop ? (
@@ -155,7 +136,7 @@ export function SettingsPage({ theme, onTheme, onProjectsDir }: Props) {
 
 function Section({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <section aria-label={name} className="mt-7">
+    <section aria-label={name} className="mt-7 first-of-type:mt-0">
       <h2 className="border-b pb-1.5 text-[11px] font-medium text-muted-foreground">{name}</h2>
       <div className="divide-y">{children}</div>
     </section>
@@ -176,39 +157,6 @@ function Row({ name, about, children }: { name: string; about?: string; children
 }
 
 const Note = ({ children }: { children: React.ReactNode }) => <p className="py-3 text-muted-foreground">{children}</p>;
-
-/** A few choices side by side, one of them picked. */
-function Choice<T extends string>({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: T;
-  onChange: (value: T) => void;
-  options: readonly (readonly [T, string, React.ReactNode])[];
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex shrink-0 gap-0.5 rounded-lg border p-0.5">
-      {options.map(([id, name, icon]) => (
-        <button
-          key={id}
-          role="radio"
-          aria-checked={value === id}
-          onClick={() => onChange(id)}
-          className={cn(
-            'flex h-6 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground [&_svg]:size-3.5',
-            value === id && 'bg-muted text-foreground',
-          )}
-        >
-          {icon}
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (

@@ -5,10 +5,12 @@ import {
   Code2,
   Loader2,
   Cpu,
+  Moon,
   Power,
   PowerOff,
   RefreshCw,
   Settings,
+  Sun,
   Usb,
   Volume2,
   VolumeX,
@@ -94,7 +96,7 @@ function loadAutosave() {
 }
 
 export default function App() {
-  const { dark, choice: theme, choose: chooseTheme } = useTheme();
+  const { dark, toggle: toggleTheme } = useTheme();
   const editor = useRef<BlocklyEditorHandle>(null);
   const [autosave] = useState(loadAutosave);
 
@@ -814,13 +816,16 @@ export default function App() {
       <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
-            switcher in its middle. On macOS the window controls sit in its left end (titleBarStyle
+            switcher in its middle (the Settings view has its own name there instead). On macOS the window controls sit in its left end (titleBarStyle
             Overlay), so it keeps clear of them on both sides to stay centred. A real board's Upload
             sits under its drawing in the device panel and the virtual one runs live. */}
         <header
           data-tauri-drag-region
           className={cn('relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background', isMacDesktop ? 'px-20' : 'px-1.5')}
         >
+          {view === 'settings' ? (
+            <h1 className="text-[13px] font-medium">Settings</h1>
+          ) : (
             <ProjectMenu
               name={name}
               currentId={projectId}
@@ -843,6 +848,7 @@ export default function App() {
               onRename={renameProject}
               onDelete={deleteProject}
             />
+          )}
         </header>
 
         <div className="flex min-h-0 flex-1">
@@ -875,6 +881,10 @@ export default function App() {
                 </Tooltip>
               ))}
             </div>
+            <div className="mt-auto" />
+            <IconButton label={dark ? 'Dark mode (click for light)' : 'Light mode (click for dark)'} side="right" className="size-8" onClick={toggleTheme}>
+              {dark ? <Moon /> : <Sun />}
+            </IconButton>
           </nav>
 
           {/* ── The blocks, the code they make, or the settings ─────── */}
@@ -896,7 +906,7 @@ export default function App() {
               )}
               {view === 'settings' && (
                 <div className="absolute inset-0 z-10 bg-background" aria-label="Settings">
-                  <SettingsPage theme={theme} onTheme={chooseTheme} onProjectsDir={changeProjectsDir} />
+                  <SettingsPage onProjectsDir={changeProjectsDir} />
                 </div>
               )}
               <UploadStatus
@@ -909,12 +919,15 @@ export default function App() {
         </div>
       </div>
 
-      {/* ── Device panel, full height: the board on top, its messages below. */}
+      {/* ── Device panel, full height: the board on top, its messages below. The Settings view
+          has the window to itself: the panel is hidden, not taken away, so the board, what it
+          sent and a running program are all still there afterwards. */}
       <div
+        hidden={view === 'settings'}
         onPointerDown={startResize}
         className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
       />
-      <aside style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
+      <aside hidden={view === 'settings'} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
         <div data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
