@@ -1,7 +1,10 @@
 mod arduino;
+pub mod mcp;
 mod serial;
 
 use std::fs;
+use std::sync::Arc;
+use tauri::Manager;
 
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
@@ -19,6 +22,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(serial::SerialState::default())
+        .manage(Arc::new(mcp::McpState::default()))
+        .setup(|app| {
+            let state = app.state::<Arc<mcp::McpState>>().inner().clone();
+            mcp::start(app.handle().clone(), state);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,
@@ -28,6 +37,8 @@ pub fn run() {
             serial::serial_open,
             serial::serial_close,
             serial::serial_write,
+            mcp::mcp_ready,
+            mcp::mcp_respond,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Diagrammatic");

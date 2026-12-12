@@ -47,6 +47,7 @@ import {
   saveFile,
   serialClose,
   serialOpen,
+  serialWrite,
 } from '@/lib/backend';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
@@ -54,7 +55,10 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { BlockRunner } from '@/sim/interpreter';
 import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
-import { onSimInput, sendSimSerial } from '@/sim/serial';
+import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
+import { autoCircuit } from '@/sim/autowire';
+import { serialLog, useMcpBridge } from '@/mcp/bridge';
+import type { UploadOutcome } from '@/mcp/tools';
 import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
 import { useSimSound } from '@/sim/sound';
 
@@ -139,6 +143,8 @@ export default function App() {
   useEffect(() => localStorage.setItem(SIDEBAR_HIDDEN_KEY, String(sidebarHidden)), [sidebarHidden]);
   const [sidebarWidth, setSidebarWidth] = useState(0);
   const busy = status.kind === 'busy';
+  /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
+  const busyRef = useRef(false);
 
   // ── Code generation + autosave ────────────────────────────────────
   // The workspace as last loaded or saved; "dirty" means it differs from this.
@@ -302,14 +308,23 @@ export default function App() {
   // Messages typed in the message box go to the virtual Arduino.
   useEffect(() => onSimInput((text) => simBoard.sendSerial(text)), [simBoard]);
 
-  async function run() {
-    if (busy) return;
-    if (virtual) return runVirtual();
-    if (!isDesktop) {
-      setStatus({ kind: 'error', message: 'Running on a board needs the Diagrammatic desktop app.' });
-      return;
+  async function run(): Promise<UploadOutcome> {
+    if (busyRef.current) return { ok: false, message: 'An upload is already going on. Try again when it is done.' };
+    if (virtual) {
+      runVirtual();
+      return { ok: true, message: 'The program is running on the virtual Arduino.' };
     }
+    if (!isDesktop) {
+      const message = 'Running on a board needs the Diagrammatic desktop app.';
+      setStatus({ kind: 'error', message });
+      return { ok: false, message };
+    }
+    busyRef.current = true;
     setLog([]);
+    const lines: string[] = [];
+    let outcome: UploadOutcome;
+    const ws = editor.current?.workspace();
+    const sketch = ws ? arduinoGenerator.generateSketch(ws) : code;
     setStatus({ kind: 'busy', step: 'check', message: 'Checking your program…' });
 
     // Look again right before uploading, in case the board was just plugged in.
@@ -321,7 +336,8 @@ export default function App() {
       setSerialConnected(false);
     }
     try {
-      const result = await compileSketch(code, board, target, (line) => {
+      const result = await compileSketch(sketch, board, target, (line) => {
+        lines.push(line);
         setLog((l) => [...l, line]);
         // arduino-cli prints the size summary when compiling is done and uploading starts.
         if (target && /^Sketch uses|^Global variables use/.test(line)) {
@@ -329,18 +345,23 @@ export default function App() {
         }
       });
       if (!result.success) {
-        setStatus({ kind: 'error', message: explainFailure(result.output) });
+        const message = explainFailure(result.output);
+        setStatus({ kind: 'error', message });
+        outcome = { ok: false, message, log: result.output ? result.output.split('\n') : lines };
       } else if (!target) {
-        setStatus({
-          kind: 'notice',
-          message: 'Your program looks good. Plug in your Arduino with the USB cable and press Upload again, or pick the virtual Arduino at the top.',
-        });
+        const message = 'Your program looks good. Plug in your Arduino with the USB cable and press Upload again, or pick the virtual Arduino at the top.';
+        setStatus({ kind: 'notice', message });
+        outcome = { ok: true, message: 'The program compiled, but no board is plugged in, so nothing was uploaded.', log: lines };
       } else {
-        setStatus({ kind: 'success', message: `Done. Your program is running on the ${boardName}.` });
+        const message = `Done. Your program is running on the ${boardName}.`;
+        setStatus({ kind: 'success', message });
+        outcome = { ok: true, message, log: lines };
       }
     } catch (e) {
       setStatus({ kind: 'error', message: String(e) });
+      outcome = { ok: false, message: String(e), log: lines };
     } finally {
+      busyRef.current = false;
       if (reopenSerial && target) {
         // Give the board a moment to restart after uploading.
         setTimeout(() => {
@@ -350,6 +371,7 @@ export default function App() {
         }, 1500);
       }
     }
+    return outcome;
   }
 
   const runRef = useRef(run);
@@ -403,6 +425,89 @@ export default function App() {
 
   const selectedPort = ports.find((p) => p.address === port);
   const simEditor = useSimEditor({ board: simBoard, circuit, setCircuit, blockParts });
+
+  // ── MCP: an AI agent such as Claude drives the app (see src/mcp) ──
+  // Refs, so a tool call sees a change an earlier step of the same call made.
+  const circuitNow = useRef(circuit);
+  circuitNow.current = circuit;
+  const serialNow = useRef(serialConnected);
+  serialNow.current = serialConnected;
+  const runningNow = useRef(running);
+  runningNow.current = running;
+  const virtualNow = useRef(virtual);
+  virtualNow.current = virtual;
+  const agentSetCircuit = (c: Circuit) => {
+    circuitNow.current = c;
+    simBoard.setCircuit(c);
+    setCircuit(c);
+  };
+  const listenToBoard = async () => {
+    if (virtualNow.current || serialNow.current || !portRef.current) return;
+    await serialOpen(portRef.current, 9600);
+    serialNow.current = true;
+    setSerialConnected(true);
+  };
+  useMcpBridge({
+    project: () => ({
+      name,
+      board,
+      boardName,
+      virtual: virtualNow.current,
+      port: portRef.current,
+      unsaved: dirty,
+      running: runningNow.current,
+    }),
+    workspace: () => editor.current?.workspace() ?? null,
+    loadBlocks: (workspace, newName, nextCircuit) => {
+      stopVirtual();
+      editor.current?.load(workspace);
+      if (newName) setName(newName);
+      if (nextCircuit) agentSetCircuit(nextCircuit);
+    },
+    ports: async () => {
+      if (!isDesktop) return [];
+      const found = await listPorts();
+      refreshPorts();
+      return found;
+    },
+    selectDevice: ({ virtual: on, board: fqbn, port: address }) => {
+      chooseVirtual(on);
+      virtualNow.current = on;
+      if (on) return;
+      if (fqbn === 'auto') {
+        setBoardAuto(true);
+        refreshPorts();
+      } else if (fqbn) {
+        setBoardAuto(false);
+        setBoard(fqbn);
+      }
+      if (address) {
+        portRef.current = address;
+        setPort(address);
+      }
+    },
+    upload: () => runRef.current(),
+    stopVirtual,
+    circuit: () => circuitNow.current,
+    setCircuit: agentSetCircuit,
+    wireForMe: () => {
+      const ws = editor.current?.workspace();
+      const c = autoCircuit(ws ? partsFromWorkspace(ws) : blockParts, simBoard.analogOffset);
+      agentSetCircuit(c);
+      return c;
+    },
+    simBoard,
+    serial: {
+      read: serialLog.read,
+      listen: listenToBoard,
+      send: async (text) => {
+        if (virtualNow.current) return sendToSim(text);
+        if (!portRef.current) throw new Error('No Arduino is plugged in. See list_devices.');
+        await listenToBoard();
+        await serialWrite(text + '\n');
+      },
+    },
+  });
   /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
   const showMessages = virtual || !!selectedPort || serialConnected;
   /** The open tab. A real board only has Serial; Controls is there while the circuit has something to press or turn. */
