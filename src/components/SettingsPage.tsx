@@ -1,4 +1,4 @@
-import { Check, Copy, FolderOpen } from 'lucide-react';
+import { Bot, Check, Copy, Folder, FolderOpen, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { arduinoVersion, isDesktop } from '@/lib/backend';
@@ -14,8 +14,20 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const platform = typeof navigator === 'undefined' ? '' : navigator.userAgent;
 const SHOW_FOLDER = platform.includes('Mac') ? 'Show in Finder' : platform.includes('Windows') ? 'Show in Explorer' : 'Open folder';
 
-/** The Settings view: where projects are kept, and whether AI agents may drive the app. Its name is in the top bar. */
+type SectionId = 'projects' | 'agents' | 'about';
+/** The sections, in the order of the list down the page's left side. About is the desktop app's. */
+const SECTIONS: { id: SectionId; name: string; icon: React.ReactNode }[] = [
+  { id: 'projects', name: 'Projects', icon: <Folder /> },
+  { id: 'agents', name: 'AI agents (MCP)', icon: <Bot /> },
+  ...(isDesktop ? [{ id: 'about' as const, name: 'About', icon: <Info /> }] : []),
+];
+
+/**
+ * The Settings view: where projects are kept, and whether AI agents may drive the app.
+ * Its sections are listed down the left side, one shown at a time; its name is in the top bar.
+ */
 export function SettingsPage({ onProjectsDir }: Props) {
+  const [section, setSection] = useState<SectionId>('projects');
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cli, setCli] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,99 +59,107 @@ export function SettingsPage({ onProjectsDir }: Props) {
   }
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl px-8 pt-8 pb-12 text-[13px]">
-        {error && (
-          <p role="alert" className="mb-5 rounded-md bg-destructive/10 px-3 py-2 text-destructive select-text">
-            {error}
-          </p>
-        )}
+    <div className="flex h-full text-[13px]">
+      <div role="tablist" aria-label="Settings" aria-orientation="vertical" className="flex w-56 shrink-0 flex-col gap-0.5 border-r p-2">
+        {SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            role="tab"
+            aria-selected={section === s.id}
+            onClick={() => setSection(s.id)}
+            className={cn(
+              'flex h-8 items-center gap-2 rounded-md px-2 text-left font-medium text-muted-foreground outline-none hover:text-foreground [&_svg]:size-4 [&_svg]:shrink-0',
+              section === s.id ? 'bg-foreground/[0.07] text-foreground' : 'hover:bg-foreground/[0.04]',
+            )}
+          >
+            {s.icon}
+            <span className="truncate">{s.name}</span>
+          </button>
+        ))}
+      </div>
 
-        <Section name="Projects">
-          {!isDesktop ? (
-            <Note>Projects are kept in this browser. The desktop app keeps them as files in a folder you can choose.</Note>
-          ) : (
-            <div className="py-3">
-              <div className="font-medium">Projects folder</div>
-              <p className="mt-0.5 text-muted-foreground">
-                Every project is one <code className="font-mono text-xs">.diagram</code> file in this folder, saved as you work.
-              </p>
-              <div aria-label="Projects folder" className="mt-2.5 rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all select-text">
-                {settings?.projectsDir ?? ' '}
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" disabled={busy || !settings} onClick={chooseFolder}>
-                  Change…
-                </Button>
-                <Button variant="outline" size="sm" disabled={!settings} onClick={() => change(showProjectsFolder)}>
-                  <FolderOpen />
-                  {SHOW_FOLDER}
-                </Button>
-                {settings?.projectsDirChosen && (
-                  <Button variant="ghost" size="sm" disabled={busy} onClick={() => change(() => onProjectsDir(null))}>
-                    Use the default folder
-                  </Button>
-                )}
-              </div>
-              <p className="mt-2.5 text-muted-foreground">
-                Changing the folder shows the projects in the new one. Projects you already have stay in the old folder.
-              </p>
-            </div>
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        <div role="tabpanel" aria-label={SECTIONS.find((s) => s.id === section)?.name} className="max-w-2xl px-8 pt-6 pb-12">
+          <h2 className="text-base font-semibold">{SECTIONS.find((s) => s.id === section)?.name}</h2>
+          {error && (
+            <p role="alert" className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-destructive select-text">
+              {error}
+            </p>
           )}
-        </Section>
 
-        <Section name="AI agents (MCP)">
-          {!isDesktop ? (
-            <Note>Claude and other AI agents can connect to the desktop app. This is the browser version.</Note>
-          ) : (
-            <>
-              <Row
-                name="Let AI agents control Diagrammatic"
-                about="Claude and other MCP clients can read and change the blocks, upload, and work the virtual Arduino while you watch. Only programs on this computer can connect."
-              >
-                <Switch
-                  label="Let AI agents control Diagrammatic"
-                  checked={settings?.mcpEnabled ?? false}
-                  disabled={busy || !settings}
-                  onChange={(on) => change(() => setMcpEnabled(on))}
-                />
-              </Row>
-              {settings && <McpStatus settings={settings} />}
-              {settings?.mcpEnabled && settings.mcpListening && (
-                <>
+          {section === 'projects' &&
+            (!isDesktop ? (
+              <Note>Projects are kept in this browser. The desktop app keeps them as files in a folder you can choose.</Note>
+            ) : (
+              <div className="py-3">
+                <div className="font-medium">Projects folder</div>
+                <p className="mt-0.5 text-muted-foreground">
+                  Every project is one <code className="font-mono text-xs">.diagram</code> file in this folder, saved as you work.
+                </p>
+                <div aria-label="Projects folder" className="mt-2.5 rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all select-text">
+                  {settings?.projectsDir ?? '\u00a0'}
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" disabled={busy || !settings} onClick={chooseFolder}>
+                    Change…
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={!settings} onClick={() => change(showProjectsFolder)}>
+                    <FolderOpen />
+                    {SHOW_FOLDER}
+                  </Button>
+                  {settings?.projectsDirChosen && (
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => change(() => onProjectsDir(null))}>
+                      Use the default folder
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-2.5 text-muted-foreground">
+                  Changing the folder shows the projects in the new one. Projects you already have stay in the old folder.
+                </p>
+              </div>
+            ))}
+
+          {section === 'agents' &&
+            (!isDesktop ? (
+              <Note>Claude and other AI agents can connect to the desktop app. This is the browser version.</Note>
+            ) : (
+              <div className="divide-y">
+                <Row
+                  name="Let AI agents control Diagrammatic"
+                  about="Claude and other MCP clients can read and change the blocks, upload, and work the virtual Arduino while you watch. Only programs on this computer can connect."
+                >
+                  <Switch
+                    label="Let AI agents control Diagrammatic"
+                    checked={settings?.mcpEnabled ?? false}
+                    disabled={busy || !settings}
+                    onChange={(on) => change(() => setMcpEnabled(on))}
+                  />
+                </Row>
+                {settings && <McpStatus settings={settings} />}
+                {settings?.mcpEnabled && settings.mcpListening && (
                   <Snippet name="Connect Claude Code" about="Run this once in a terminal." text={claudeCodeCommand(settings.mcpUrl)} />
+                )}
+                {settings?.mcpEnabled && settings.mcpListening && (
                   <Snippet
                     name="Connect Claude Desktop"
                     about="In Claude, open Settings, Developer, Edit Config, add this to claude_desktop_config.json, then restart Claude."
                     text={claudeDesktopConfig(settings.mcpCommand)}
                   />
-                </>
-              )}
-            </>
-          )}
-        </Section>
+                )}
+              </div>
+            ))}
 
-        {isDesktop && settings && (
-          <Section name="About">
+          {section === 'about' && settings && (
             <dl className="grid grid-cols-[9rem_1fr] gap-y-1.5 py-3 select-text">
               <dt className="text-muted-foreground">Diagrammatic</dt>
               <dd>{settings.version}</dd>
               <dt className="text-muted-foreground">arduino-cli</dt>
               <dd>{cli ?? 'not found'}</dd>
             </dl>
-          </Section>
-        )}
+          )}
+        </div>
       </div>
     </div>
-  );
-}
-
-function Section({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <section aria-label={name} className="mt-7 first-of-type:mt-0">
-      <h2 className="border-b pb-1.5 text-[11px] font-medium text-muted-foreground">{name}</h2>
-      <div className="divide-y">{children}</div>
-    </section>
   );
 }
 

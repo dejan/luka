@@ -46,10 +46,11 @@ bundled with the app.
   (`~/Library/Application Support/com.dejan.diagrammatic` on macOS,
   `%APPDATA%\com.dejan.diagrammatic` on Windows).
 - **Settings** (the gear under Blocks and Code) has the window to itself: the
-  project list and the device panel are out of the way while it is open. It
-  has the projects folder, with buttons to change it, open it, or go back to
+  project list and the device panel are out of the way while it is open, and
+  its sections (Projects, AI agents, About) are listed down its left side.
+  Projects has the projects folder, with buttons to change it, open it, or go back to
   the default (changing it shows the projects in the new folder; the ones you
-  already have stay where they are), and whether AI agents may control the
+  already have stay where they are); AI agents has whether they may control the
   app, with the lines to copy to connect Claude. The desktop app keeps these
   in `settings.json` in the app data folder. Light or dark is the button at
   the bottom of the left edge.
