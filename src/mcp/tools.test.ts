@@ -1,0 +1,166 @@
+import { describe, expect, test } from 'bun:test';
+import { Blockly, examples } from '@/blockly';
+import { SimBoard } from '@/sim/board';
+import { autoCircuit } from '@/sim/autowire';
+import type { Circuit } from '@/sim/circuit';
+import { partsFromWorkspace } from '@/sim/parts';
+import { createSerialLog } from './bridge';
+import { blockCatalog } from './catalog';
+import { type AppControl, callTool, handleRequest, listTools, normalizeWorkspace } from './tools';
+
+function fakeApp() {
+  const ws = new Blockly.Workspace();
+  Blockly.serialization.workspaces.load(examples[0].workspace, ws);
+  const simBoard = new SimBoard();
+  let circuit: Circuit = { parts: [], wires: [] };
+  const sent: string[] = [];
+  const log = createSerialLog();
+  const state = { name: 'Test', virtual: true, uploads: 0 };
+  const app: AppControl = {
+    project: () => ({ name: state.name, board: 'arduino:avr:uno', boardName: 'Arduino Uno', virtual: state.virtual, port: null, unsaved: false, running: false }),
+    workspace: () => ws,
+    loadBlocks: (json, name, c) => {
+      ws.clear();
+      Blockly.serialization.workspaces.load(json, ws);
+      if (name) state.name = name;
+      if (c) app.setCircuit(c);
+    },
+    ports: async () => [],
+    selectDevice: (c) => {
+      state.virtual = c.virtual;
+    },
+    upload: async () => {
+      state.uploads++;
+      return { ok: true, message: 'ran' };
+    },
+    stopVirtual: () => {},
+    circuit: () => circuit,
+    setCircuit: (c) => {
+      circuit = c;
+      simBoard.setCircuit(c);
+    },
+    wireForMe: () => {
+      app.setCircuit(autoCircuit(partsFromWorkspace(ws)));
+      return circuit;
+    },
+    simBoard,
+    serial: { read: log.read, listen: async () => {}, send: async (t) => void sent.push(t) },
+  };
+  return { app, ws, state, sent, log, simBoard };
+}
+
+const json = (r: { content: { text: string }[] }) => JSON.parse(r.content[0].text);
+
+describe('mcp tools', () => {
+  test('lists tools with schemas', () => {
+    const { tools } = listTools();
+    expect(tools.length).toBeGreaterThan(10);
+    for (const t of tools) expect(t.inputSchema.type).toBe('object');
+    expect(tools.map((t) => t.name)).toContain('set_blocks');
+  });
+
+  test('block catalog covers the custom and standard blocks', () => {
+    const cat = blockCatalog();
+    const led = cat.find((b) => b.type === 'led_set')!;
+    expect(led.shape).toBe('statement');
+    expect(led.fields.PIN.options?.some(([, v]) => v === '13')).toBe(true);
+    expect(cat.find((b) => b.type === 'arduino_loop')!.shape).toBe('hat');
+    expect(cat.find((b) => b.type === 'math_number')!.shape).toBe('value');
+    expect(cat.find((b) => b.type === 'variables_set')).toBeTruthy();
+    expect(cat.find((b) => b.type === 'time_wait')!.inputs.AMOUNT.kind).toBe('value');
+  });
+
+  test('set_blocks loads a program written by hand and returns its code', async () => {
+    const { app } = fakeApp();
+    const r = await callTool(
+      'set_blocks',
+      {
+        name: 'Blink 7',
+        workspace: [
+          { type: 'arduino_setup' },
+          {
+            type: 'arduino_loop',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'led_set',
+                  fields: { PIN: '7', STATE: 'HIGH' },
+                  next: {
+                    block: {
+                      type: 'variables_set',
+                      fields: { VAR: { name: 'count' } },
+                      inputs: { VALUE: { shadow: { type: 'math_number', fields: { NUM: 3 } } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+      app,
+    );
+    expect(r.isError).toBeUndefined();
+    const body = json(r);
+    expect(body.code).toContain('digitalWrite(7, HIGH);');
+    expect(body.code).toContain('count = 3');
+    expect(app.project().name).toBe('Blink 7');
+  });
+
+  test('set_blocks reports bad blocks without touching the program', async () => {
+    const { app, ws } = fakeApp();
+    const before = JSON.stringify(Blockly.serialization.workspaces.save(ws));
+    const r = await callTool('set_blocks', { workspace: [{ type: 'no_such_block' }] }, app);
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(Blockly.serialization.workspaces.save(ws))).toBe(before);
+  });
+
+  test('normalizeWorkspace lays out blocks without positions', () => {
+    const ws = normalizeWorkspace([{ type: 'arduino_setup' }, { type: 'arduino_loop' }]) as { blocks: { blocks: { y: number }[] } };
+    expect(ws.blocks.blocks[1].y).toBeGreaterThan(ws.blocks.blocks[0].y);
+  });
+
+  test('examples, wiring and the virtual board', async () => {
+    const { app, simBoard } = fakeApp();
+    expect((await callTool('load_example', { id: 'button' }, app)).isError).toBeUndefined();
+    const wired = json(await callTool('wire_for_me', {}, app));
+    expect(wired.parts.some((p: { kind: string }) => p.kind === 'button')).toBe(true);
+    expect(wired.parts.some((p: { kind: string }) => p.kind === 'led')).toBe(true);
+    const r = await callTool('press_button', { down: true }, app);
+    expect(r.isError).toBeUndefined();
+    expect([...simBoard.snapshot().pressed].length).toBe(1);
+    const state = json(await callTool('get_board_state', {}, app));
+    expect(state.parts.find((p: { kind: string }) => p.kind === 'button').pressed).toBe(true);
+  });
+
+  test('a wrong example id is a tool error', async () => {
+    const { app } = fakeApp();
+    const r = await callTool('load_example', { id: 'nope' }, app);
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain('blink');
+  });
+
+  test('press_button needs the virtual Arduino', async () => {
+    const { app, state } = fakeApp();
+    state.virtual = false;
+    expect((await callTool('press_button', {}, app)).isError).toBe(true);
+  });
+
+  test('serial: read returns only new text', async () => {
+    const { app, log, sent } = fakeApp();
+    log.add('hello\n');
+    expect(json(await callTool('read_serial', {}, app)).text).toBe('hello\n');
+    log.add('again\n');
+    expect(json(await callTool('read_serial', {}, app)).text).toBe('again\n');
+    expect(json(await callTool('read_serial', { all: true }, app)).text).toBe('hello\nagain\n');
+    await callTool('send_serial', { text: 'hi' }, app);
+    expect(sent).toEqual(['hi']);
+  });
+
+  test('handleRequest routes tools/list and tools/call', async () => {
+    const { app, state } = fakeApp();
+    expect(((await handleRequest('tools/list', {}, app)) as { tools: unknown[] }).tools.length).toBeGreaterThan(0);
+    await handleRequest('tools/call', { name: 'upload', arguments: {} }, app);
+    expect(state.uploads).toBe(1);
+  });
+});

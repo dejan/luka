@@ -28,6 +28,58 @@ bundled with the app.
 - **Examples** for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
   Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
 
+## Control it from Claude (MCP)
+
+The desktop app has an [MCP](https://modelcontextprotocol.io) server built in,
+so an AI agent such as Claude can drive it while you watch: read and write the
+blocks, open examples, pick the board, upload, read and send serial messages,
+build the virtual Arduino's circuit, and press its buttons, turn its knobs and
+look at its LEDs and screen. Everything the agent does shows up in the app.
+
+It listens on `http://127.0.0.1:7457/mcp` (only this computer can reach it)
+whenever the app is open. Set `DIAGRAMMATIC_MCP_PORT` to use another port.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http diagrammatic http://127.0.0.1:7457/mcp
+```
+
+**Claude Desktop** (and other clients that start a command): the app's own
+program, run with `--mcp`, passes messages on to the open app, and opens the
+app first if it isn't running. Add this to `claude_desktop_config.json`
+(Settings → Developer → Edit Config):
+
+```json
+{
+  "mcpServers": {
+    "diagrammatic": {
+      "command": "/Applications/Diagrammatic.app/Contents/MacOS/Diagrammatic",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+On macOS the program is the one file in `Diagrammatic.app/Contents/MacOS/`;
+on Windows use the installed `.exe` (by default under
+`%LOCALAPPDATA%\Diagrammatic\`). While developing, use
+`src-tauri/target/debug/diagrammatic`.
+
+| Tool | What it does |
+| --- | --- |
+| `get_project`, `get_code` | The project, its blocks (Blockly JSON) and the Arduino C++ |
+| `list_blocks` | Every block type: fields, dropdown values, inputs, a JSON example, and the format |
+| `set_blocks` | Replace the program with new blocks (checked first; returns the C++) |
+| `list_examples`, `load_example` | The starter examples |
+| `list_devices`, `select_device` | The virtual Arduino or a USB board, board type and port |
+| `upload` | Press Upload: run on the virtual Arduino, or compile and upload to the board |
+| `stop` | Stop the virtual Arduino |
+| `read_serial`, `send_serial` | What the board sends, and messages to it |
+| `get_circuit`, `set_circuit`, `wire_for_me` | The virtual Arduino's breadboard |
+| `get_board_state` | Pins, lit LEDs, servo angles, LCD text, sound, wiring problems |
+| `press_button`, `set_sensor`, `press_remote` | Work the virtual Arduino's controls |
+
 ## Blocks
 
 | Category | Blocks |
