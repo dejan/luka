@@ -10,7 +10,7 @@ bundled with the app.
 - **One Upload button**: it checks the program and puts it on the board in one
   click. The board and USB port are found automatically when you plug in
   (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by
-  hand from the menu next to Upload. With nothing plugged in, Upload just
+  hand from the menu at the top of the device panel. With nothing plugged in, Upload just
   checks the program.
 - **Virtual Arduino**: pick "Virtual Arduino Uno" in the device menu and a 2D
   Uno with a breadboard opens next to the blocks. Build the circuit yourself

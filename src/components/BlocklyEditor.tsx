@@ -189,18 +189,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
   }, [query, collapsed, varsVersion, fontVersion]);
 
-  // "/" jumps to the search box, like on most sites.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (e.key !== '/' || target.closest('input, textarea, [contenteditable]')) return;
-      e.preventDefault();
-      search.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   // The sidebar's own toolbar, above the blocks: one flat row that is the search
   // field, with collapse / expand all at its end. Its icon starts where the
   // blocks do, and its bottom edge is the only line between it and the blocks.
@@ -218,11 +206,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
           placeholder="Search blocks"
           aria-label="Search blocks"
-          className="peer h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+          className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
         />
-        {!query && (
-          <kbd className="pointer-events-none px-1 font-mono text-[11px] text-muted-foreground/70 peer-focus:hidden">/</kbd>
-        )}
       </label>
       {query && (
         <SidebarButton label="Clear search" onClick={() => (setQuery(''), search.current?.focus())}>

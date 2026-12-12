@@ -425,9 +425,8 @@ export default function App() {
     </div>
   );
 
-  // The device picker and Upload: at the top of the device panel, or in the window bar while it's hidden.
-  const deviceControls = (
-    <>
+  // The device picker: at the top of the device panel, or in the window bar while the panel is hidden.
+  const devicePicker = (
               <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <button className="flex h-7 max-w-72 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground">
@@ -512,6 +511,10 @@ export default function App() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+  );
+
+  // Upload: always at the right end of the window bar, above the blocks and code.
+  const uploadButton = (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button onClick={run} disabled={busy} size="sm" className="h-7 min-w-20">
@@ -530,7 +533,6 @@ export default function App() {
                 (Ctrl+Enter)
               </TooltipContent>
             </Tooltip>
-    </>
   );
 
   return (
@@ -570,13 +572,12 @@ export default function App() {
             </div>
           </div>
           <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
+            {!panelOpen && devicePicker}
+            {uploadButton}
             {!panelOpen && (
-              <>
-                {deviceControls}
-                <IconButton label="Show device panel" className="size-7" onClick={() => setPanelOpen(true)}>
-                  <PanelRightOpen />
-                </IconButton>
-              </>
+              <IconButton label="Show device panel" className="size-7" onClick={() => setPanelOpen(true)}>
+                <PanelRightOpen />
+              </IconButton>
             )}
           </div>
         </header>
@@ -656,8 +657,8 @@ export default function App() {
       />
       <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
         <div data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
-          <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1 [&>button:last-child]:ml-auto">
-            {deviceControls}
+          <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
+            {devicePicker}
           </div>
           <IconButton label="Hide device panel" className="size-7" onClick={() => setPanelOpen(false)}>
             <PanelRightClose />
