@@ -21,10 +21,10 @@ type EditorProps = {
 
 type ViewProps = {
   ed: SimEditor;
-  /** Shown in isometric 3D, not flat from above. */
-  mode3d: boolean;
   dark: boolean;
 };
+
+const VIEW_KEY = 'diagrammatic.sim.view';
 
 // three.js is big: load the 3D view only when it's first shown.
 const View3D = lazy(() => import('./View3D'));
@@ -183,7 +183,10 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   };
 }
 
-export function SimulatorView({ ed, mode3d, dark }: ViewProps) {
+export function SimulatorView({ ed, dark }: ViewProps) {
+  /** Shown in isometric 3D, not flat from above. */
+  const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
+  useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
@@ -221,9 +224,20 @@ export function SimulatorView({ ed, mode3d, dark }: ViewProps) {
         )}
 
 
+        {/* The one control over the board: flat or in 3D. Its axes show which it is now. */}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-pressed={mode3d}
+          aria-label={mode3d ? 'Shown in 3D. Show in 2D' : 'Shown in 2D. Show in 3D'}
+          className="absolute right-2 bottom-2 size-7 text-muted-foreground"
+          onClick={() => setMode3d(!mode3d)}
+        >
+          <Axes three={mode3d} />
+        </Button>
         <Picked ed={ed} />
         {hover && (
-          <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {describeEnd(hover, circuit)}
           </div>
         )}
@@ -447,6 +461,30 @@ function Tile({ label, name, active, onClick, children }: { label: string; name?
       <span className="flex size-6 items-center justify-center">{children}</span>
       {label}
     </button>
+  );
+}
+
+/** Two axes for the flat view, three for the 3D one, drawn like the app's other icons. */
+function Axes({ three }: { three: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {three ? (
+        <>
+          <path d="M12 13V3" />
+          <path d="m9 6 3-3 3 3" />
+          <path d="m12 13 8.5 5" />
+          <path d="M19.4 14.7 20.5 18l-3.5.5" />
+          <path d="m12 13-8.5 5" />
+          <path d="M4.6 14.7 3.5 18l3.5.5" />
+        </>
+      ) : (
+        <>
+          <path d="M5 3v16h16" />
+          <path d="m2 6 3-3 3 3" />
+          <path d="m18 16 3 3-3 3" />
+        </>
+      )}
+    </svg>
   );
 }
 

@@ -27,8 +27,9 @@ bundled with the app.
   use the remote, and **Serial** shows what the board sends; hints explain
   wiring mistakes. The circuit is saved in the project file. The same circuit
   can be shown from above (2D, the board standing upright) or in isometric 3D;
-  both can be edited. The 2D / 3D switch, the buzzer's sound and the power
-  switch are at the top right of the device panel.
+  both can be edited. The button with axes in the corner of the board view
+  switches between them. The buzzer's sound and the power switch are at the
+  top right of the device panel.
   Double-click the empty desk to bring the whole board back into view.
 - The **block list** on the left shows every category with its blocks under
   its name. Each category has an icon in the colour of its blocks; click a
