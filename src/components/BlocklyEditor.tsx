@@ -39,8 +39,6 @@ type Props = {
   dark: boolean;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
-  /** Called with the block sidebar's width in pixels. */
-  onSidebarWidth: (width: number) => void;
 };
 
 /** Room left around the blocks when they don't fit in the canvas, in pixels. */
@@ -71,7 +69,7 @@ const centred = new WeakMap<Blockly.WorkspaceSvg, string>();
 const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) => centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, onChange, onSidebarWidth },
+  { initial, dark, onChange },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -85,13 +83,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [varsVersion, setVarsVersion] = useState(0);
   const [fontVersion, setFontVersion] = useState(0);
-  const [sidebarWidth, setSidebarWidthState] = useState(0);
-  const onSidebarWidthRef = useRef(onSidebarWidth);
-  onSidebarWidthRef.current = onSidebarWidth;
-  const setSidebarWidth = (w: number) => {
-    setSidebarWidthState(w);
-    onSidebarWidthRef.current(w);
-  };
+  const [sidebarWidth, setSidebarWidth] = useState(0);
   const [prefs, setPrefs] = useState(loadSidebarPrefs);
   const search = useRef<HTMLInputElement>(null);
   const flyout = () => (ws.current?.getFlyout() as SidebarFlyout | null) ?? null;

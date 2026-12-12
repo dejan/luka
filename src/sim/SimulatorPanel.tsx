@@ -223,7 +223,7 @@ export function SimulatorView({ ed, dark }: ViewProps) {
 
 
         {/* The one control over the board: flat or in 3D. Power and sound are in the bar above. */}
-        <div role="radiogroup" aria-label="View" className="absolute right-2 bottom-2 flex gap-0.5 rounded-md border bg-background/90 p-0.5 shadow-sm">
+        <div role="radiogroup" aria-label="View" className="absolute right-2 bottom-2 flex flex-col gap-0.5 rounded-md border bg-background/90 p-0.5 shadow-sm">
           {[false, true].map((in3d) => (
             <button
               key={String(in3d)}
@@ -231,7 +231,7 @@ export function SimulatorView({ ed, dark }: ViewProps) {
               role="radio"
               aria-checked={mode3d === in3d}
               className={cn(
-                'h-6 rounded px-2 text-[11px] font-semibold',
+                'size-7 rounded text-[11px] font-semibold',
                 mode3d === in3d ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
               onClick={() => setMode3d(in3d)}

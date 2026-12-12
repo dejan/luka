@@ -75,8 +75,6 @@ const DEVICE_SPLIT = 0.8;
 const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
-/** Width of the icon ribbon on the far left. */
-const RIBBON = 44;
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
 const isMacDesktop = isDesktop && navigator.userAgent.includes('Mac');
 
@@ -151,7 +149,6 @@ export default function App() {
   const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
   useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
-  const [sidebarWidth, setSidebarWidth] = useState(0);
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
   const busyRef = useRef(false);
@@ -766,18 +763,14 @@ export default function App() {
     <TooltipProvider delayDuration={400}>
       <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* ── Top bar ─────────────────────────────────────────────── */}
-        {/* ── Window bar. On macOS the window controls sit in its left end (titleBarStyle Overlay). */}
-        <header data-tauri-drag-region className="relative z-10 flex h-10 shrink-0 items-stretch border-b bg-background">
-          {/* As wide as the ribbon and the block list under it, so the bar's line meets the list's edge. */}
-          <div
-            data-tauri-drag-region
-            className="shrink-0 border-r"
-            style={{ width: Math.max(RIBBON + (view === 'code' ? 0 : sidebarWidth), isMacDesktop ? 120 : 0) }}
-          />
-          {/* The project switcher, in the middle of the bar. A real board's Upload sits under its
-              drawing in the device panel and the virtual one runs live, so nothing else is here. */}
-          <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center px-1.5">
+        {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
+            switcher in its middle. On macOS the window controls sit in its left end (titleBarStyle
+            Overlay), so it keeps clear of them on both sides to stay centred. A real board's Upload
+            sits under its drawing in the device panel and the virtual one runs live. */}
+        <header
+          data-tauri-drag-region
+          className={cn('relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background', isMacDesktop ? 'px-20' : 'px-1.5')}
+        >
             <ProjectMenu
               name={name}
               currentId={projectId}
@@ -797,7 +790,6 @@ export default function App() {
               onRename={renameProject}
               onDelete={deleteProject}
             />
-          </div>
         </header>
 
         <div className="flex min-h-0 flex-1">
@@ -844,7 +836,6 @@ export default function App() {
                   initial={autosave?.workspace ?? defaultWorkspace}
                   dark={dark}
                   onChange={handleChange}
-                  onSidebarWidth={setSidebarWidth}
                 />
               </div>
               {view === 'code' && (
@@ -872,9 +863,18 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* The virtual Arduino's switches: power (the program runs while it's on) and the buzzer's sound. */}
+          {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs while it's on) at the very end. */}
           {virtual && (
             <>
+              <IconButton
+                label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
+                side="bottom"
+                aria-label={simSound ? 'Mute' : 'Sound on'}
+                className="size-7 text-muted-foreground"
+                onClick={() => setSimSound(!simSound)}
+              >
+                {simSound ? <Volume2 /> : <VolumeX />}
+              </IconButton>
               <IconButton
                 label={power ? 'Switch off' : 'Switch on'}
                 side="bottom"
@@ -885,15 +885,6 @@ export default function App() {
                 onClick={() => powerVirtual(!power)}
               >
                 <Power />
-              </IconButton>
-              <IconButton
-                label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
-                side="bottom"
-                aria-label={simSound ? 'Mute' : 'Sound on'}
-                className="size-7 text-muted-foreground"
-                onClick={() => setSimSound(!simSound)}
-              >
-                {simSound ? <Volume2 /> : <VolumeX />}
               </IconButton>
             </>
           )}
