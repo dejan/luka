@@ -30,8 +30,11 @@ bundled with the app.
   both can be edited. The 2D / 3D switch, the buzzer's sound and the power
   switch are at the top right of the device panel.
   Double-click the empty desk to bring the whole board back into view.
-- The **block sidebar** can be dragged wider, or narrower: its blocks then
-  shrink to fit. Double-click its edge to go back to the usual size.
+- The **block list** on the left is a list of categories, each with a dot in
+  the colour of its blocks. Click one and its blocks open beside it, over the
+  canvas; they close again once you drag a block out or click the canvas.
+  Typing in the search box above the list shows the matching blocks from every
+  category. Drag a block back onto the list to delete it.
 - **Projects** save themselves: there is no Save or Open. The name at the top
   is a list of all your projects; pick one to switch to it, or make a new one,
   rename or delete the open one from the same list. They are kept as `.diagram`
@@ -40,6 +43,8 @@ bundled with the app.
   `%APPDATA%\com.dejan.diagrammatic` on Windows).
 - **Examples** (under "New from an example" in the project list) for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,
   Knob turns servo, LCD counter, Remote control LED, Find my remote's codes.
+  An example opens with its circuit already built on the virtual Arduino, so
+  it runs as it is. The circuit is part of the project and is saved with it.
 
 ## Control it from Claude (MCP)
 

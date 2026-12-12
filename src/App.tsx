@@ -347,6 +347,8 @@ export default function App() {
         setName(projectName);
         setProjectId(id);
         localStorage.setItem(PROJECT_KEY, id);
+        // A first start shows the starter program: its circuit comes ready-made, like an example's.
+        if (!autosave) wireForMe();
       } else {
         // The folder has projects but this window remembers none: open the newest.
         setProjects(list);
@@ -568,6 +570,13 @@ export default function App() {
     simBoard.setCircuit(c);
     setCircuit(c);
   };
+  /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Wire it for me" does. */
+  const wireForMe = () => {
+    const ws = editor.current?.workspace();
+    const c = autoCircuit(ws ? partsFromWorkspace(ws) : blockParts, simBoard.analogOffset);
+    agentSetCircuit(c);
+    return c;
+  };
   const listenToBoard = async () => {
     if (virtualNow.current || serialNow.current || !portRef.current) return;
     await serialOpen(portRef.current, 9600);
@@ -621,12 +630,7 @@ export default function App() {
     stopVirtual: () => powerVirtual(false),
     circuit: () => circuitNow.current,
     setCircuit: agentSetCircuit,
-    wireForMe: () => {
-      const ws = editor.current?.workspace();
-      const c = autoCircuit(ws ? partsFromWorkspace(ws) : blockParts, simBoard.analogOffset);
-      agentSetCircuit(c);
-      return c;
-    },
+    wireForMe,
     simBoard,
     serial: {
       read: serialLog.read,
@@ -789,7 +793,10 @@ export default function App() {
               }}
               onExample={(id) => {
                 const ex = examples.find((e) => e.id === id);
-                if (ex) createProject(ex.name, ex.workspace);
+                if (!ex) return;
+                // An example comes with its circuit built on the virtual Arduino, so it runs as it is.
+                createProject(ex.name, ex.workspace);
+                wireForMe();
               }}
               onRename={renameProject}
               onDelete={deleteProject}

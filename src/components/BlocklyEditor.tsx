@@ -1,31 +1,11 @@
 import { LocateFixed, Minus, Plus, Search, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Blockly, darkTheme, lightTheme } from '@/blockly';
-import {
-  buildSidebar,
-  loadCollapsed,
-  registerSectionHeaders,
-  saveCollapsed,
-  SIDEBAR_INDENT,
-  SIDEBAR_PADDING,
-  SIDEBAR_TOOLBAR,
-  SidebarFlyout,
-} from '@/blockly/sidebar';
+import { Blockly, darkTheme, lightTheme, toolbox } from '@/blockly';
+import { SIDEBAR_PADDING, SIDEBAR_TOOLBAR, SIDEBAR_WIDTH, SidebarFlyout, SidebarToolbox, searchResults } from '@/blockly/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-const SIDEBAR_KEY = 'diagrammatic.sidebar';
 const START_SCALE = 0.8;
-
-
-function loadSidebarPrefs(): { width: number | null } {
-  try {
-    const v = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? '{}');
-    return { width: typeof v.width === 'number' ? v.width : null };
-  } catch {
-    return { width: null };
-  }
-}
 
 export type BlocklyEditorHandle = {
   load: (json: object) => void;
@@ -76,34 +56,14 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  // Sidebar: search query, collapsed sections, and a counter bumped whenever
-  // variables change so the Variables section is rebuilt.
+  // Sidebar: the search query, and a counter bumped whenever variables change
+  // so that search results holding variable blocks are built again.
   const [query, setQuery] = useState('');
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [varsVersion, setVarsVersion] = useState(0);
-  const [fontVersion, setFontVersion] = useState(0);
-  const [sidebarWidth, setSidebarWidth] = useState(0);
-  const [prefs, setPrefs] = useState(loadSidebarPrefs);
   const search = useRef<HTMLInputElement>(null);
-  const flyout = () => (ws.current?.getFlyout() as SidebarFlyout | null) ?? null;
-
-  useEffect(() => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(prefs)), [prefs]);
-  useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
-
-  /** Drag the sidebar's right edge: wider leaves room to spare, narrower shrinks the blocks. Double-click to fit. */
-  function startResize(e: React.PointerEvent) {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = sidebarWidth;
-    const move = (ev: PointerEvent) =>
-      setPrefs((p) => ({ ...p, width: Math.round(Math.min(Math.max(startWidth + ev.clientX - startX, 0), 640)) }));
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  }
+  /** The panel of blocks is showing search results, not a category. */
+  const showingResults = useRef(false);
+  const panel = () => (ws.current?.getToolbox()?.getFlyout() as SidebarFlyout | null | undefined) ?? null;
 
   useImperativeHandle(ref, () => ({
     load(json) {
@@ -125,8 +85,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   useEffect(() => {
     if (!host.current) return;
     const workspace = Blockly.inject(host.current, {
-      plugins: { flyoutsVerticalToolbox: SidebarFlyout },
-      toolbox: { kind: 'flyoutToolbox', contents: [{ kind: 'sep', gap: 1 }] },
+      plugins: { toolbox: SidebarToolbox, flyoutsVerticalToolbox: SidebarFlyout },
+      toolbox: toolbox as unknown as Blockly.utils.toolbox.ToolboxDefinition,
       renderer: 'zelos',
       theme: dark ? darkTheme : lightTheme,
       trashcan: false,
@@ -140,24 +100,26 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     ws.current = workspace;
     /** The person has scrolled, zoomed or changed the blocks since they were put on screen. */
     let touched = false;
-    const sidebar = workspace.getFlyout() as SidebarFlyout;
-    sidebar.onWidthChange = setSidebarWidth;
-    sidebar.setFixedWidth(prefs.width);
+    const sidebar = workspace.getToolbox()?.getFlyout() as SidebarFlyout;
+    // The panel closed (a block was dragged out, the canvas was clicked): the search
+    // that filled it is over too.
+    sidebar.onHidden = () => {
+      if (!showingResults.current) return;
+      showingResults.current = false;
+      setQuery('');
+    };
 
     Blockly.serialization.workspaces.load(initial, workspace);
     centerBlocks(workspace);
-    registerSectionHeaders(workspace, (name) =>
-      setCollapsed((prev) => {
-        const next = new Set(prev);
-        if (!next.delete(name)) next.add(name);
-        saveCollapsed(next);
-        return next;
-      }),
-    );
     // Grey out blocks that aren't inside "when Arduino starts" or "forever".
     workspace.addChangeListener(Blockly.Events.disableOrphans);
     workspace.addChangeListener((e: Blockly.Events.Abstract) => {
       if (!e.isUiEvent || (e.type === Blockly.Events.VIEWPORT_CHANGE && movedSinceCentred(workspace))) touched = true;
+      // A category was picked while search results were showing: its blocks replace them.
+      if (e.type === Blockly.Events.TOOLBOX_ITEM_SELECT && (e as Blockly.Events.ToolboxItemSelect).newItem && showingResults.current) {
+        showingResults.current = false;
+        setQuery('');
+      }
       if (e.isUiEvent) return;
       if (e.type === Blockly.Events.VAR_CREATE || e.type === Blockly.Events.VAR_DELETE || e.type === Blockly.Events.VAR_RENAME)
         setVarsVersion((v) => v + 1);
@@ -174,8 +136,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         if (ws.current !== workspace) return;
         for (const block of workspace.getAllBlocks(false))
           for (const input of block.inputList) for (const field of input.fieldRow) field.forceRerender();
-        sidebar.refit();
-        setFontVersion((v) => v + 1);
+        workspace.getToolbox()?.refreshSelection();
         // The blocks changed size a little: put them back in the middle, unless they've been moved already.
         if (!touched) centerBlocks(workspace);
       });
@@ -196,26 +157,39 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     ws.current?.setTheme(dark ? darkTheme : lightTheme);
   }, [dark]);
 
-  useEffect(() => {
+  /** Fill the panel with the blocks that match the search. */
+  function showResults() {
     const workspace = ws.current;
-    if (!workspace) return;
-    workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
-  }, [query, collapsed, varsVersion, fontVersion]);
+    if (!workspace || !query.trim()) return;
+    workspace.getToolbox()?.clearSelection();
+    showingResults.current = true;
+    panel()?.show(searchResults(workspace, query));
+    panel()?.scrollToStart();
+  }
 
-  // The sidebar's own toolbar, above the blocks: one flat row that is the search
-  // field, with collapse / expand all at its end. Its icon starts where the
-  // blocks do, and its bottom edge is the only line between it and the blocks.
+  useEffect(() => {
+    if (query.trim()) showResults();
+    else if (showingResults.current) {
+      showingResults.current = false;
+      panel()?.hide();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, varsVersion]);
+
+  // The search row, above the categories: one flat row whose icon starts where
+  // the categories' dots do. Its bottom edge is the only line between the two.
   const toolbar = (
     <div
-      className="absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-b-ring has-[input:focus]:text-foreground"
-      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING }}
+      className="absolute top-0 left-0 z-[80] flex items-center gap-0.5 border-r border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-b-ring has-[input:focus]:text-foreground"
+      style={{ width: SIDEBAR_WIDTH, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING }}
     >
-      <label className="flex h-full min-w-0 flex-1 cursor-text items-center" style={{ gap: SIDEBAR_INDENT - 14 }}>
+      <label className="flex h-full min-w-0 flex-1 cursor-text items-center gap-1.5">
         <Search className="size-3.5 shrink-0 transition-colors" />
         <input
           ref={search}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onFocus={showResults}
           onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
           placeholder="Search blocks"
           aria-label="Search blocks"
@@ -234,17 +208,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     <>
       <div ref={host} className="absolute inset-0" />
       {toolbar}
-      {/* The sidebar's right edge: the one line between it and the canvas, and the
-          handle to drag it wider. */}
-      <div
-        onPointerDown={startResize}
-        onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
-        title="Drag to resize. Double-click to fit the blocks."
-        className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
-        style={{ left: sidebarWidth - 4 }}
-      >
-        <div className="mx-auto h-full w-px bg-border transition-colors group-hover:bg-ring" />
-      </div>
       {/* Zoom buttons, smaller than Blockly's own. */}
       <div className="absolute right-4 bottom-5 z-20 flex flex-col items-center gap-0.5 rounded-md border bg-background/90 p-0.5 backdrop-blur">
         <ZoomButton label="Zoom in" onClick={() => ws.current?.zoomCenter(1)}>

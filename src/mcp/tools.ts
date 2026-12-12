@@ -311,12 +311,14 @@ export const TOOLS: Tool[] = [
   {
     name: 'load_example',
     title: 'Open an example',
-    description: 'Opens an example (see list_examples) as a new project with an empty circuit. The project that was open is kept, saved, in the project list.',
+    description: 'Opens an example (see list_examples) as a new project, with its circuit already built on the virtual Arduino. The project that was open is kept, saved, in the project list.',
     inputSchema: obj({ id: { type: 'string' } }, ['id']),
     annotations: { destructiveHint: true, openWorldHint: false },
     run: (args, app) => {
       const ex = examples.find((e) => e.id === args.id) ?? fail(`No example "${args.id}". Try: ${examples.map((e) => e.id).join(', ')}.`);
       app.loadBlocks(ex.workspace, ex.name, { parts: [], wires: [] }, true);
+      // Examples come wired, so they run on the virtual Arduino as they are.
+      app.wireForMe();
       return { ok: true, name: ex.name, code: codeOf(app.workspace()) };
     },
   },

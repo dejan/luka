@@ -126,61 +126,106 @@ pattern[id^='blocklyGridPattern'] line {
   display: none;
 }
 
-/* Block sidebar (an always-open flyout, see blockly/sidebar.ts). It has no
-   outline of its own: the ribbon, the search row and the divider on its right
-   edge (BlocklyEditor.tsx) each draw one border, so no line is drawn twice.
-   Section headers are flyout buttons dressed as plain text rows. */
+/* Block sidebar (see blockly/sidebar.ts): a list of categories, each a dot in
+   the colour of its blocks and a name. Blockly's own stylesheet comes first in
+   the page, so these rules win over it without needing more weight. */
+.blocklyToolbox {
+  padding: 8px;
+  border-right: 1px solid var(--border);
+  scrollbar-width: none;
+}
+.blocklyToolboxCategoryGroup {
+  flex-wrap: nowrap;
+  gap: 1px;
+}
+.blocklyToolboxCategory {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  margin: 0;
+  /* Blockly sets the left padding on the row itself, for nesting. */
+  padding: 0 8px !important;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+.blocklyTreeRowContentContainer {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+.blocklyToolboxCategoryIcon {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--category);
+  visibility: visible;
+}
+.blocklyToolboxCategoryLabel {
+  overflow: hidden;
+  padding: 0;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font: 500 13px var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.blocklyToolboxCategory:not(.blocklyToolboxSelected):hover {
+  background-color: var(--muted);
+}
+.blocklyToolboxCategory:hover .blocklyToolboxCategoryLabel,
+.blocklyToolboxSelected .blocklyToolboxCategoryLabel {
+  color: var(--foreground);
+}
+/* The picked category is tinted with its own colour. */
+.blocklyToolboxSelected {
+  background-color: color-mix(in oklab, var(--category) 16%, transparent);
+}
+/* A line between the things on the board and the programming blocks. */
+.blocklyTreeSeparator {
+  height: 1px;
+  margin: 7px 8px;
+  border: 0;
+  background: var(--border);
+}
+
+/* The panel of blocks that opens beside the list, over the canvas: one line on
+   its right edge, and a soft shadow so it reads as lying on top. */
 .blocklyFlyoutBackground {
   stroke: none;
 }
-.sidebarHeader {
-  cursor: pointer;
+.blocklyToolboxFlyout {
+  box-shadow:
+    1px 0 0 var(--border),
+    12px 0 24px -16px rgb(0 0 0 / 0.25);
 }
-.sidebarHeader .blocklyFlyoutButtonBackground,
-.sidebarHeader .blocklyFlyoutButtonShadow {
-  fill: transparent !important;
-  stroke: none !important;
-}
-.sidebarHeader:hover .blocklyFlyoutButtonBackground {
-  fill: var(--muted) !important;
-}
-.sidebarHeader .blocklyText,
-.sidebarEmpty .blocklyFlyoutLabelText {
+/* A category's name over its blocks, in search results. */
+.sidebarLabel .blocklyFlyoutLabelText {
   fill: var(--muted-foreground) !important;
   font-family: var(--font-sans) !important;
-  /* 13px on screen: the sidebar is drawn at --sidebar-scale (set from SIDEBAR_SCALE). */
-  font-size: calc(13px / var(--sidebar-scale, 0.7)) !important;
+  /* 12px on screen: the panel is drawn at --sidebar-scale (set from SIDEBAR_SCALE). */
+  font-size: calc(12px / var(--sidebar-scale, 0.7)) !important;
   font-weight: 500 !important;
 }
-.sidebarHeader:hover .blocklyText {
-  fill: var(--foreground) !important;
-}
-.sidebarChevron {
-  fill: none;
-  stroke: var(--muted-foreground);
-  stroke-width: 1.5px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.sidebarHeader:hover .sidebarChevron {
-  stroke: var(--foreground);
-}
 /* Other buttons in the sidebar ("Create variable…") look like the app's outline buttons. */
-.blocklyFlyoutButton:not(.sidebarHeader) {
+.blocklyFlyoutButton:not(.blocklyFlyoutLabel) {
   cursor: pointer;
 }
-.blocklyFlyoutButton:not(.sidebarHeader) .blocklyFlyoutButtonShadow {
+.blocklyFlyoutButton:not(.blocklyFlyoutLabel) .blocklyFlyoutButtonShadow {
   display: none;
 }
-.blocklyFlyoutButton:not(.sidebarHeader) .blocklyFlyoutButtonBackground {
+.blocklyFlyoutButton:not(.blocklyFlyoutLabel) .blocklyFlyoutButtonBackground {
   fill: var(--background) !important;
   stroke: var(--input) !important;
   stroke-width: calc(1px / var(--sidebar-scale, 0.7));
 }
-.blocklyFlyoutButton:not(.sidebarHeader):hover .blocklyFlyoutButtonBackground {
+.blocklyFlyoutButton:not(.blocklyFlyoutLabel):hover .blocklyFlyoutButtonBackground {
   fill: var(--muted) !important;
 }
-.blocklyFlyoutButton:not(.sidebarHeader) .blocklyText {
+.blocklyFlyoutButton:not(.blocklyFlyoutLabel) .blocklyText {
   fill: var(--foreground) !important;
   font-family: var(--font-sans) !important;
   font-size: calc(12px / var(--sidebar-scale, 0.7)) !important;
