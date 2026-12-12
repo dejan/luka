@@ -12,13 +12,15 @@ type Props = {
   disabled?: boolean;
   /** The program is on its way to the board: pulses run along the cable. */
   uploading?: boolean;
+  /** The Upload button, shown under the board. */
+  action?: React.ReactNode;
 };
 
 /**
  * A real Arduino, drawn with its USB cable plugged in or pulled out. Like the
  * virtual one it stands upright, USB socket at the top, to suit the tall panel.
  */
-export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading }: Props) {
+export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading, action }: Props) {
   const plugged = !!port;
   // Drawn in the Uno's own coordinates (board lying on its side, USB socket on
   // the left) and turned upright as a whole. The plug's end sits in the socket
@@ -70,6 +72,7 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
           {disabled ? 'Real boards need the desktop app' : sending ? `Uploading to the ${boardName ?? 'Arduino'}…` : plugged ? `${boardName ?? 'Arduino'} connected` : 'No Arduino plugged in'}
         </div>
         <div className="text-xs text-muted-foreground">{plugged ? port : 'Plug it in with the USB cable.'}</div>
+        {action && <div className="mt-3">{action}</div>}
         {!plugged && !disabled && (
           <Button variant="ghost" size="sm" className="mt-1 h-7 text-xs" onClick={rescan}>
             <RefreshCw className={cn(scanning && 'animate-spin')} /> Look again

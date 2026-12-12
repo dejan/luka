@@ -9,8 +9,6 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
   RefreshCw,
   Save,
   Sun,
@@ -65,7 +63,6 @@ import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } 
 import { useSimSound } from '@/sim/sound';
 
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
-const PANEL_KEY = 'diagrammatic.device.panel';
 const SIDEBAR_HIDDEN_KEY = 'diagrammatic.sidebar.hidden';
 const DEVICE_KEY = 'diagrammatic.device';
 const DEVICE_SPLIT_KEY = 'diagrammatic.device.split';
@@ -137,8 +134,6 @@ export default function App() {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== 'closed');
-  useEffect(() => localStorage.setItem(PANEL_KEY, panelOpen ? 'open' : 'closed'), [panelOpen]);
   const [serialConnected, setSerialConnected] = useState(false);
   const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
   useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
@@ -532,7 +527,7 @@ export default function App() {
     />
   );
 
-  // The device picker: at the top of the device panel, or in the window bar while the panel is hidden.
+  // The device picker, at the top of the device panel.
   const devicePicker = (
               <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -621,10 +616,10 @@ export default function App() {
   );
 
   // Upload: always at the right end of the window bar, above the blocks and code.
-  const uploadButton = (
+  const uploadButton = (className: string) => (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button onClick={run} disabled={busy} size="sm" className="h-7 min-w-20">
+                <Button onClick={run} disabled={busy} size="sm" className={className}>
                   {busy ? <Loader2 className="animate-spin" /> : <Upload className="size-3.5" />}
                   {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Upload'}
                 </Button>
@@ -679,13 +674,8 @@ export default function App() {
             </div>
           </div>
           <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
-            {!panelOpen && devicePicker}
-            {uploadButton}
-            {!panelOpen && (
-              <IconButton label="Show device panel" className="size-7" onClick={() => setPanelOpen(true)}>
-                <PanelRightOpen />
-              </IconButton>
-            )}
+            {/* For a real board, Upload sits under its drawing in the device panel. */}
+            {virtual && uploadButton('h-7 min-w-20')}
           </div>
         </header>
 
@@ -755,21 +745,16 @@ export default function App() {
         </div>
       </div>
 
-      {/* ── Device panel, full height: the board on top, its messages below.
-          Kept mounted while hidden so the serial connection and text stay. */}
+      {/* ── Device panel, full height: the board on top, its messages below. */}
       <div
-        hidden={!panelOpen}
         onPointerDown={startResize}
         className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
       />
-      <aside hidden={!panelOpen} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
+      <aside style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
         <div data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          <IconButton label="Hide device panel" className="size-7" onClick={() => setPanelOpen(false)}>
-            <PanelRightClose />
-          </IconButton>
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
@@ -790,6 +775,7 @@ export default function App() {
                 rescan={refreshPorts}
                 disabled={!isDesktop}
                 uploading={status.kind === 'busy' && status.step === 'upload'}
+                action={uploadButton('h-8 min-w-32')}
               />
             )}
           </div>
