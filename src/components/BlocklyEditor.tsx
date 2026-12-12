@@ -9,7 +9,6 @@ import {
   sectionNames,
   SIDEBAR_INDENT,
   SIDEBAR_PADDING,
-  SIDEBAR_SCALE,
   SIDEBAR_TOOLBAR,
   SidebarFlyout,
 } from '@/blockly/sidebar';
@@ -83,7 +82,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     setCollapsed(next);
   }
 
-  /** Drag the sidebar's right edge to widen it (it never gets narrower than its blocks); double-click to fit. */
+  /** Drag the sidebar's right edge: wider leaves room to spare, narrower shrinks the blocks. Double-click to fit. */
   function startResize(e: React.PointerEvent) {
     e.preventDefault();
     const startX = e.clientX;
@@ -117,8 +116,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
 
   useEffect(() => {
     if (!host.current) return;
-    // The stylesheet sizes the sidebar's section names from this (see index.css).
-    host.current.style.setProperty('--sidebar-scale', String(SIDEBAR_SCALE));
     const workspace = Blockly.inject(host.current, {
       plugins: { flyoutsVerticalToolbox: SidebarFlyout },
       toolbox: { kind: 'flyoutToolbox', contents: [{ kind: 'sep', gap: 1 }] },
@@ -248,7 +245,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         <div
           onPointerDown={startResize}
           onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
-          title="Drag to widen. Double-click to fit the blocks."
+          title="Drag to resize. Double-click to fit the blocks."
           className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
           style={{ left: sidebarWidth - 4 }}
         >
