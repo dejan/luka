@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react';
+import { Check, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Uno, VIEW_TURN, viewBox } from '@/sim/draw';
@@ -12,6 +12,8 @@ type Props = {
   disabled?: boolean;
   /** The program is on its way to the board: pulses run along the cable. */
   uploading?: boolean;
+  /** The upload just finished: said here for a few seconds. */
+  uploaded?: boolean;
   /** The Upload button, shown under the board. */
   action?: React.ReactNode;
 };
@@ -20,7 +22,7 @@ type Props = {
  * A real Arduino, drawn with its USB cable plugged in or pulled out. Like the
  * virtual one it stands upright, USB socket at the top, to suit the tall panel.
  */
-export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading, action }: Props) {
+export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading, uploaded, action }: Props) {
   const plugged = !!port;
   // Drawn in the Uno's own coordinates (board lying on its side, USB socket on
   // the left) and turned upright as a whole. The plug's end sits in the socket
@@ -29,6 +31,7 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
   const cable = `M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 3.4} 3.6, -8 3.9`;
   const area = viewBox({ x: -7.4, y: -0.6, w: 14.8, h: 6.6 });
   const sending = plugged && uploading;
+  const done = plugged && uploaded && !sending;
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-6">
       <svg viewBox={`${area.x} ${area.y} ${area.w} ${area.h}`} className="min-h-0 w-full max-w-xs flex-1" style={{ maxHeight: 460 }} aria-hidden>
@@ -68,8 +71,18 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
       </svg>
       <div className="flex flex-col items-center gap-1 text-center">
         <div className="flex items-center gap-1.5 text-[13px] font-medium">
-          <span className={cn('size-1.5 rounded-full', plugged ? 'bg-success' : 'bg-muted-foreground/40')} />
-          {disabled ? 'Real boards need the desktop app' : sending ? `Uploading to the ${boardName ?? 'Arduino'}…` : plugged ? `${boardName ?? 'Arduino'} connected` : 'No Arduino plugged in'}
+          {done ? <Check className="size-3.5 text-success" strokeWidth={3} /> : <span className={cn('size-1.5 rounded-full', plugged ? 'bg-success' : 'bg-muted-foreground/40')} />}
+          <span role="status">
+            {disabled
+              ? 'Real boards need the desktop app'
+              : sending
+                ? `Uploading to the ${boardName ?? 'Arduino'}…`
+                : done
+                  ? 'Uploaded. Your program is running.'
+                  : plugged
+                    ? `${boardName ?? 'Arduino'} connected`
+                    : 'No Arduino plugged in'}
+          </span>
         </div>
         <div className="text-xs text-muted-foreground">{plugged ? port : 'Plug it in with the USB cable.'}</div>
         {action && <div className="mt-3">{action}</div>}

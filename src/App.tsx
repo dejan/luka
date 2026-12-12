@@ -12,7 +12,8 @@ import {
   RefreshCw,
   Save,
   Sun,
-  Upload,
+  Play,
+  Usb,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -146,6 +147,9 @@ export default function App() {
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
   const busyRef = useRef(false);
+  /** The last upload to the real board just finished: said under its drawing for a few seconds. */
+  const [uploaded, setUploaded] = useState(false);
+  const uploadedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // ── Code generation + autosave ────────────────────────────────────
   // The workspace as last loaded or saved; "dirty" means it differs from this.
@@ -292,8 +296,8 @@ export default function App() {
     });
     runner.current = r;
     setRunning(true);
-    setStatus({ kind: 'success', message: 'Your program is running on the virtual Arduino.' });
-    setTimeout(() => setStatus((s) => (s.kind === 'success' ? { kind: 'idle' } : s)), 2000);
+    // No "it's running" message: the power switch lights up and the board comes alive.
+    setStatus({ kind: 'idle' });
     r.runProgram(ws)
       .catch((e) => {
         if (runner.current === r) setStatus({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -326,6 +330,7 @@ export default function App() {
     let outcome: UploadOutcome;
     const ws = editor.current?.workspace();
     const sketch = ws ? arduinoGenerator.generateSketch(ws) : code;
+    setUploaded(false);
     setStatus({ kind: 'busy', step: 'check', message: 'Checking your program…' });
 
     // Look again right before uploading, in case the board was just plugged in.
@@ -357,7 +362,11 @@ export default function App() {
         outcome = { ok: true, message: 'The program compiled, but no board is plugged in, so nothing was uploaded.', log: lines };
       } else {
         const message = `Done. Your program is running on the ${boardName}.`;
-        setStatus({ kind: 'success', message });
+        // Said under the board in the device panel, not in a message over the blocks.
+        setStatus({ kind: 'idle' });
+        setUploaded(true);
+        clearTimeout(uploadedTimer.current);
+        uploadedTimer.current = setTimeout(() => setUploaded(false), 6000);
         outcome = { ok: true, message, log: lines };
       }
     } catch (e) {
@@ -622,24 +631,11 @@ export default function App() {
 
   // Upload: always at the right end of the window bar, above the blocks and code.
   const uploadButton = (className: string) => (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button onClick={run} disabled={busy} size="sm" className={className}>
-                  {busy ? <Loader2 className="animate-spin" /> : <Upload className="size-3.5" />}
-                  {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Upload'}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {virtual
-                  ? running
-                    ? 'Start the program again on the virtual Arduino'
-                    : 'Run the program on the virtual Arduino'
-                  : selectedPort
-                    ? `Check the program and put it on the ${boardName}`
-                    : 'Check the program'}{' '}
-                (Ctrl+Enter)
-              </TooltipContent>
-            </Tooltip>
+    <Button onClick={run} disabled={busy} size="sm" className={className}>
+      {/* Over the USB cable to a real board; the virtual one just starts. */}
+      {busy ? <Loader2 className="animate-spin" /> : virtual ? <Play className="size-3.5" /> : <Usb className="size-3.5" />}
+      {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Upload program'}
+    </Button>
   );
 
   return (
@@ -680,7 +676,7 @@ export default function App() {
           </div>
           <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
             {/* For a real board, Upload sits under its drawing in the device panel. */}
-            {virtual && uploadButton('h-7 min-w-20')}
+            {virtual && uploadButton('h-7 min-w-32')}
           </div>
         </header>
 
@@ -780,7 +776,8 @@ export default function App() {
                 rescan={refreshPorts}
                 disabled={!isDesktop}
                 uploading={status.kind === 'busy' && status.step === 'upload'}
-                action={selectedPort ? uploadButton('h-8 min-w-32') : undefined}
+                uploaded={uploaded}
+                action={selectedPort ? uploadButton('h-8 min-w-36') : undefined}
               />
             )}
           </div>
