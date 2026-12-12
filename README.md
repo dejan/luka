@@ -30,11 +30,12 @@ bundled with the app.
   both can be edited. The 2D / 3D switch, the buzzer's sound and the power
   switch are at the top right of the device panel.
   Double-click the empty desk to bring the whole board back into view.
-- The **block list** on the left is a list of categories, each with a dot in
-  the colour of its blocks. Click one and its blocks open beside it, over the
-  canvas; they close again once you drag a block out or click the canvas.
-  Typing in the search box above the list shows the matching blocks from every
-  category. Drag a block back onto the list to delete it.
+- The **block list** on the left shows every category with its blocks under
+  its name. Each category has an icon in the colour of its blocks; click a
+  name to fold its blocks away. The search box above filters the blocks. The
+  list can be dragged wider, or narrower: its blocks then shrink to fit
+  (double-click its edge to go back to the usual size). Drag a block back onto
+  the list to delete it.
 - **Projects** save themselves: there is no Save or Open. The name at the top
   is a list of all your projects; pick one to switch to it, or make a new one,
   rename or delete the open one from the same list. They are kept as `.diagram`

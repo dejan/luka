@@ -96,8 +96,6 @@ export const toolbox = {
         block('pin_analog_read'),
       ],
     },
-    // Above: what's on the board. Below: the programming blocks.
-    { kind: 'sep' },
     {
       kind: 'category',
       name: 'Loops',
