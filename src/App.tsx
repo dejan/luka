@@ -10,14 +10,12 @@ import {
   PanelLeftOpen,
   RefreshCw,
   Sun,
-  Play,
   Usb,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
-import { CodeDrawer } from '@/components/CodeDrawer';
 import { CodePanel } from '@/components/CodePanel';
 import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
@@ -75,6 +73,7 @@ const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 const DEVICE_SPLIT = 0.8;
 const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
+const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** Width of the icon ribbon on the far left. */
 const RIBBON = 44;
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
@@ -129,6 +128,9 @@ export default function App() {
   const [blockParts, setBlockParts] = useState<Part[]>([]);
   const runner = useRef<BlockRunner | null>(null);
   const [running, setRunning] = useState(false);
+  /** The virtual Arduino's power switch. While it's on, the board runs the blocks as they are, live. */
+  const [power, setPower] = useState(() => localStorage.getItem(SIM_POWER_KEY) !== 'off');
+  useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
   const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
@@ -393,13 +395,40 @@ export default function App() {
       });
   }
   useEffect(() => () => runner.current?.stop(), []);
+
+  // The virtual Arduino is live: there is nothing to upload. While its power is
+  // on it runs the blocks, and starts again from the top a moment after they
+  // change (or another project is opened).
+  const liveKey = `${projectId}\n${code}`;
+  const liveKeyNow = useRef(liveKey);
+  liveKeyNow.current = liveKey;
+  /** The program the board was last started with. */
+  const startedKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!virtual || !power || !code) return;
+    if (runner.current && startedKey.current === liveKey) return;
+    const id = setTimeout(() => {
+      startedKey.current = liveKey;
+      runVirtual();
+    }, 300);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [virtual, power, liveKey]);
+  function powerVirtual(on: boolean) {
+    setPower(on);
+    if (on) {
+      startedKey.current = liveKeyNow.current;
+      runVirtual();
+    } else stopVirtual();
+  }
   // Messages typed in the message box go to the virtual Arduino.
   useEffect(() => onSimInput((text) => simBoard.sendSerial(text)), [simBoard]);
 
   async function run(): Promise<UploadOutcome> {
     if (busyRef.current) return { ok: false, message: 'An upload is already going on. Try again when it is done.' };
     if (virtual) {
-      runVirtual();
+      // Nothing to upload: switch it on, from the start.
+      powerVirtual(true);
       return { ok: true, message: 'The program is running on the virtual Arduino.' };
     }
     if (!isDesktop) {
@@ -589,7 +618,7 @@ export default function App() {
       }
     },
     upload: () => runRef.current(),
-    stopVirtual,
+    stopVirtual: () => powerVirtual(false),
     circuit: () => circuitNow.current,
     setCircuit: agentSetCircuit,
     wireForMe: () => {
@@ -725,8 +754,7 @@ export default function App() {
   // Upload: always at the right end of the window bar, above the blocks and code.
   const uploadButton = (className: string) => (
     <Button onClick={run} disabled={busy} size="sm" className={className}>
-      {/* Over the USB cable to a real board; the virtual one just starts. */}
-      {busy ? <Loader2 className="animate-spin" /> : virtual ? <Play className="size-3.5" /> : <Usb className="size-3.5" />}
+      {busy ? <Loader2 className="animate-spin" /> : <Usb className="size-3.5" />}
       {status.kind === 'busy' ? (status.step === 'upload' ? 'Uploading…' : 'Checking…') : 'Upload program'}
     </Button>
   );
@@ -753,8 +781,9 @@ export default function App() {
               </IconButton>
             )}
           </div>
-          {/* The project switcher. */}
-          <div data-tauri-drag-region className="flex items-center pl-1.5">
+          {/* The project switcher, in the middle of the bar. A real board's Upload sits under its
+              drawing in the device panel and the virtual one runs live, so nothing else is here. */}
+          <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center px-1.5">
             <ProjectMenu
               name={name}
               currentId={projectId}
@@ -774,10 +803,6 @@ export default function App() {
               onRename={renameProject}
               onDelete={deleteProject}
             />
-          </div>
-          <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1 pr-1.5">
-            {/* For a real board, Upload sits under its drawing in the device panel. */}
-            {virtual && uploadButton('h-7 min-w-32')}
           </div>
         </header>
 
@@ -815,7 +840,7 @@ export default function App() {
             </IconButton>
           </nav>
 
-          {/* ── Blocks, with the code drawer underneath ─────────────── */}
+          {/* ── The blocks, or the code they make ───────────────────── */}
           <main className="relative flex min-w-0 flex-1 flex-col">
             <div className="relative min-h-0 flex-1">
               {/* The blocks stay where they are under the code view, so nothing has to be laid out again. */}
@@ -840,7 +865,6 @@ export default function App() {
                 onDismiss={() => setStatus({ kind: 'idle' })}
               />
             </div>
-            {view === 'blocks' && <CodeDrawer code={code} />}
           </main>
         </div>
       </div>
@@ -862,8 +886,8 @@ export default function App() {
               <SimulatorView
                 ed={simEditor}
                 dark={dark}
-                running={running}
-                onPower={(on) => (on ? runVirtual() : stopVirtual())}
+                running={power}
+                onPower={powerVirtual}
                 sound={simSound}
                 setSound={setSimSound}
               />
