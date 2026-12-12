@@ -12,6 +12,10 @@ bundled with the app.
   (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by
   hand from the menu at the top of the device panel. With nothing plugged in, Upload just
   checks the program.
+- **Board info**: the **Board** tab under the device shows what the chosen
+  board has: its chip, its memory (program, variables, EEPROM) and its pins.
+  After an upload to a real board it also shows how much of the program and
+  variable memory your program takes.
 - **Virtual Arduino**: pick "Virtual Arduino Uno" in the device menu and a 2D
   Uno with a breadboard opens next to the blocks. Build the circuit yourself
   (parts, resistors and wires) or press "Wire it for me", then Upload runs the

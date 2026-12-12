@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodeDrawer } from '@/components/CodeDrawer';
+import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
@@ -49,6 +50,7 @@ import {
   serialOpen,
   serialWrite,
 } from '@/lib/backend';
+import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { explainFailure } from '@/lib/messages';
 import { fileNameFor, nameFromPath, parseProject, serializeProject } from '@/lib/project';
 import { SimBoard } from '@/sim/board';
@@ -127,7 +129,9 @@ export default function App() {
   useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
   /** The tab under the device view. Parts (virtual Arduino only) comes first. */
-  const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial'>(() => (virtual ? 'parts' : 'serial'));
+  const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial' | 'board'>(() => (virtual ? 'parts' : 'serial'));
+  /** How much of the real board's memory the last compiled program took. */
+  const [memory, setMemory] = useState<(MemoryUse & { fqbn: string }) | null>(null);
 
 
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
@@ -344,6 +348,8 @@ export default function App() {
           setStatus({ kind: 'busy', step: 'upload', message: `Sending it to the ${boardName}…` });
         }
       });
+      const use = result.success ? parseMemoryUse(`${result.output}\n${lines.join('\n')}`) : null;
+      if (use) setMemory({ ...use, fqbn: board });
       if (!result.success) {
         const message = explainFailure(result.output);
         setStatus({ kind: 'error', message });
@@ -510,17 +516,18 @@ export default function App() {
   });
   /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
   const showMessages = virtual || !!selectedPort || serialConnected;
-  /** The open tab. A real board only has Serial; Controls is there while the circuit has something to press or turn. */
-  const tab = !virtual ? 'serial' : bottomTab === 'controls' && !simEditor.hasControls ? 'parts' : bottomTab;
+  /** The open tab. A real board has Serial and Board; Controls is there while the circuit has something to press or turn. */
+  const tab = bottomTab === 'board' ? 'board' : !virtual ? 'serial' : bottomTab === 'controls' && !simEditor.hasControls ? 'parts' : bottomTab;
 
   const bottomTabs = (
     <PanelTabs
       value={tab}
       onChange={setBottomTab}
       tabs={[
-        { id: 'parts', label: 'Parts', dot: simEditor.issues.length > 0 },
-        ...(simEditor.hasControls ? [{ id: 'controls' as const, label: 'Controls' }] : []),
+        ...(virtual ? [{ id: 'parts' as const, label: 'Parts', dot: simEditor.issues.length > 0 }] : []),
+        ...(virtual && simEditor.hasControls ? [{ id: 'controls' as const, label: 'Controls' }] : []),
         { id: 'serial', label: 'Serial' },
+        { id: 'board', label: 'Board' },
       ]}
     />
   );
@@ -791,7 +798,7 @@ export default function App() {
             onPointerDown={startSplitResize}
             className="relative h-px shrink-0 cursor-row-resize bg-border transition-colors before:absolute before:inset-x-0 before:-my-1 before:h-2 hover:bg-ring"
           />
-          {virtual && tab !== 'serial' && (
+          {showMessages && tab !== 'serial' && (
             <div className="flex min-h-0 flex-1 flex-col">
               <PanelBar>
                 {bottomTabs}
@@ -799,14 +806,25 @@ export default function App() {
                 {tab === 'parts' && <PartsActions ed={simEditor} />}
               </PanelBar>
               <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
-                {tab === 'parts' ? <PartsPanel ed={simEditor} /> : <ControlsPanel ed={simEditor} />}
+                {tab === 'parts' ? (
+                  <PartsPanel ed={simEditor} />
+                ) : tab === 'controls' ? (
+                  <ControlsPanel ed={simEditor} />
+                ) : (
+                  <BoardInfo
+                    name={virtual ? 'Virtual Arduino Uno' : boardName}
+                    fqbn={virtual ? BOARDS[0].fqbn : board}
+                    usage={!virtual && memory?.fqbn === board ? memory : null}
+                    real={!virtual}
+                  />
+                )}
               </div>
             </div>
           )}
           {/* Only with a board to talk to; kept mounted so the text stays. */}
           <div className="min-h-0 flex-1" hidden={!showMessages || tab !== 'serial'}>
             <Messages
-              tabs={virtual ? bottomTabs : undefined}
+              tabs={bottomTabs}
               port={port}
               connected={serialConnected}
               setConnected={setSerialConnected}
