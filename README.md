@@ -16,7 +16,13 @@ bundled with the app.
   Uno with a breadboard opens next to the blocks. Build the circuit yourself
   (parts, resistors and wires) or press "Wire it for me", then Upload runs the
   program on it. Press buttons, turn knobs and use the remote; hints explain
-  wiring mistakes. The circuit is saved in the project file.
+  wiring mistakes. The circuit is saved in the project file. The same circuit
+  can be shown three ways: from above (2D, the board standing upright), in
+  isometric 3D, or as a **schematic** drawn from the circuit, where pointing at
+  a wire, pin or power symbol lights up everything joined to it. The schematic
+  is read-only.
+- The **block sidebar** can be dragged wider, or narrower: its blocks then
+  shrink to fit. Double-click its edge to go back to the usual size.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
   also autosaved.
 - **Examples** for the starter kit: Blink, Traffic light, Fade an LED, Button and LED,

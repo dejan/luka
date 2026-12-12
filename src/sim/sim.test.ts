@@ -5,6 +5,7 @@ import { autoCircuit } from './autowire';
 import { SimBoard } from './board';
 import { type Circuit, type CircuitPart, holeRef, legHoles } from './circuit';
 import { partsFromWorkspace, SENSOR_DEFAULTS } from './parts';
+import { layoutSchematic, netlist } from './schematic';
 
 function exampleWorkspace(id: string) {
   const ws = new Blockly.Workspace();
@@ -239,5 +240,51 @@ describe('messages from the computer', () => {
     runner.stop();
     await run;
     expect(printed).toEqual(['Type on or off\n', 'You said: on\n', 'You said: off\n']);
+  });
+});
+
+describe('schematic', () => {
+  test('a traffic light LED hangs off its pin, through a resistor, to ground', () => {
+    const { circuit } = wiredBoard('traffic');
+    const nets = netlist(circuit);
+    const leds = circuit.parts.filter((p) => p.kind === 'led');
+    expect(leds.length).toBe(3);
+    for (const led of leds) {
+      const plus = nets.find((n) => n.terms.some((t) => t.part === led.id && t.term === '+'))!;
+      expect(plus.kind).toBe('signal');
+      expect(plus.pins.length).toBe(1);
+    }
+    // Every LED's other leg reaches ground through its own resistor.
+    const ground = nets.find((n) => n.kind === 'GND')!;
+    expect(ground.terms.filter((t) => t.part.startsWith('resistor')).length + ground.terms.filter((t) => t.part.startsWith('led')).length).toBe(3);
+    expect(nets.filter((n) => n.kind === 'signal').map((n) => n.name)).toContain('pin 2');
+  });
+
+  test("a button's four legs are two terminals, and it shares pin 2 with its pull-down resistor", () => {
+    const { circuit } = wiredBoard('button');
+    const nets = netlist(circuit);
+    const button = find(circuit, 'button');
+    const onButton = nets.filter((n) => n.terms.some((t) => t.part === button.id));
+    expect(onButton.flatMap((n) => n.terms.filter((t) => t.part === button.id).map((t) => t.term)).sort()).toEqual(['1', '2']);
+    const pin = onButton.find((n) => n.kind === 'signal')!;
+    expect(pin.name).toBe('pin 2');
+    expect(pin.terms.length).toBe(2);
+    expect(onButton.some((n) => n.kind === '5V')).toBe(true);
+  });
+
+  test.each(examples.map((e) => e.id))('%s draws: every part once, no wire named instead of drawn', (id) => {
+    const { circuit } = wiredBoard(id);
+    const s = layoutSchematic(circuit);
+    expect(s.syms.filter((sym) => sym.type !== 'uno').length).toBe(circuit.parts.length);
+    expect(s.flags.filter((f) => f.text).length).toBe(0);
+    expect(Number.isFinite(s.width) && Number.isFinite(s.height)).toBe(true);
+    for (const seg of s.segs) expect(seg.d).not.toMatch(/NaN|undefined/);
+  });
+
+  test('a part that is not wired up is drawn with open legs', () => {
+    const s = layoutSchematic({ parts: [{ id: 'led-1', kind: 'led', color: 'blue', at: { c: 10, r: 4 } }], wires: [] });
+    expect(s.syms.some((sym) => sym.type === 'two')).toBe(true);
+    expect(s.flags.filter((f) => !f.text).length).toBe(2);
+    expect(s.power.length).toBe(0);
   });
 });
