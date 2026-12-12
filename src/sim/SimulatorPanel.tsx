@@ -1,4 +1,4 @@
-import { Cable, ChevronUp, CircuitBoard, Hand, Maximize, Moon, MousePointer2, Power, RotateCw, Sparkles, Sun, Trash2, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
+import { Cable, ChevronUp, Hand, Maximize, Moon, MousePointer2, Power, RotateCw, Sparkles, Sun, Trash2, TriangleAlert, Volume2, VolumeX } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -10,7 +10,6 @@ import type { SimBoard } from './board';
 import { type Circuit, type CircuitPart, describeEnd, PART_NAMES, padRef, TURNABLE } from './circuit';
 import { hex, PartShape, partBounds } from './draw';
 import { type Part, REMOTES, SENSOR_DEFAULTS } from './parts';
-import SchematicView from './SchematicView';
 
 type EditorProps = {
   board: SimBoard;
@@ -94,13 +93,6 @@ const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
 
 export type SimEditor = ReturnType<typeof useSimEditor>;
-
-type ViewMode = '2d' | '3d' | 'schematic';
-const VIEWS: { mode: ViewMode; label: string; icon: React.ReactNode }[] = [
-  { mode: '2d', label: 'Show in 2D', icon: '2D' },
-  { mode: '3d', label: 'Show in 3D', icon: '3D' },
-  { mode: 'schematic', label: 'Show schematic', icon: <CircuitBoard /> },
-];
 
 /**
  * What the board view and the Parts and Controls tabs share: the tool in hand, the picked
@@ -197,18 +189,13 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 }
 
 export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: ViewProps) {
-  const [mode, setMode] = useState<ViewMode>(() => {
-    const saved = localStorage.getItem(VIEW_KEY);
-    return saved === '3d' || saved === 'schematic' ? saved : '2d';
-  });
-  useEffect(() => localStorage.setItem(VIEW_KEY, mode), [mode]);
+  const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
+  useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view">
-        {mode === 'schematic' ? (
-          <SchematicView ref={view} circuit={circuit} snap={snap} />
-        ) : mode === '3d' ? (
+        {mode3d ? (
           <Suspense fallback={null}>
           <View3D
             ref={view}
@@ -260,31 +247,24 @@ export function SimulatorView({ ed, running, onPower, sound, setSound, dark }: V
               {sound ? <Volume2 /> : <VolumeX />}
             </Button>
           </Tip>
-          {/* The same circuit three ways: from above, in 3D, and as a schematic. */}
-          <div role="radiogroup" aria-label="View" className="flex flex-col gap-0.5 border-y py-1">
-            {VIEWS.map((v) => (
-              <Tip key={v.mode} label={v.label} side="right">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  role="radio"
-                  aria-checked={mode === v.mode}
-                  aria-label={v.label}
-                  className={cn('size-7 text-[11px] font-semibold', mode === v.mode ? 'bg-muted text-foreground' : 'text-muted-foreground')}
-                  onClick={() => setMode(v.mode)}
-                >
-                  {v.icon}
-                </Button>
-              </Tip>
-            ))}
-          </div>
+          <Tip label={mode3d ? 'Show in 2D' : 'Show in 3D'} side="right">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-[11px] font-semibold text-muted-foreground"
+              aria-label={mode3d ? 'Show in 2D' : 'Show in 3D'}
+              onClick={() => setMode3d(!mode3d)}
+            >
+              {mode3d ? '2D' : '3D'}
+            </Button>
+          </Tip>
           <Tip label="Fit to view" side="right">
             <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" aria-label="Fit to view" onClick={() => view.current?.fit()}>
               <Maximize />
             </Button>
           </Tip>
         </div>
-        {mode !== 'schematic' && <Picked ed={ed} />}
+        <Picked ed={ed} />
         {hover && (
           <div className="pointer-events-none absolute right-2 bottom-2 rounded bg-background/85 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {describeEnd(hover, circuit)}

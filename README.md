@@ -19,10 +19,8 @@ bundled with the app.
   parts in groups, **Controls** is where you press buttons, turn knobs and
   use the remote, and **Serial** shows what the board sends; hints explain
   wiring mistakes. The circuit is saved in the project file. The same circuit
-  can be shown three ways: from above (2D, the board standing upright), in
-  isometric 3D, or as a **schematic** drawn from the circuit, where pointing at
-  a wire, pin or power symbol lights up everything joined to it. The schematic
-  is read-only.
+  can be shown from above (2D, the board standing upright) or in isometric 3D;
+  both can be edited.
 - The **block sidebar** can be dragged wider, or narrower: its blocks then
   shrink to fit. Double-click its edge to go back to the usual size.
 - **Save and open** projects as `.diagram` files (JSON). The current project is
