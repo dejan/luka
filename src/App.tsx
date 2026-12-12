@@ -764,12 +764,12 @@ export default function App() {
       <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
-            switcher in its middle. On macOS the window controls sit in its left end (titleBarStyle
-            Overlay), so it keeps clear of them on both sides to stay centred. A real board's Upload
-            sits under its drawing in the device panel and the virtual one runs live. */}
+            switcher at its right end, next to the device panel. On macOS the window controls sit in
+            its left end (titleBarStyle Overlay). A real board's Upload sits under its drawing in the
+            device panel and the virtual one runs live. */}
         <header
           data-tauri-drag-region
-          className={cn('relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background', isMacDesktop ? 'px-20' : 'px-1.5')}
+          className={cn('relative z-10 flex h-10 shrink-0 items-center justify-end border-b bg-background pr-1.5', isMacDesktop ? 'pl-20' : 'pl-1.5')}
         >
             <ProjectMenu
               name={name}

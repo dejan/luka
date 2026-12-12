@@ -32,8 +32,8 @@ type Props = {
   onDelete: () => void;
 };
 
-/** The box the name sits in: the same size whatever the name, as a list box and as the text box for renaming. */
-const BOX = 'h-7 w-72 max-w-full shrink rounded-md border bg-background text-[13px] font-medium';
+/** The name's box: the same size whatever the name, as a list button and as the text box for renaming. */
+const BOX = 'h-7 w-72 max-w-full shrink rounded-md text-[13px] font-medium';
 
 /**
  * The project switcher at the top: the open project's name, and under it every
@@ -47,14 +47,15 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
       <DropdownMenuTrigger asChild>
         <button
           aria-label="Project"
-          className={cn(BOX, 'flex items-center gap-1.5 pr-2 pl-2.5 text-left hover:bg-muted data-[state=open]:bg-muted')}
+          // No outline of its own: it shows as a box only under the pointer and while its list is open.
+          className={cn(BOX, 'flex items-center gap-1.5 pr-2 pl-2.5 hover:bg-muted data-[state=open]:bg-muted')}
         >
-          <span className="min-w-0 flex-1 truncate">{name}</span>
+          <span className="min-w-0 flex-1 truncate text-right">{name}</span>
           <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       {/* Focus stays off the button when the menu closes, so Rename's text box can take it. */}
-      <DropdownMenuContent align="center" className="w-72" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="end" className="w-72" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuLabel>Projects</DropdownMenuLabel>
         <div className="max-h-64 overflow-y-auto" role="group" aria-label="Projects">
           {sorted.map((p) => (
@@ -124,7 +125,8 @@ function NameBox({ name, onDone }: { name: string; onDone: (name: string | null)
         else if (e.key === 'Escape') finish(false);
       }}
       maxLength={60}
-      className={cn(BOX, 'border-ring px-2.5')}
+      // Its text ends where the name did, before the list's arrows.
+      className={cn(BOX, 'border border-ring bg-background pr-[27px] pl-2.5 text-right')}
       aria-label="Project name"
     />
   );
