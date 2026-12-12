@@ -848,6 +848,12 @@ function disposeTree(root: THREE.Object3D) {
 }
 
 // ── The whole scene ───────────────────────────────────────────────────
+/** Half the height of the camera's view, in cm, at zoom 1. */
+const VIEW_HALF = 10;
+/** The camera looks along this: the classic isometric corner. The Uno ends up top left, the breadboard runs to the bottom right. */
+const ISO = new THREE.Vector3(1, 1, 1).normalize();
+/** How far back the camera sits. Without perspective this only has to clear the scene. */
+const CAMERA_BACK = 120;
 type Target =
   | { kind: 'button'; id: string }
   | { kind: 'knob'; id: string; startY: number; startValue: number }
@@ -856,7 +862,9 @@ type Target =
 export class SimScene {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 400);
+  // Isometric: no perspective, so parts keep their size wherever they are. The
+  // frustum is VIEW_HALF world units up and down; `zoom` does the framing.
+  private camera = new THREE.OrthographicCamera(-VIEW_HALF, VIEW_HALF, VIEW_HALF, -VIEW_HALF, 0.1, 400);
   private controls: OrbitControls;
   private desk: THREE.Mesh;
   private boardLeds: BoardLeds;
@@ -926,8 +934,8 @@ export class SimScene {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
-    this.controls.minDistance = 3;
-    this.controls.maxDistance = 80;
+    this.controls.minZoom = 0.25;
+    this.controls.maxZoom = 12;
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('start', () => (this.userMoved = true));
 
@@ -992,29 +1000,43 @@ export class SimScene {
   setCircuit(circuit: Circuit) {
     this.circuit = circuit;
     this.render();
-    // Frame the Uno, the start of the breadboard and whatever is built on it.
-    const box = new THREE.Box3(new THREE.Vector3(-0.8, 0, -0.3), new THREE.Vector3(BB_X + 5, 1.5, BB_D + 0.3));
-    if (this.circuitGroup.children.length) {
-      const used = new THREE.Box3().setFromObject(this.circuitGroup);
-      used.max.x = Math.min(BB_X + BB_W, used.max.x + 1);
-      box.union(used);
-    }
+    // Frame the whole device (the Uno and the breadboard) and whatever is built around it.
+    const box = new THREE.Box3(new THREE.Vector3(-0.8, 0, -0.3), new THREE.Vector3(BB_X + BB_W + 0.3, 1.5, BB_D + 0.3));
+    if (this.circuitGroup.children.length) box.union(new THREE.Box3().setFromObject(this.circuitGroup));
     const changed = !box.equals(this.bounds);
     this.bounds = box;
     if (changed && !this.userMoved) this.resetView();
   }
 
-  /** Puts the camera back to the starting angle, with everything in view. */
+  /**
+   * Puts the camera back to the isometric corner, zoomed so everything is in
+   * view. From there the device lies along the view's diagonal.
+   */
   resetView() {
     const center = this.bounds.getCenter(new THREE.Vector3());
-    const size = this.bounds.getSize(new THREE.Vector3());
-    const vfov = (this.camera.fov * Math.PI) / 180;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
-    const halfW = size.x / 2 + 0.6;
-    const halfH = (size.z * 0.75 + size.y * 0.6) / 2 + 0.6;
-    const d = Math.max(halfW / Math.tan(hfov / 2), halfH / Math.tan(vfov / 2));
-    const dir = new THREE.Vector3(0, 0.8, 0.6).normalize();
-    this.camera.position.copy(center).addScaledVector(dir, d);
+    this.camera.position.copy(center).addScaledVector(ISO, CAMERA_BACK);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(center);
+    this.camera.updateMatrixWorld();
+
+    // How much room the box takes on screen: its corners along the camera's right and up.
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    let halfW = 0;
+    let halfH = 0;
+    const corner = new THREE.Vector3();
+    for (const x of [this.bounds.min.x, this.bounds.max.x])
+      for (const y of [this.bounds.min.y, this.bounds.max.y])
+        for (const z of [this.bounds.min.z, this.bounds.max.z]) {
+          corner.set(x, y, z).sub(center);
+          halfW = Math.max(halfW, Math.abs(corner.dot(right)));
+          halfH = Math.max(halfH, Math.abs(corner.dot(up)));
+        }
+    const margin = 0.8;
+    const aspect = this.camera.right / this.camera.top;
+    this.camera.zoom = Math.min((VIEW_HALF * aspect) / (halfW + margin), VIEW_HALF / (halfH + margin));
+    this.camera.updateProjectionMatrix();
+
     this.controls.target.copy(center);
     this.controls.update();
     this.userMoved = false;
@@ -1350,7 +1372,8 @@ export class SimScene {
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
+    this.camera.left = (-VIEW_HALF * w) / h;
+    this.camera.right = (VIEW_HALF * w) / h;
     this.camera.updateProjectionMatrix();
     if (!this.userMoved && !this.bounds.isEmpty()) this.resetView();
   }
