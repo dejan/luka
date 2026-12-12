@@ -1,7 +1,7 @@
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Uno } from '@/sim/draw';
+import { Uno, VIEW_TURN, viewBox } from '@/sim/draw';
 
 type Props = {
   /** "Arduino Uno", or null when nothing is plugged in. */
@@ -14,16 +14,23 @@ type Props = {
   uploading?: boolean;
 };
 
-/** A real Arduino, drawn with its USB cable plugged in or lying next to it. */
+/**
+ * A real Arduino, drawn with its USB cable plugged in or pulled out. Like the
+ * virtual one it stands upright, USB socket at the top, to suit the tall panel.
+ */
 export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, uploading }: Props) {
   const plugged = !!port;
-  // The plug's right end sits in the Uno's USB socket (x −0.62) when plugged in.
+  // Drawn in the Uno's own coordinates (board lying on its side, USB socket on
+  // the left) and turned upright as a whole. The plug's end sits in the socket
+  // (x −0.62) when plugged in; the cable leaves towards the top of the panel.
   const plugX = plugged ? -0.62 : -2.2;
-  const cable = `M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 2.5} 4.6, -7 4.8`;
+  const cable = `M${plugX - 1.3} 1.575 C ${plugX - 3} 1.575, ${plugX - 3.4} 3.6, -8 3.9`;
+  const area = viewBox({ x: -7.4, y: -0.6, w: 14.8, h: 6.6 });
   const sending = plugged && uploading;
   return (
     <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 p-6">
-      <svg viewBox="-7 -0.8 14.6 7" className="w-full max-w-md" aria-hidden>
+      <svg viewBox={`${area.x} ${area.y} ${area.w} ${area.h}`} className="min-h-0 w-full max-w-xs flex-1" style={{ maxHeight: 460 }} aria-hidden>
+        <g transform={VIEW_TURN}>
         <g opacity={plugged ? 1 : 0.55}>
           <Uno led13={sending ? 1 : 0} power={plugged} blink={sending} />
         </g>
@@ -55,6 +62,7 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, upl
             <line x1={-1.55} y1={2.15} x2={-1.25} y2={2.45} />
           </g>
         )}
+        </g>
       </svg>
       <div className="flex flex-col items-center gap-1 text-center">
         <div className="flex items-center gap-1.5 text-[13px] font-medium">

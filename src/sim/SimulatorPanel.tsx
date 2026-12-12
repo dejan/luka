@@ -413,7 +413,10 @@ function PartIcon({ part }: { part: CircuitPart }) {
   const size = Math.max(b.w, b.h);
   return (
     <svg viewBox={`${b.x + b.w / 2 - size / 2} ${b.y + b.h / 2 - size / 2} ${size} ${size}`} className="size-4 shrink-0">
-      <PartShape part={part} />
+      {/* turned like the board view, around the part's middle */}
+      <g transform={`rotate(90 ${b.x + b.w / 2} ${b.y + b.h / 2})`}>
+        <PartShape part={part} />
+      </g>
     </svg>
   );
 }

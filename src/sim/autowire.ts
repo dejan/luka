@@ -147,7 +147,7 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
   const servos = parts.filter((p) => p.kind === 'servo');
   servos.forEach((p, i) => {
     if (p.kind !== 'servo') return;
-    const s = part({ kind: 'servo', pos: { x: BB_X + 2 + i * 4, z: BB_D + 2.6 } });
+    const s = part({ kind: 'servo', pos: { x: BB_X + 2 + i * 4, z: BB_D + 1.8 } });
     wire(padRef(s.id, 'signal'), `uno:${unoPinName(p.pin, analogOffset)}`, 0xf97316);
     wire(padRef(s.id, '+'), holeRef(railHole(BOTTOM_PLUS, 2 + i * 15)), WIRE.red);
     wire(padRef(s.id, '−'), holeRef(railHole(BOTTOM_GND, 2 + i * 15)), 0x5b3a1a);
@@ -155,7 +155,7 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
 
   const lcdPart = parts.find((p) => p.kind === 'lcd');
   if (lcdPart && lcdPart.kind === 'lcd') {
-    const l = part({ kind: 'lcd', pos: { x: BB_X + BB_W / 2, z: -2.6 } });
+    const l = part({ kind: 'lcd', pos: { x: BB_X + BB_W / 2, z: -4.6 } });
     const near = Math.floor(BB_COLS / 2);
     for (const pad of ['VSS', 'V0', 'RW', 'K']) wire(padRef(l.id, pad), holeRef(railHole(TOP_GND, near)), WIRE.black);
     for (const pad of ['VDD', 'A']) wire(padRef(l.id, pad), holeRef(railHole(TOP_PLUS, near)), WIRE.red);
