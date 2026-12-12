@@ -1376,6 +1376,14 @@ export class SimScene {
     this.camera.right = (VIEW_HALF * w) / h;
     this.camera.updateProjectionMatrix();
     if (!this.userMoved && !this.bounds.isEmpty()) this.resetView();
+    // Changing the canvas's size wipes it, and the next turn of the loop comes a frame
+    // later: draw now, or the view blinks empty while the window is being resized.
+    this.draw();
+  }
+
+  private draw() {
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
   }
 
   private loop = () => {
@@ -1390,7 +1398,6 @@ export class SimScene {
       // the L LED is wired to pin 13 on the board itself
       set(l.L, s.modes[13] === 'output' || s.modes[13] === 'pwm' ? (s.levels[13] ?? 0) / 255 : 0);
     }
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   };
 }

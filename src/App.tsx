@@ -376,10 +376,8 @@ export default function App() {
     const ws = editor.current?.workspace();
     if (!ws) return;
     stopVirtual();
-    const r = new BlockRunner(simBoard, {
-      highlight: (id) => ws.highlightBlock(id),
-      print: sendSimSerial,
-    });
+    // The block that is running is not marked on the canvas: the board shows what the program does.
+    const r = new BlockRunner(simBoard, { print: sendSimSerial });
     runner.current = r;
     setRunning(true);
     // No "it's running" message: the power switch lights up and the board comes alive.
