@@ -70,7 +70,10 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onNew}>
-          <Plus className="size-3.5 shrink-0" /> New project
+          <Plus className="size-3.5 shrink-0" /> New blank project
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDuplicate}>
+          <Copy className="size-3.5 shrink-0" /> Clone this project
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -90,9 +93,6 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <Pencil className="size-3.5 shrink-0" /> Rename
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onDuplicate}>
-          <Copy className="size-3.5 shrink-0" /> Duplicate
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onDelete}>
           <Trash2 className="size-3.5 shrink-0" /> Delete
