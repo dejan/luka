@@ -305,16 +305,22 @@ export function PartsActions({ ed }: { ed: SimEditor }) {
   const { circuit, blockParts, parts, wireForMe, clearAll, tool, setTool } = ed;
   return (
     <>
-      {/* With a part or wire in hand, this puts it down and goes back to picking. */}
-      {tool.kind !== 'select' && (
-        <Tip label="Pick">
-          <Button size="icon" variant="ghost" className="size-7 text-foreground" aria-label="Pick" onClick={() => setTool({ kind: 'select' })}>
-            <MousePointer2 />
-          </Button>
-        </Tip>
-      )}
+      {/* Pick is always here: strong while picking, subtle while a part or wire is
+          in hand, and clicking it then puts that down. */}
+      <Tip label="Pick">
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn('size-7', tool.kind === 'select' ? 'text-foreground' : 'text-muted-foreground')}
+          aria-label="Pick"
+          aria-pressed={tool.kind === 'select'}
+          onClick={() => setTool({ kind: 'select' })}
+        >
+          <MousePointer2 />
+        </Button>
+      </Tip>
       <Tip label="Assemble it for me">
-        <Button size="icon" variant="ghost" className="size-7 text-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Assemble it for me">
+        <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Assemble it for me">
           <Sparkles />
         </Button>
       </Tip>
