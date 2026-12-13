@@ -58,11 +58,6 @@
   --canvas: #1f1f1f;
 }
 
-/* Behind the virtual Arduino: white like the other panels in light, the
-   canvas colour in dark. */
-:root { --sim-bg: var(--background); }
-.dark { --sim-bg: var(--canvas); }
-
 /* Code view accents. */
 :root { --code-name: oklch(0.5 0.134 242.749); --code-value: oklch(0.555 0.163 48.998); }
 .dark { --code-name: oklch(0.828 0.111 230.318); --code-value: oklch(0.879 0.169 91.605); }
