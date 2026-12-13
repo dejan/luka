@@ -15,7 +15,7 @@ type EditorProps = {
   board: SimBoard;
   circuit: Circuit;
   setCircuit: (c: Circuit) => void;
-  /** The parts the blocks use, for "Assemble it for me". */
+  /** The parts the program uses, for "Assemble it for me". */
   blockParts: Part[];
 };
 
@@ -159,7 +159,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 
   async function wireForMe() {
     if (blockParts.length === 0) return;
-    if (circuit.parts.length + circuit.wires.length > 0 && !(await confirmDialog('Replace your circuit with one built from your blocks?'))) return;
+    if (circuit.parts.length + circuit.wires.length > 0 && !(await confirmDialog('Replace your circuit with one built from your program?'))) return;
     setCircuit(autoCircuit(blockParts, board.analogOffset));
     setSelected(null);
     setTimeout(() => view.current?.fit());

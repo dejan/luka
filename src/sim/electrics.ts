@@ -31,10 +31,14 @@ export type Electrics = {
   lcd: Map<string, LcdView>;
   /** The IR receiver is wired up and on the pin the program listens to. */
   irOk: boolean;
+  /** The pins the first LCD's pads and the first IR receiver's S leg are wired to, whatever the program says. */
+  wired: { lcd: Partial<LcdPinsWired> | null; ir: number | null };
   issues: Issue[];
   readDigital(pin: number, pullup: boolean): boolean;
   readAnalog(pin: number): number;
 };
+
+type LcdPinsWired = { RS: number; EN: number; D4: number; D5: number; D6: number; D7: number };
 
 type Entry = { kind: '5V' | 'GND' | 'pin'; pin?: number; resistors: number };
 
@@ -243,9 +247,11 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
 
   // ── IR receiver ─────────────────────────────────────────────────────
   let irOk = false;
+  const wired: Electrics['wired'] = { lcd: null, ir: null };
   for (const part of circuit.parts.filter((p) => p.kind === 'ir')) {
     const ok = powered(part, '+', '−');
     const pins = pinsIn(reach(netOf(part, 'S')), 0);
+    if (wired.ir === null && pins.length) wired.ir = pins[0];
     if (!pins.length) issues.push({ partId: part.id, level: 'warn', text: 'The IR receiver\'s S leg needs a wire to a pin.' });
     else if (!pins.includes(chip.irPin)) {
       issues.push({ partId: part.id, level: 'warn', text: `The IR receiver is on ${pinName(pins[0])}, but the program listens on ${pinName(chip.irPin)}.` });
@@ -264,9 +270,12 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     if (power && !rwOk) issues.push({ partId: part.id, level: 'warn', text: 'Connect the LCD\'s RW pad to GND.' });
     if (power && !backlight) issues.push({ partId: part.id, level: 'warn', text: 'For the backlight, connect the LCD\'s A pad to 5V and K to GND.' });
     let pinsOk = true;
+    const first = !wired.lcd;
+    if (first) wired.lcd = {};
     for (const pad of ['RS', 'E', 'D4', 'D5', 'D6', 'D7'] as const) {
       const want = chip.lcdPins[pad === 'E' ? 'EN' : pad];
       const got = pinsIn(reach(padNet(part, pad)), 0);
+      if (first && got.length) wired.lcd![pad === 'E' ? 'EN' : pad] = got[0];
       if (!got.includes(want)) {
         pinsOk = false;
         if (power) {
@@ -383,5 +392,5 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
   const seen = new Set<string>();
   const unique = issues.filter((i) => (seen.has(i.text + i.partId) ? false : (seen.add(i.text + i.partId), true)));
 
-  return { led, buzzing, servo, lcd, irOk, issues: unique, readDigital, readAnalog };
+  return { led, buzzing, servo, lcd, irOk, wired, issues: unique, readDigital, readAnalog };
 }

@@ -15,9 +15,32 @@ function fakeApp() {
   let circuit: Circuit = { parts: [], wires: [] };
   const sent: string[] = [];
   const log = createSerialLog();
-  const state = { name: 'Test', virtual: true, uploads: 0 };
+  const state = { name: 'Test', virtual: true, uploads: 0, code: null as string | null, compilerSays: '' };
   const app: AppControl = {
-    project: () => ({ name: state.name, board: 'arduino:avr:uno', boardName: 'Arduino Uno', virtual: state.virtual, port: null, running: false }),
+    project: () => ({
+      name: state.name,
+      board: 'arduino:avr:uno',
+      boardName: 'Arduino Uno',
+      virtual: state.virtual,
+      port: null,
+      running: false,
+      language: state.code === null ? 'blocks' : 'cpp',
+    }),
+    code: () => state.code,
+    setCode: (code) => {
+      state.code = code;
+    },
+    newProject: (name, program) => {
+      state.name = name;
+      state.code = program.language === 'cpp' ? program.code : null;
+      return name;
+    },
+    openAsCpp: () => {
+      state.code = '// from blocks';
+      state.name += ' C++';
+      return state.name;
+    },
+    check: async () => ({ success: !state.compilerSays, output: state.compilerSays }),
     workspace: () => ws,
     loadBlocks: (json, name, c) => {
       ws.clear();
@@ -224,5 +247,35 @@ describe('mcp tools', () => {
     expect(((await handleRequest('tools/list', {}, app)) as { tools: unknown[] }).tools.length).toBeGreaterThan(0);
     await handleRequest('tools/call', { name: 'upload', arguments: {} }, app);
     expect(state.uploads).toBe(1);
+  });
+});
+
+describe('C++ projects', () => {
+  test('set_code is refused for a blocks project, and set_blocks for a C++ one', async () => {
+    const { app, state } = fakeApp();
+    expect((await callTool('set_code', { code: 'void setup(){}' }, app)).isError).toBe(true);
+    state.code = 'void setup(){}\nvoid loop(){}';
+    expect((await callTool('set_blocks', { workspace: [] }, app)).isError).toBe(true);
+    expect(json(await callTool('get_project', {}, app))).toMatchObject({ language: 'cpp', code: state.code });
+    expect(json(await callTool('get_project', {}, app)).blocks).toBeUndefined();
+  });
+
+  test('new_project starts a C++ project, and set_code reports compile errors by line', async () => {
+    const { app, state } = fakeApp();
+    expect(json(await callTool('new_project', { language: 'cpp', name: 'Robot' }, app))).toMatchObject({ ok: true, name: 'Robot' });
+    expect(state.code).toContain('void loop()');
+    state.compilerSays = "/tmp/sim/sim.ino:3:3: error: 'x' was not declared in this scope";
+    const result = json(await callTool('set_code', { code: 'void setup(){}\nvoid loop(){\n  x = 1;\n}' }, app));
+    expect(state.code).toContain('x = 1;');
+    expect(result).toMatchObject({ ok: false, errors: [{ line: 3, column: 3, severity: 'error', message: "'x' was not declared in this scope" }] });
+    state.compilerSays = '';
+    expect(json(await callTool('compile', {}, app))).toMatchObject({ ok: true, errors: [] });
+  });
+
+  test('open_as_cpp makes a C++ project from the blocks', async () => {
+    const { app, state } = fakeApp();
+    expect(json(await callTool('open_as_cpp', {}, app))).toMatchObject({ ok: true, name: 'Test C++' });
+    expect(state.code).not.toBeNull();
+    expect((await callTool('open_as_cpp', {}, app)).isError).toBe(true);
   });
 });

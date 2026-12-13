@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodePanel } from '@/components/CodePanel';
+import { CppEditor } from '@/components/CppEditor';
 import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
 import { ProjectMenu } from '@/components/ProjectMenu';
@@ -40,11 +41,14 @@ import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
 import {
   BOARDS,
+  buildSketch,
+  canBuild,
   type CompileResult,
   compileSketch,
   confirmDialog,
   isDesktop,
   listPorts,
+  measureSketch,
   type Port,
   serialClose,
   serialOpen,
@@ -54,11 +58,13 @@ import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
-import { parseProject, serializeProject } from '@/lib/project';
+import { type Diagnostic, firstError, fromBlocksHeader, parseDiagnostics, partsFromCode, STARTER_SKETCH } from '@/lib/cpp';
+import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
 import { setProjectsDir } from '@/lib/settings';
 import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
+import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
 import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
@@ -104,7 +110,18 @@ export default function App() {
   const editor = useRef<BlocklyEditorHandle>(null);
   const [autosave] = useState(loadAutosave);
 
-  const [code, setCode] = useState('');
+  /** The Arduino code the blocks make. */
+  const [blocksCode, setBlocksCode] = useState('');
+  /** Blocks, or C++ typed by hand: chosen when the project is made. */
+  const [language, setLanguage] = useState<Language>(autosave?.language ?? 'blocks');
+  /** A C++ project's sketch. */
+  const [cppCode, setCppCode] = useState(autosave?.code ?? '');
+  /** The sketch that is uploaded and run, whichever way it was written. */
+  const code = language === 'cpp' ? cppCode : blocksCode;
+  /** What the compiler last said about a C++ project's sketch, shown in the editor. */
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  /** A C++ sketch is being compiled for the virtual Arduino. */
+  const [building, setBuilding] = useState(false);
   const [name, setName] = useState(autosave?.name ?? 'My project');
   /** Every project in the app's folder, and which one is open (null for a moment at the start). */
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
@@ -150,7 +167,10 @@ export default function App() {
   const [simBoard] = useState(() => new SimBoard());
   const [circuit, setCircuit] = useState<Circuit>(() => autosave?.circuit ?? emptyCircuit());
   const [blockParts, setBlockParts] = useState<Part[]>([]);
-  const runner = useRef<BlockRunner | null>(null);
+  /** What runs the program on the virtual board: the block runner, or the emulated chip for C++. */
+  const runner = useRef<{ stop(): void } | null>(null);
+  /** Counts runs, so a compile that finishes after the next one started is dropped. */
+  const runToken = useRef(0);
   const [running, setRunning] = useState(false);
   /** The virtual Arduino's power switch. While it's on, the board runs the blocks as they are, live. */
   const [power, setPower] = useState(() => localStorage.getItem(SIM_POWER_KEY) !== 'off');
@@ -185,8 +205,10 @@ export default function App() {
   /** Counts changes to the blocks, so the project is saved after each one. */
   const [revision, setRevision] = useState(0);
   const handleChange = useCallback((ws: Blockly.WorkspaceSvg) => {
-    setCode(arduinoGenerator.generateSketch(ws));
+    setBlocksCode(arduinoGenerator.generateSketch(ws));
     setRevision((r) => r + 1);
+    // A C++ project's parts come from its code (below), not from the empty canvas under it.
+    if (projectNow.current.language === 'cpp') return;
     // The parts the blocks use: for "Assemble it for me" and the virtual Arduino's hints.
     const parts = partsFromWorkspace(ws);
     setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
@@ -234,16 +256,24 @@ export default function App() {
   // the top switches between them.
 
   /** The open project as of right now, for code that runs outside a render. */
-  const projectNow = useRef({ id: projectId, name, board, circuit });
-  projectNow.current = { id: projectId, name, board, circuit };
+  const projectNow = useRef({ id: projectId, name, board, circuit, language, code: cppCode });
+  projectNow.current = { id: projectId, name, board, circuit, language, code: cppCode };
+
+  // The parts a C++ sketch seems to use, read off its code: for "Wire it for me" and the hints.
+  useEffect(() => {
+    if (language !== 'cpp') return;
+    const parts = partsFromCode(cppCode, simBoard.analogOffset);
+    setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
+    simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
+  }, [language, cppCode, simBoard]);
   /** What was last written, so an unchanged project isn't written again. */
   const lastSaved = useRef<string | null>(null);
 
   const saveNow = useCallback(async () => {
-    const { id, name: projectName, board: fqbn, circuit: c } = projectNow.current;
+    const { id, name: projectName, board: fqbn, circuit: c, language: lang, code: sketch } = projectNow.current;
     const ws = editor.current?.save();
     if (!id || !ws) return;
-    const text = serializeProject(projectName, fqbn, ws, c);
+    const text = serializeProject(projectName, fqbn, lang === 'cpp' ? { language: 'cpp', code: sketch } : { language: 'blocks', workspace: ws }, c);
     localStorage.setItem(AUTOSAVE_KEY, text);
     if (text === lastSaved.current) return;
     lastSaved.current = text;
@@ -260,7 +290,7 @@ export default function App() {
     if (!projectId) return;
     const id = setTimeout(saveNow, 500);
     return () => clearTimeout(id);
-  }, [revision, name, board, circuit, projectId, saveNow]);
+  }, [revision, name, board, circuit, projectId, language, cppCode, saveNow]);
 
   // Leaving the window, or closing it: don't wait for the half second.
   useEffect(() => {
@@ -275,13 +305,18 @@ export default function App() {
   }, [saveNow]);
 
   /** Puts a project on screen and makes it the open one. */
-  function showProject(id: string, projectName: string, workspace: object, fqbn: string, nextCircuit?: Circuit) {
+  function showProject(id: string, projectName: string, program: Program, fqbn: string, nextCircuit?: Circuit) {
     stopVirtual();
     const c = nextCircuit ?? emptyCircuit();
+    const sketch = program.language === 'cpp' ? program.code : '';
     // First who it is, then its blocks: a save that lands in between writes the right file.
-    projectNow.current = { id, name: projectName, board: fqbn, circuit: c };
+    projectNow.current = { id, name: projectName, board: fqbn, circuit: c, language: program.language, code: sketch };
     lastSaved.current = null;
-    editor.current?.load(workspace);
+    setLanguage(program.language);
+    setCppCode(sketch);
+    setDiagnostics([]);
+    // A C++ project has no blocks: the canvas under its editor is left empty.
+    editor.current?.load(program.language === 'cpp' ? emptyWorkspace : program.workspace);
     circuitNow.current = c;
     simBoard.setCircuit(c);
     setCircuit(c);
@@ -299,7 +334,7 @@ export default function App() {
       if (!text) throw new Error('It is no longer in the projects folder.');
       const project = parseProject(text);
       await saveNow();
-      showProject(id, project.name, project.workspace, project.board, project.circuit);
+      showProject(id, project.name, programOf(project), project.board, project.circuit);
     } catch (e) {
       setStatus({ kind: 'error', message: `Could not open that project. ${e instanceof Error ? e.message : e}` });
       projectStore.list().then(setProjects, () => {});
@@ -307,20 +342,38 @@ export default function App() {
   }
 
   /** A new project next to the others. The open one is saved first; nothing is replaced. */
-  function createProject(baseName: string, workspace: object, nextCircuit?: Circuit) {
+  function createProject(baseName: string, program: Program, nextCircuit?: Circuit) {
     void saveNow();
     const projectName = uniqueName(baseName, projects.map((p) => p.name));
     const id = newProjectId(projectName, projects.map((p) => p.id));
     setProjects((list) => [...list, { id, name: projectName, updated: Date.now() }]);
-    showProject(id, projectName, workspace, projectNow.current.board, nextCircuit);
+    showProject(id, projectName, program, projectNow.current.board, nextCircuit);
     return projectName;
+  }
+
+  /** The open project's program as it is right now. */
+  function programNow(): Program | null {
+    if (projectNow.current.language === 'cpp') return { language: 'cpp', code: projectNow.current.code };
+    const ws = editor.current?.save();
+    return ws ? { language: 'blocks', workspace: ws } : null;
+  }
+
+  /**
+   * A blocks project's code as a C++ project of its own, to carry on by hand. One way:
+   * the blocks project stays as it is, and C++ can't be turned back into blocks.
+   */
+  function openAsCpp() {
+    const ws = editor.current?.workspace();
+    if (projectNow.current.language === 'cpp' || !ws) return;
+    const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws);
+    createProject(`${name} C++`, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
   }
 
   /** A copy of the open project, blocks and circuit, under a new name; the copy is what's open after. */
   function duplicateProject() {
-    const ws = editor.current?.save();
-    if (!ws) return;
-    createProject(`${name} copy`, ws, structuredClone(projectNow.current.circuit));
+    const program = programNow();
+    if (!program) return;
+    createProject(`${name} copy`, program, structuredClone(projectNow.current.circuit));
   }
 
   function renameProject(next: string) {
@@ -349,7 +402,7 @@ export default function App() {
       const projectName = uniqueName('My project', rest.map((p) => p.name));
       const fresh = newProjectId(projectName, rest.map((p) => p.id));
       setProjects([...rest, { id: fresh, name: projectName, updated: Date.now() }]);
-      showProject(fresh, projectName, emptyWorkspace, projectNow.current.board);
+      showProject(fresh, projectName, { language: 'blocks', workspace: emptyWorkspace }, projectNow.current.board);
     }
   }
 
@@ -437,14 +490,63 @@ export default function App() {
   const boardName = BOARDS.find((b) => b.fqbn === board)?.name ?? 'Arduino';
 
   function stopVirtual() {
+    runToken.current++;
     runner.current?.stop();
     runner.current = null;
     setRunning(false);
+    setBuilding(false);
     simBoard.reset();
   }
 
-  /** Runs the blocks on the virtual Arduino, from the start, like a fresh upload. */
+  /**
+   * Runs a C++ project on the virtual Arduino: the sketch is compiled as for a real Uno,
+   * and the machine code runs on an emulated chip (src/sim/avr). A sketch that doesn't
+   * compile leaves the board off, with its mistakes marked in the editor.
+   */
+  async function runCpp(): Promise<UploadOutcome> {
+    stopVirtual();
+    const token = runToken.current;
+    const sketch = projectNow.current.code;
+    if (!canBuild) {
+      const message = 'Running C++ on the virtual Arduino needs the Diagrammatic desktop app.';
+      setStatus({ kind: 'notice', message });
+      return { ok: false, message };
+    }
+    setBuilding(true);
+    try {
+      const result = await buildSketch(sketch, BOARDS[0].fqbn);
+      if (token !== runToken.current) return { ok: false, message: 'The program changed while it was being compiled.' };
+      setDiagnostics(parseDiagnostics(result.output));
+      if (!result.success || !result.hex) {
+        const message = firstError(result.output) ?? explainFailure(result.output);
+        // The mistakes are marked in the editor, with the first one under it: no message over the code.
+        setLog(result.output.split('\n'));
+        if (!firstError(result.output)) setStatus({ kind: 'error', message });
+        else setStatus((st) => (st.kind === 'error' ? { kind: 'idle' } : st));
+        return { ok: false, message, log: result.output.split('\n') };
+      }
+      const r = new AvrRunner(simBoard, result.hex, { print: sendSimSerial });
+      runner.current = r;
+      setRunning(true);
+      setStatus((st) => (st.kind === 'error' ? { kind: 'idle' } : st));
+      r.start();
+      return { ok: true, message: 'The program is running on the virtual Arduino.' };
+    } catch (e) {
+      if (token !== runToken.current) return { ok: false, message: 'The program changed while it was being compiled.' };
+      const message = e instanceof Error ? e.message : String(e);
+      setStatus({ kind: 'error', message });
+      return { ok: false, message };
+    } finally {
+      if (token === runToken.current) setBuilding(false);
+    }
+  }
+
+  /** Runs the program on the virtual Arduino, from the start, like a fresh upload. */
   function runVirtual() {
+    if (projectNow.current.language === 'cpp') {
+      void runCpp();
+      return;
+    }
     const ws = editor.current?.workspace();
     if (!ws) return;
     stopVirtual();
@@ -477,11 +579,12 @@ export default function App() {
   const startedKey = useRef<string | null>(null);
   useEffect(() => {
     if (!virtual || !power || !code) return;
-    if (runner.current && startedKey.current === liveKey) return;
+    if (startedKey.current === liveKey && (runner.current || language === 'cpp')) return;
+    // C++ is compiled before it runs, so it waits for a longer pause in the typing.
     const id = setTimeout(() => {
       startedKey.current = liveKey;
       runVirtual();
-    }, 300);
+    }, language === 'cpp' ? 900 : 300);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [virtual, power, liveKey]);
@@ -490,8 +593,28 @@ export default function App() {
     if (on) {
       startedKey.current = liveKeyNow.current;
       runVirtual();
-    } else stopVirtual();
+    } else {
+      startedKey.current = null;
+      stopVirtual();
+    }
   }
+
+  // A C++ project headed for a real board is checked in the background too, a moment after
+  // each change, so its mistakes are marked without pressing Upload.
+  useEffect(() => {
+    if (language !== 'cpp' || virtual || !isDesktop || !cppCode) return;
+    let dropped = false;
+    const id = setTimeout(() => {
+      measureSketch(cppCode, board).then(
+        (result) => !dropped && setDiagnostics(parseDiagnostics(result.output)),
+        () => {},
+      );
+    }, 900);
+    return () => {
+      dropped = true;
+      clearTimeout(id);
+    };
+  }, [language, virtual, cppCode, board]);
   // Messages typed in the message box go to the virtual Arduino.
   useEffect(() => onSimInput((text) => simBoard.sendSerial(text)), [simBoard]);
 
@@ -499,6 +622,11 @@ export default function App() {
     if (busyRef.current) return { ok: false, message: 'An upload is already going on. Try again when it is done.' };
     if (virtual) {
       // Nothing to upload: switch it on, from the start.
+      if (projectNow.current.language === 'cpp') {
+        setPower(true);
+        startedKey.current = liveKeyNow.current;
+        return runCpp();
+      }
       powerVirtual(true);
       return { ok: true, message: 'The program is running on the virtual Arduino.' };
     }
@@ -512,7 +640,8 @@ export default function App() {
     const lines: string[] = [];
     let outcome: UploadOutcome;
     const ws = editor.current?.workspace();
-    const sketch = ws ? arduinoGenerator.generateSketch(ws) : code;
+    const cpp = projectNow.current.language === 'cpp';
+    const sketch = cpp ? projectNow.current.code : ws ? arduinoGenerator.generateSketch(ws) : code;
     setUploaded(false);
     setStatus({ kind: 'busy', step: 'check', message: 'Checking your program…' });
 
@@ -556,6 +685,7 @@ export default function App() {
         const said = `${result.output}\n${lines.slice(from).join('\n')}`;
         if (result.success || i === tries.length - 1 || !boardDidNotAnswer(said)) break;
       }
+      if (cpp) setDiagnostics(parseDiagnostics(`${result.output}\n${lines.slice(from).join('\n')}`));
       const use = result.success ? parseMemoryUse(`${result.output}\n${lines.slice(from).join('\n')}`) : null;
       if (use) setMemory({ ...use, fqbn });
       if (result.success && target && finding) {
@@ -564,7 +694,7 @@ export default function App() {
         if (!info.exact) setRemembered(remember(target, fqbn));
       }
       if (!result.success) {
-        const message = explainFailure(result.output);
+        const message = (cpp && firstError(result.output)) || explainFailure(result.output);
         setStatus({ kind: 'error', message });
         outcome = { ok: false, message, log: tries.length === 1 && result.output ? result.output.split('\n') : lines };
       } else if (!target) {
@@ -659,8 +789,10 @@ export default function App() {
 
 
   function chooseVirtual(on: boolean) {
-    if (!on) stopVirtual();
-    else if (!virtual) setBottomTab('parts');
+    if (!on) {
+      startedKey.current = null;
+      stopVirtual();
+    } else if (!virtual) setBottomTab('parts');
     setVirtual(on);
   }
 
@@ -699,7 +831,9 @@ export default function App() {
   /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Assemble it for me" does. */
   const wireForMe = () => {
     const ws = editor.current?.workspace();
-    const c = autoCircuit(ws ? partsFromWorkspace(ws) : blockParts, simBoard.analogOffset);
+    const now = projectNow.current;
+    const parts = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
+    const c = autoCircuit(parts, simBoard.analogOffset);
     agentSetCircuit(c);
     return c;
   };
@@ -717,12 +851,31 @@ export default function App() {
       virtual: virtualNow.current,
       port: portRef.current,
       running: runningNow.current,
+      language: projectNow.current.language,
     }),
+    code: () => (projectNow.current.language === 'cpp' ? projectNow.current.code : null),
+    setCode: (sketch) => {
+      projectNow.current = { ...projectNow.current, code: sketch };
+      setCppCode(sketch);
+    },
+    newProject: (projectName, program) => createProject(projectName, program),
+    openAsCpp: () => {
+      openAsCpp();
+      return projectNow.current.name;
+    },
+    check: async () => {
+      const now = projectNow.current;
+      const ws = editor.current?.workspace();
+      const sketch = now.language === 'cpp' ? now.code : ws ? arduinoGenerator.generateSketch(ws) : '';
+      const result = virtualNow.current || !isDesktop ? await buildSketch(sketch, BOARDS[0].fqbn) : await measureSketch(sketch, now.board);
+      if (now.language === 'cpp' && projectNow.current.code === sketch) setDiagnostics(parseDiagnostics(result.output));
+      return result;
+    },
     workspace: () => editor.current?.workspace() ?? null,
     loadBlocks: (workspace, newName, nextCircuit, asNew) => {
       if (asNew) {
         // An example opens as a project of its own; the open one is left as it is.
-        createProject(newName ?? 'My project', workspace, nextCircuit);
+        createProject(newName ?? 'My project', { language: 'blocks', workspace }, nextCircuit);
         return;
       }
       stopVirtual();
@@ -769,6 +922,8 @@ export default function App() {
       },
     },
   });
+  /** What the middle of the window shows. A C++ project's program is its code. */
+  const shown = view === 'settings' ? 'settings' : language === 'cpp' ? 'code' : view;
   /** The messages area needs a board to talk to: the virtual one, or a plugged-in one. */
   const showMessages = virtual || !!selectedPort || serialConnected;
   /** The open tab: the first one when the app starts, and whenever the chosen one isn't there. A real board has Board and Serial; Controls is there while the circuit has something to press or turn. */
@@ -899,15 +1054,19 @@ export default function App() {
               renaming={renaming}
               setRenaming={setRenaming}
               onOpen={openProject}
-              onNew={() => {
-                createProject('My project', emptyWorkspace);
+              language={language}
+              onNew={(lang) => {
+                createProject('My project', lang === 'cpp' ? { language: 'cpp', code: STARTER_SKETCH } : { language: 'blocks', workspace: emptyWorkspace });
+                // The starter sketch comes with its circuit, like an example, so it runs as it is.
+                if (lang === 'cpp') wireForMe();
                 setRenaming(true);
               }}
+              onOpenAsCpp={openAsCpp}
               onExample={(id) => {
                 const ex = examples.find((e) => e.id === id);
                 if (!ex) return;
                 // An example comes with its circuit built on the virtual Arduino, so it runs as it is.
-                createProject(ex.name, ex.workspace);
+                createProject(ex.name, { language: 'blocks', workspace: ex.workspace });
                 wireForMe();
               }}
               onRename={renameProject}
@@ -924,8 +1083,9 @@ export default function App() {
             <div role="radiogroup" aria-label="Show" className="flex flex-col gap-0.5">
               {(
                 [
-                  ['blocks', 'Blocks', <Blocks key="i" />],
-                  ['code', 'Arduino code', <Code2 key="i" />],
+                  // A C++ project has no blocks to show: its code is the program.
+                  ...(language === 'cpp' ? [] : [['blocks', 'Blocks', <Blocks key="i" />] as const]),
+                  ['code', language === 'cpp' ? 'C++ code' : 'Arduino code', <Code2 key="i" />],
                   ['settings', 'Settings', <Settings key="i" />],
                 ] as const
               ).map(([id, label, icon]) => (
@@ -935,9 +1095,9 @@ export default function App() {
                       variant="ghost"
                       size="icon"
                       role="radio"
-                      aria-checked={view === id}
+                      aria-checked={shown === id}
                       aria-label={label}
-                      className={cn('size-8', view === id && 'bg-muted text-foreground')}
+                      className={cn('size-8', shown === id && 'bg-muted text-foreground')}
                       onClick={() => setView(id)}
                     >
                       {icon}
@@ -957,18 +1117,28 @@ export default function App() {
           <main className="relative flex min-w-0 flex-1 flex-col">
             <div className="relative min-h-0 flex-1">
               {/* The blocks stay where they are under the other views, so nothing has to be laid out again. */}
-              <div className="absolute inset-0 isolate" inert={view !== 'blocks'}>
+              <div className="absolute inset-0 isolate" inert={shown !== 'blocks'}>
                 <BlocklyEditor
                   ref={editor}
-                  initial={autosave?.workspace ?? defaultWorkspace}
+                  initial={autosave ? (autosave.language === 'cpp' ? emptyWorkspace : autosave.workspace) : defaultWorkspace}
                   dark={dark}
                   onChange={handleChange}
                 />
               </div>
-              {view === 'code' && (
-                <div className="absolute inset-0 z-10 bg-background" aria-label="Arduino code">
-                  <CodePanel code={code} />
+              {language === 'cpp' ? (
+                // Kept under the settings, so the cursor and the undo history are still there afterwards.
+                <div className="absolute inset-0 z-10 flex flex-col bg-background" aria-label="C++ code" hidden={shown !== 'code'}>
+                  <div className="min-h-0 flex-1">
+                    <CppEditor value={cppCode} onChange={setCppCode} diagnostics={diagnostics} />
+                  </div>
+                  <Problems diagnostics={diagnostics} building={building} />
                 </div>
+              ) : (
+                shown === 'code' && (
+                  <div className="absolute inset-0 z-10 bg-background" aria-label="Arduino code">
+                    <CodePanel code={code} />
+                  </div>
+                )
               )}
               {view === 'settings' && (
                 <div className="absolute inset-0 z-10 bg-background" aria-label="Settings">
@@ -1082,7 +1252,7 @@ export default function App() {
                             ? 'Working out how much your program uses…'
                             : liveMemory.failed
                               ? 'Could not work out how much this program uses.'
-                              : 'Used by the program on screen. It updates as you change the blocks.'
+                              : `Used by the program on screen. It updates as you change the ${language === 'cpp' ? 'code' : 'blocks'}.`
                         : memory?.fqbn === board
                           ? 'Used by your last upload.'
                           : boardUnsure
@@ -1126,6 +1296,30 @@ function IconButton({
       </TooltipTrigger>
       <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** Under a C++ project's code: the first mistake the compiler found, and how many more there are. */
+function Problems({ diagnostics, building }: { diagnostics: Diagnostic[]; building: boolean }) {
+  const errors = diagnostics.filter((d) => d.severity === 'error');
+  if (!errors.length && !building) return null;
+  return (
+    <div role="status" className="flex h-8 shrink-0 items-center gap-2 border-t px-3 text-xs text-muted-foreground">
+      {errors.length > 0 ? (
+        <>
+          <span className="size-1.5 shrink-0 rounded-full bg-destructive" />
+          <span className="truncate text-foreground select-text">
+            Line {errors[0].line}: {errors[0].message}
+          </span>
+          {errors.length > 1 && <span className="shrink-0">and {errors.length - 1} more</span>}
+        </>
+      ) : (
+        <>
+          <Loader2 className="size-3 shrink-0 animate-spin" />
+          <span>Compiling…</span>
+        </>
+      )}
+    </div>
   );
 }
 

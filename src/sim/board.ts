@@ -56,6 +56,8 @@ export class SimBoard implements SimPins {
   private pressed = new Set<string>();
   private values = new Map<string, number>();
   private listeners = new Set<() => void>();
+  private remoteListeners = new Set<(code: number) => void>();
+  private serialInputListeners = new Set<(text: string) => void>();
   private snap: SimSnapshot | null = null;
   private elec: Electrics | null = null;
   readonly analogOffset: number;
@@ -163,7 +165,42 @@ export class SimBoard implements SimPins {
     if (!this.electrics().irOk) return false;
     this.irState = { code, fresh: true, at: Date.now(), flash: this.irState.flash + 1 };
     this.changed();
+    for (const l of this.remoteListeners) l(code);
     return true;
+  }
+  /** Remote presses, for a program on the emulated chip: it gets them as pulses on the receiver's pin. */
+  onRemote(listener: (code: number) => void) {
+    this.remoteListeners.add(listener);
+    return () => void this.remoteListeners.delete(listener);
+  }
+  /** Messages typed on the computer, for a program on the emulated chip. */
+  onSerialInput(listener: (text: string) => void) {
+    this.serialInputListeners.add(listener);
+    return () => void this.serialInputListeners.delete(listener);
+  }
+
+  // ── Driven by the emulated chip (C++ projects, see avr/runner.ts) ──
+  /** A pin as the chip drives it right now. */
+  drivePin(pin: number, mode: PinMode, level: number) {
+    this.set(pin, mode, level);
+  }
+  /** A servo being sent pulses for this angle. */
+  driveServo(pin: number, angle: number) {
+    void this.servoWrite(pin, angle);
+  }
+  /** The pin that is flipping at a sound's pitch, or null when none is. */
+  driveTone(tone: { pin: number; hz: number } | null) {
+    const now = this.currentTone;
+    if (!tone ? !now : now && now.pin === tone.pin && now.hz === tone.hz) return;
+    this.stopTone();
+    this.currentTone = tone && { ...tone, until: Infinity };
+    this.changed();
+  }
+  /** What the LCD's own chip shows, worked out from its pins. */
+  showLcd(rows: [string, string], col: number, row: number) {
+    this.lcdRows = rows;
+    this.cursor = { col, row };
+    this.changed();
   }
 
   // ── SimPins ──────────────────────────────────────────────────────
@@ -257,6 +294,7 @@ export class SimBoard implements SimPins {
   /** A message typed on the computer, sent to the board. */
   sendSerial(text: string) {
     for (const line of text.split('\n')) if (line.trim()) this.serialQueue.push(line.trim());
+    for (const l of this.serialInputListeners) l(text);
   }
 
   serialIn = {

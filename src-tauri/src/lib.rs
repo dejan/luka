@@ -30,6 +30,7 @@ pub fn run() {
             arduino::list_ports,
             arduino::compile_sketch,
             arduino::measure_sketch,
+            arduino::build_sketch,
             arduino::arduino_cli_version,
             serial::serial_open,
             serial::serial_close,

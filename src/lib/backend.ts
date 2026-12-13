@@ -22,6 +22,8 @@ export type Port = {
 };
 
 export type CompileResult = { success: boolean; output: string };
+/** A compile for the virtual Arduino: the machine code too, when it worked. */
+export type BuildResult = CompileResult & { hex: string | null };
 
 export const BOARDS = [
   { fqbn: 'arduino:avr:uno', name: 'Arduino Uno' },
@@ -75,6 +77,26 @@ export function measureSketch(code: string, fqbn: string): Promise<CompileResult
   return run;
 }
 let measuring: Promise<unknown> = Promise.resolve();
+
+/**
+ * Compiles the sketch for the virtual Arduino (an Uno) and returns the machine code it runs.
+ * In the desktop app this is the bundled arduino-cli. Under `bun run dev` the dev server does
+ * it, if it can find arduino-cli (see vite.config.ts).
+ */
+export async function buildSketch(code: string, fqbn = 'arduino:avr:uno'): Promise<BuildResult> {
+  if (isDesktop) return invoke<BuildResult>('build_sketch', { code, fqbn });
+  if (!import.meta.env?.DEV) throw new Error('Running C++ on the virtual Arduino needs the Diagrammatic desktop app.');
+  const res = await fetch('/__diagrammatic/build', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, fqbn }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+/** True where C++ can be compiled for the virtual Arduino. */
+export const canBuild = isDesktop || !!import.meta.env?.DEV;
 
 export async function arduinoVersion(): Promise<string | null> {
   if (!isDesktop) return null;

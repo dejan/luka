@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronDown, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Code2, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { Language } from '@/lib/project';
 import { byName, type ProjectMeta } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +27,12 @@ type Props = {
   renaming: boolean;
   setRenaming: (on: boolean) => void;
   onOpen: (id: string) => void;
-  onNew: () => void;
+  /** How the open project is written. */
+  language: Language;
+  /** A new, empty project written with blocks or in C++. */
+  onNew: (language: Language) => void;
+  /** The open blocks project's code as a new C++ project. */
+  onOpenAsCpp: () => void;
   onExample: (id: string) => void;
   onRename: (name: string) => void;
   /** A copy of the open project, opened next to it. */
@@ -41,7 +47,7 @@ const BOX = 'h-7 max-w-72 min-w-0 shrink rounded-md text-[13px] font-medium';
  * The project switcher at the top: the open project's name, and under it every
  * project there is. There is no Save or Open; projects save themselves.
  */
-export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, onOpen, onNew, onExample, onRename, onDuplicate, onDelete }: Props) {
+export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, language, onOpen, onNew, onOpenAsCpp, onExample, onRename, onDuplicate, onDelete }: Props) {
   if (renaming) return <NameBox name={name} onDone={(next) => (next === null ? setRenaming(false) : onRename(next))} />;
   const sorted = [...projects].sort(byName);
   return (
@@ -69,8 +75,11 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           ))}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onNew}>
-          <Plus className="size-3.5 shrink-0" /> New blank project
+        <DropdownMenuItem onSelect={() => onNew('blocks')}>
+          <Plus className="size-3.5 shrink-0" /> New blocks project
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onNew('cpp')}>
+          <Code2 className="size-3.5 shrink-0" /> New C++ project
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onDuplicate}>
           <Copy className="size-3.5 shrink-0" /> Clone this project
@@ -91,6 +100,11 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
+        {language === 'blocks' && (
+          <DropdownMenuItem onSelect={onOpenAsCpp}>
+            <Code2 className="size-3.5 shrink-0" /> Open as C++
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <Pencil className="size-3.5 shrink-0" /> Rename
         </DropdownMenuItem>
