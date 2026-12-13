@@ -187,7 +187,7 @@ export default function App() {
   const handleChange = useCallback((ws: Blockly.WorkspaceSvg) => {
     setCode(arduinoGenerator.generateSketch(ws));
     setRevision((r) => r + 1);
-    // The parts the blocks use: for "Wire it for me" and the virtual Arduino's hints.
+    // The parts the blocks use: for "Assemble it for me" and the virtual Arduino's hints.
     const parts = partsFromWorkspace(ws);
     setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
     simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
@@ -612,7 +612,20 @@ export default function App() {
   }, []);
 
   // ── Resizable side panel ──────────────────────────────────────────
+  /** While a divider is dragged nothing gets selected, not even the code view's text (see index.css). */
+  function holdSelection() {
+    window.getSelection()?.removeAllRanges();
+    document.documentElement.classList.add('resizing');
+    const done = () => {
+      document.documentElement.classList.remove('resizing');
+      window.removeEventListener('pointerup', done);
+    };
+    window.addEventListener('pointerup', done);
+  }
+
   function startResize(e: React.PointerEvent) {
+    e.preventDefault();
+    holdSelection();
     const startX = e.clientX;
     const startWidth = panelWidth;
     const move = (ev: PointerEvent) =>
@@ -627,6 +640,7 @@ export default function App() {
 
   function startSplitResize(e: React.PointerEvent) {
     e.preventDefault();
+    holdSelection();
     const host = splitHost.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
@@ -660,6 +674,12 @@ export default function App() {
       ? (BOARDS.find((b) => b.fqbn === likelyBoard(p, remembered))?.name ?? 'Arduino')
       : (p.boardName ?? (p.label.replace(` (${p.address})`, '') || 'USB device'));
   const simEditor = useSimEditor({ board: simBoard, circuit, setCircuit, blockParts });
+  // Opening another project fits and centres the virtual device view (2D or 3D)
+  // on its circuit, as the blocks canvas does. Runs after the new circuit is drawn.
+  useEffect(() => {
+    if (projectId) simEditor.view.current?.fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   // ── MCP: an AI agent such as Claude drives the app (see src/mcp) ──
   // Refs, so a tool call sees a change an earlier step of the same call made.
@@ -676,7 +696,7 @@ export default function App() {
     simBoard.setCircuit(c);
     setCircuit(c);
   };
-  /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Wire it for me" does. */
+  /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Assemble it for me" does. */
   const wireForMe = () => {
     const ws = editor.current?.workspace();
     const c = autoCircuit(ws ? partsFromWorkspace(ws) : blockParts, simBoard.analogOffset);

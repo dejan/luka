@@ -4,13 +4,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Two looks. Light is the neutral shadcn palette with light grey chrome
-   (top bar, sidebars) around a white canvas. Dark is omniradio's Graphite.
+/* Two looks. Light has white chrome (top bar, sidebars, panels) around a
+   light grey canvas, as in the state machine mockup. Dark is omniradio's Graphite.
    Colour is kept for the blocks and for status (success / error) only. */
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.975 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: #fff;
+  --foreground: #1f1f1f;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -20,16 +20,16 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: #7a7a7a;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(0.6 0.13 155);
   --success-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #e6e6e6;
+  --input: #e6e6e6;
   --ring: oklch(0.708 0 0);
-  --canvas: oklch(1 0 0);
+  --canvas: #f9f9f9;
 }
 
 .dark {
@@ -63,7 +63,7 @@
 .dark { --code-name: oklch(0.828 0.111 230.318); --code-value: oklch(0.879 0.169 91.605); }
 
 /* The canvas grid. Blockly draws it with a stroke attribute; CSS wins over that. */
-:root { --grid: oklch(0.9 0 0); }
+:root { --grid: #dcdcdc; }
 .dark { --grid: rgb(242 242 242 / 0.1); }
 pattern[id^='blocklyGridPattern'] line {
   stroke: var(--grid);
@@ -117,6 +117,14 @@ pattern[id^='blocklyGridPattern'] line {
   body {
     @apply bg-background text-foreground font-sans antialiased select-none;
   }
+}
+
+/* While a panel divider is dragged (App.tsx), the pointer selects nothing,
+   not even the code view, which otherwise lets its text be selected. */
+.resizing,
+.resizing * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
 }
 
 /* Tailwind's preflight makes every <svg> display:block, which beats SVG's

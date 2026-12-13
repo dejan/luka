@@ -12,7 +12,7 @@ function exampleWorkspace(id: string) {
   return ws;
 }
 
-/** A simulator with the example's circuit built by "Wire it for me". */
+/** A simulator with the example's circuit built by "Assemble it for me". */
 function wiredBoard(id: string) {
   const board = new SimBoard();
   const parts = partsFromWorkspace(exampleWorkspace(id));

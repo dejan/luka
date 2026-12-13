@@ -15,7 +15,7 @@ type EditorProps = {
   board: SimBoard;
   circuit: Circuit;
   setCircuit: (c: Circuit) => void;
-  /** The parts the blocks use, for "Wire it for me". */
+  /** The parts the blocks use, for "Assemble it for me". */
   blockParts: Part[];
 };
 
@@ -82,7 +82,16 @@ const TRAY: { name: string; items: TrayItem[] }[] = [
     ],
   },
 ];
-const WIRE_COLORS = [WIRE.red, WIRE.black, ...WIRE.signal.slice(0, 6)];
+const WIRE_COLORS: [number, string][] = [
+  [WIRE.red, 'Red'],
+  [WIRE.black, 'Black'],
+  [WIRE.signal[0], 'Orange'],
+  [WIRE.signal[1], 'Green'],
+  [WIRE.signal[2], 'Blue'],
+  [WIRE.signal[3], 'Yellow'],
+  [WIRE.signal[4], 'Purple'],
+  [WIRE.signal[5], 'Cyan'],
+];
 
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -247,39 +256,34 @@ export function SimulatorView({ ed, dark }: ViewProps) {
   );
 }
 
-/** The Parts tab: the tools and the tray of parts, in groups, and the wiring hints. */
+/** The Parts tab: wires and the tray of parts, in groups, and the wiring hints. */
 export function PartsPanel({ ed }: { ed: SimEditor }) {
   const { tool, setTool, wireColor, setWireColor, issues } = ed;
   return (
     <div className="flex min-h-full flex-col">
-      <div className="flex flex-1 flex-wrap content-start gap-x-5 gap-y-3 p-3">
-        <Group name="Tools">
-          <Tile label="Pick" active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
-            <MousePointer2 className="size-5" strokeWidth={1.75} />
-          </Tile>
-          <Tile label="Wire" active={tool.kind === 'wire'} onClick={() => setTool({ kind: 'wire', color: wireColor })}>
-            <Cable className="size-5" strokeWidth={1.75} />
-          </Tile>
-          {/* The wire's colour is always in reach: picking one takes the wire in hand. */}
-          <div role="radiogroup" aria-label="Wire colour" className="ml-1 grid grid-cols-4 content-center gap-1.5">
-            {WIRE_COLORS.map((c) => (
-              <button
-                key={c}
-                role="radio"
-                aria-checked={wireColor === c}
-                aria-label={`Wire colour ${hex(c)}`}
-                onClick={() => {
-                  setWireColor(c);
-                  setTool({ kind: 'wire', color: c });
-                }}
-                className={cn(
-                  'size-4 rounded-full outline-1 -outline-offset-1 outline-black/15 ring-offset-2 ring-offset-background dark:outline-white/30',
-                  wireColor === c && 'ring-2 ring-foreground',
-                )}
-                style={{ background: hex(c) }}
+      {/* One category per line, never two side by side; a long one wraps within its own rows. */}
+      <div className="flex flex-1 flex-col gap-3 p-3">
+        {/* Each wire colour is its own tool: picking one takes a wire of that colour in hand. */}
+        <Group name="Wires">
+          {WIRE_COLORS.map(([c, colorName]) => (
+            <Tile
+              key={c}
+              label={colorName}
+              name={`${colorName} wire`}
+              active={tool.kind === 'wire' && wireColor === c}
+              onClick={() => {
+                setWireColor(c);
+                setTool({ kind: 'wire', color: c });
+              }}
+            >
+              {/* A black wire would vanish on the dark card, so there it is drawn mid grey. */}
+              <Cable
+                className={cn('size-5', c === WIRE.black && 'text-[#1b1b1b] dark:text-neutral-400')}
+                strokeWidth={2}
+                style={c === WIRE.black ? undefined : { color: hex(c) }}
               />
-            ))}
-          </div>
+            </Tile>
+          ))}
         </Group>
         {TRAY.map((group) => (
           <Group key={group.name} name={group.name}>
@@ -298,12 +302,28 @@ export function PartsPanel({ ed }: { ed: SimEditor }) {
 
 /** What goes at the right of the tab bar while the Parts tab is open. */
 export function PartsActions({ ed }: { ed: SimEditor }) {
-  const { circuit, blockParts, parts, wireForMe, clearAll } = ed;
+  const { circuit, blockParts, parts, wireForMe, clearAll, tool, setTool } = ed;
   return (
     <>
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Wire it for me" title="Wire it for me">
-        <Sparkles /> <span className="@max-[22rem]:hidden">Wire it for me</span>
-      </Button>
+      {/* Pick is always here: strong while picking, subtle while a part or wire is
+          in hand, and clicking it then puts that down. */}
+      <Tip label="Pick">
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn('size-7', tool.kind === 'select' ? 'text-foreground' : 'text-muted-foreground')}
+          aria-label="Pick"
+          aria-pressed={tool.kind === 'select'}
+          onClick={() => setTool({ kind: 'select' })}
+        >
+          <MousePointer2 />
+        </Button>
+      </Tip>
+      <Tip label="Assemble it for me">
+        <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Assemble it for me">
+          <Sparkles />
+        </Button>
+      </Tip>
       <Tip label="Clear all">
         <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" aria-label="Clear all" onClick={clearAll} disabled={parts.length + circuit.wires.length === 0}>
           <Trash2 />
@@ -441,7 +461,7 @@ function Group({ name, children }: { name: string; children: React.ReactNode }) 
   return (
     <div role="group" aria-label={name}>
       <div className="mb-1.5 text-[11px] leading-none font-medium text-muted-foreground">{name}</div>
-      <div className="flex gap-1">{children}</div>
+      <div className="flex flex-wrap gap-1">{children}</div>
     </div>
   );
 }
