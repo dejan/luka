@@ -962,9 +962,15 @@ export class SimScene {
   }
 
   setDark(dark: boolean) {
-    // The app's canvas colours: Graphite in dark mode, the grey canvas (#f9f9f9) and a slightly darker desk in light mode.
+    // The app's canvas colours: Graphite in dark mode. In light mode the sky and
+    // the desk both show as the grey canvas (#f9f9f9): a white desk without tone
+    // mapping (which would darken it to about #e1e1e1) comes out at that grey
+    // under the scene's lights, and still shows shadows.
     this.scene.background = new THREE.Color(dark ? 0x1f1f1f : 0xf9f9f9);
-    (this.desk.material as THREE.MeshStandardMaterial).color.set(dark ? 0x2a2a2a : 0xeeeeee);
+    const desk = this.desk.material as THREE.MeshStandardMaterial;
+    desk.color.set(dark ? 0x2a2a2a : 0xffffff);
+    desk.toneMapped = dark;
+    desk.needsUpdate = true;
   }
 
   update(snapshot: SimSnapshot) {
