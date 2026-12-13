@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronsUpDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
@@ -51,7 +51,8 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           className={cn(BOX, 'flex items-center gap-1.5 pr-1.5 pl-2.5 hover:bg-muted data-[state=open]:bg-muted')}
         >
           <span className="truncate">{name}</span>
-          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+          {/* The same arrow as the device picker's. */}
+          <ChevronDown className="size-3 shrink-0 text-muted-foreground opacity-60" />
         </button>
       </DropdownMenuTrigger>
       {/* Focus stays off the button when the menu closes, so Rename's text box can take it. */}
