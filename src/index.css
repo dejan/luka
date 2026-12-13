@@ -119,6 +119,14 @@ pattern[id^='blocklyGridPattern'] line {
   }
 }
 
+/* While a panel divider is dragged (App.tsx), the pointer selects nothing,
+   not even the code view, which otherwise lets its text be selected. */
+.resizing,
+.resizing * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
 /* Tailwind's preflight makes every <svg> display:block, which beats SVG's
    display="none" attribute. Blockly hides scrollbars and other parts with that
    attribute, so without this the drawer's scrollbar stays on screen. */

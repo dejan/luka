@@ -612,7 +612,20 @@ export default function App() {
   }, []);
 
   // ── Resizable side panel ──────────────────────────────────────────
+  /** While a divider is dragged nothing gets selected, not even the code view's text (see index.css). */
+  function holdSelection() {
+    window.getSelection()?.removeAllRanges();
+    document.documentElement.classList.add('resizing');
+    const done = () => {
+      document.documentElement.classList.remove('resizing');
+      window.removeEventListener('pointerup', done);
+    };
+    window.addEventListener('pointerup', done);
+  }
+
   function startResize(e: React.PointerEvent) {
+    e.preventDefault();
+    holdSelection();
     const startX = e.clientX;
     const startWidth = panelWidth;
     const move = (ev: PointerEvent) =>
@@ -627,6 +640,7 @@ export default function App() {
 
   function startSplitResize(e: React.PointerEvent) {
     e.preventDefault();
+    holdSelection();
     const host = splitHost.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
