@@ -173,7 +173,7 @@ export const Uno = memo(function Uno({ led13, power, blink }: { led13: number; p
         [6.6, 4.3],
         [1.5, 5.1],
       ].map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={0.16} fill="var(--canvas)" stroke="#d7dbd8" strokeWidth={0.04} />
+        <circle key={i} cx={x} cy={y} r={0.16} fill="var(--sim-bg)" stroke="#d7dbd8" strokeWidth={0.04} />
       ))}
       <Header names={digital.slice(0, 8)} />
       <Header names={digital.slice(8)} />

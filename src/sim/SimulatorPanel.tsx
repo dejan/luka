@@ -189,7 +189,7 @@ export function SimulatorView({ ed, dark }: ViewProps) {
   useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas">
+    <div className="flex h-full min-h-0 flex-col bg-(--sim-bg)">
       {/* Double-clicking the empty desk brings the whole board back into view. */}
       <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view" onDoubleClick={() => !hover && view.current?.fit()}>
         {mode3d ? (
