@@ -962,8 +962,8 @@ export class SimScene {
   }
 
   setDark(dark: boolean) {
-    // The app's canvas colours: Graphite in dark mode, white and light grey in light mode.
-    this.scene.background = new THREE.Color(dark ? 0x1f1f1f : 0xffffff);
+    // The app's canvas colours: Graphite in dark mode, the grey canvas (#f9f9f9) and a slightly darker desk in light mode.
+    this.scene.background = new THREE.Color(dark ? 0x1f1f1f : 0xf9f9f9);
     (this.desk.material as THREE.MeshStandardMaterial).color.set(dark ? 0x2a2a2a : 0xeeeeee);
   }
 
