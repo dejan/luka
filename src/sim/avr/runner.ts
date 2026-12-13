@@ -190,6 +190,10 @@ export class AvrRunner {
       const pin = port === 'D' ? bit : port === 'B' ? bit + 8 : bit + 14;
       if (pin >= PIN_COUNT) continue;
       const high = !!(value & (1 << bit));
+      if (this.lcdPins && pin === this.lcdPins.EN && !high) this.strobeLcd();
+      // A PWM timer's own flips are not the program's: its duty is read from the timer (see sync).
+      const pwm = PWM[pin];
+      if (pwm && this.cpu.data[pwm.tccr] & pwm.com) continue;
       const t = this.tracks[pin];
       t.high = high;
       t.lastEdge = now;
@@ -199,7 +203,6 @@ export class AvrRunner {
       } else if (t.rise >= 0) {
         t.width = now - t.rise;
       }
-      if (this.lcdPins && pin === this.lcdPins.EN && !high) this.strobeLcd();
     }
   }
 
@@ -228,6 +231,8 @@ export class AvrRunner {
       if (pwm && data[pwm.tccr] & pwm.com) {
         // analogWrite: the timer makes the pulses; how wide they are is in its compare register.
         this.board.drivePin(pin, 'pwm', data[pwm.ocr]);
+        t.period = 0;
+        t.rise = -1;
         continue;
       }
       // Faster than the eye can follow (a servo's pulses, PWM, a tone). A slower blink shows as on and off.

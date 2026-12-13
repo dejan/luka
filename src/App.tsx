@@ -365,7 +365,8 @@ export default function App() {
   function openAsCpp() {
     const ws = editor.current?.workspace();
     if (projectNow.current.language === 'cpp' || !ws) return;
-    const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws);
+    // Without the line that says the code can't be changed: now it can.
+    const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws).replace(/^\/\/ Generated from your blocks\..*\n+/, '');
     createProject(`${name} C++`, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
   }
 
