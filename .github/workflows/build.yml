@@ -10,7 +10,7 @@ on:
 
 # A newer push to the same branch or PR cancels the run still in progress.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
   # Makes sure the rolling "latest" release exists so the desktop jobs can upload to it.
   prepare-release:
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,11 +40,11 @@ jobs:
             --target "$GITHUB_SHA" --prerelease
 
   # macOS runners bill at about 10x Linux, so the desktop bundles are built
-  # only on pushes to main and manual runs, not on every pull request.
+  # only when the workflow is run by hand (Actions > Build > Run workflow).
   desktop:
     needs: [test, prepare-release]
     # prepare-release is skipped off main; still build there on manual runs.
-    if: always() && needs.test.result == 'success' && github.event_name != 'pull_request' && needs.prepare-release.result != 'failure'
+    if: always() && needs.test.result == 'success' && github.event_name == 'workflow_dispatch' && needs.prepare-release.result != 'failure'
     permissions:
       contents: write
     strategy:
@@ -99,7 +99,7 @@ jobs:
   # builds (for example after a version bump changes the file names).
   finalize-release:
     needs: desktop
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
