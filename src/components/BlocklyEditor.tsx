@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils';
 
 const SIDEBAR_KEY = 'diagrammatic.sidebar';
 const START_SCALE = 0.8;
+/** As far out as zooming goes: small enough to fit a big program on a small screen. */
+const MIN_SCALE = 0.1;
 
 
 function loadSidebarPrefs(): { width: number | null } {
@@ -61,6 +63,27 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
     const place = (room: number, size: number) => (size + 2 * CANVAS_PADDING <= room ? (room - size) / 2 : CANVAS_PADDING);
     workspace.scroll(place(view.width, content.width) - content.left, place(view.height, content.height) - content.top);
     centred.set(workspace, `${workspace.scrollX},${workspace.scrollY}`);
+  });
+}
+/**
+ * Zooms out until the whole program fits in the canvas, then centres it. A
+ * program that already fits is shown at the usual size, not blown up.
+ */
+function fitBlocks(workspace: Blockly.WorkspaceSvg) {
+  Blockly.renderManagement.finishQueuedRenders().then(() => {
+    if (!workspace.getParentSvg()?.isConnected) return;
+    const metrics = workspace.getMetricsManager();
+    const view = metrics.getViewMetrics();
+    const content = metrics.getContentMetrics(true); // workspace units, the same at any zoom
+    if (!content.width || !view.width) {
+      workspace.setScale(START_SCALE);
+      workspace.scrollCenter();
+      return;
+    }
+    const room = (size: number) => Math.max(size - 2 * CANVAS_PADDING, 1);
+    const fit = Math.min(room(view.width) / content.width, room(view.height) / content.height);
+    workspace.setScale(Math.max(MIN_SCALE, Math.min(START_SCALE, fit)));
+    centerBlocks(workspace);
   });
 }
 /** Where centerBlocks left each canvas, to tell its scrolling from the person's. */
@@ -133,7 +156,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       sounds: false,
       media: './blockly-media/',
       grid: { spacing: 24, length: 2, colour: 'currentColor', snap: true }, // coloured by --grid in index.css
-      zoom: { controls: false, wheel: true, startScale: START_SCALE, maxScale: 2, minScale: 0.4, scaleSpeed: 1.15 },
+      zoom: { controls: false, wheel: true, startScale: START_SCALE, maxScale: 2, minScale: MIN_SCALE, scaleSpeed: 1.15 },
       move: { scrollbars: true, drag: true, wheel: false },
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     });
@@ -255,12 +278,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         </ZoomButton>
         <ZoomButton
           label="Fit and center"
-          onClick={() => {
-            const w = ws.current;
-            if (!w) return;
-            w.setScale(START_SCALE);
-            w.scrollCenter();
-          }}
+          onClick={() => ws.current && fitBlocks(ws.current)}
         >
           <LocateFixed />
         </ZoomButton>
