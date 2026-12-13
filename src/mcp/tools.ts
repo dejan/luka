@@ -135,10 +135,14 @@ function checkWorkspace(ws: Json): { code: string; warnings: string[] } {
   }
 }
 
+/**
+ * Where Upload sends the program. The device's name is `boardName` for both kinds, never
+ * `name`: get_project spreads this next to the project's own name.
+ */
 function deviceInfo(app: AppControl) {
   const p = app.project();
   return p.virtual
-    ? { device: 'virtual', name: 'Virtual Arduino Uno', running: p.running }
+    ? { device: 'virtual', boardName: 'Virtual Arduino Uno', running: p.running }
     : { device: 'usb', board: p.board, boardName: p.boardName, port: p.port };
 }
 
@@ -331,7 +335,7 @@ export const TOOLS: Tool[] = [
     annotations: readOnly,
     run: async (_args, app) => ({
       current: deviceInfo(app),
-      virtual: { device: 'virtual', name: 'Virtual Arduino Uno' },
+      virtual: { device: 'virtual', boardName: 'Virtual Arduino Uno' },
       usbPorts: await app.ports(),
       boards: BOARDS,
     }),

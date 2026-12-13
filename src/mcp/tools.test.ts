@@ -133,6 +133,26 @@ describe('mcp tools', () => {
     expect(state.parts.find((p: { kind: string }) => p.kind === 'button').pressed).toBe(true);
   });
 
+  test('get_project gives the project its own name on either device', async () => {
+    const { app, state } = fakeApp();
+    state.name = 'Traffic light';
+    const onVirtual = json(await callTool('get_project', { include_blocks: false }, app));
+    expect(onVirtual.name).toBe('Traffic light');
+    expect(onVirtual.device).toBe('virtual');
+    expect(onVirtual.boardName).toBe('Virtual Arduino Uno');
+    state.virtual = false;
+    const onUsb = json(await callTool('get_project', { include_blocks: false }, app));
+    expect(onUsb.name).toBe('Traffic light');
+    expect(onUsb.device).toBe('usb');
+    expect(onUsb.boardName).toBe('Arduino Uno');
+    // The same after the virtual Arduino is picked through the tool, which is how the mix-up was found.
+    expect(json(await callTool('select_device', { device: 'virtual' }, app))).toEqual({ ok: true, device: 'virtual' });
+    expect(json(await callTool('get_project', { include_blocks: false }, app)).name).toBe('Traffic light');
+    const devices = json(await callTool('list_devices', {}, app));
+    expect(devices.virtual).toEqual({ device: 'virtual', boardName: 'Virtual Arduino Uno' });
+    expect(devices.current.boardName).toBe('Virtual Arduino Uno');
+  });
+
   test('a wrong example id is a tool error', async () => {
     const { app } = fakeApp();
     const r = await callTool('load_example', { id: 'nope' }, app);
