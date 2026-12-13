@@ -89,7 +89,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <Pencil className="size-3.5 shrink-0" /> Rename
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+        <DropdownMenuItem onSelect={onDelete}>
           <Trash2 className="size-3.5 shrink-0" /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
