@@ -316,6 +316,13 @@ export default function App() {
     return projectName;
   }
 
+  /** A copy of the open project, blocks and circuit, under a new name; the copy is what's open after. */
+  function duplicateProject() {
+    const ws = editor.current?.save();
+    if (!ws) return;
+    createProject(`${name} copy`, ws, structuredClone(projectNow.current.circuit));
+  }
+
   function renameProject(next: string) {
     setRenaming(false);
     const wanted = next.trim();
@@ -884,6 +891,7 @@ export default function App() {
                 wireForMe();
               }}
               onRename={renameProject}
+              onDuplicate={duplicateProject}
               onDelete={deleteProject}
             />
           )}

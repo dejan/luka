@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
@@ -29,6 +29,8 @@ type Props = {
   onNew: () => void;
   onExample: (id: string) => void;
   onRename: (name: string) => void;
+  /** A copy of the open project, opened next to it. */
+  onDuplicate: () => void;
   onDelete: () => void;
 };
 
@@ -39,7 +41,7 @@ const BOX = 'h-7 max-w-72 min-w-0 shrink rounded-md text-[13px] font-medium';
  * The project switcher at the top: the open project's name, and under it every
  * project there is. There is no Save or Open; projects save themselves.
  */
-export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, onOpen, onNew, onExample, onRename, onDelete }: Props) {
+export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, onOpen, onNew, onExample, onRename, onDuplicate, onDelete }: Props) {
   if (renaming) return <NameBox name={name} onDone={(next) => (next === null ? setRenaming(false) : onRename(next))} />;
   const sorted = [...projects].sort(byName);
   return (
@@ -89,7 +91,10 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <Pencil className="size-3.5 shrink-0" /> Rename
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive">
+        <DropdownMenuItem onSelect={onDuplicate}>
+          <Copy className="size-3.5 shrink-0" /> Duplicate
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onDelete}>
           <Trash2 className="size-3.5 shrink-0" /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
