@@ -103,6 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read # to read this run's start time
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
