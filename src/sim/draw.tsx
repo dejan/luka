@@ -8,6 +8,7 @@
  * tall device panel. Shapes are still drawn in circuit coordinates; labels are
  * turned back so they read normally.
  */
+import { memo } from 'react';
 import {
   BB_COLS,
   BB_D,
@@ -152,7 +153,10 @@ function Header({ names }: { names: string[] }) {
   );
 }
 
-export function Uno({ led13, power, blink }: { led13: number; power: boolean; blink?: boolean }) {
+// The Uno and the breadboard are hundreds of shapes that never change while a program runs,
+// so they are kept between redraws (memo): the page then has little to do each time a pin
+// changes, and a melody on the virtual Arduino keeps its beat.
+export const Uno = memo(function Uno({ led13, power, blink }: { led13: number; power: boolean; blink?: boolean }) {
   const digital = [...Array(14).keys()].map((d) => `D${d}`).concat(['GND3', 'AREF']);
   const pwm = new Set([3, 5, 6, 9, 10, 11]);
   const label = (name: string) => (name.startsWith('D') ? `${pwm.has(+name.slice(1)) ? '~' : ''}${name.slice(1)}` : UNO_PINS[name].label);
@@ -204,7 +208,7 @@ export function Uno({ led13, power, blink }: { led13: number; power: boolean; bl
       <BoardLed x={5.85} y={2.25} on={power ? 1 : 0} color="#3ee26a" label="ON" />
     </g>
   );
-}
+});
 
 function BoardLed({ x, y, on, color, label }: { x: number; y: number; on: number; color: string; label: string }) {
   return (
@@ -219,7 +223,7 @@ function BoardLed({ x, y, on, color, label }: { x: number; y: number; on: number
 }
 
 // ── The breadboard ────────────────────────────────────────────────────
-export function Breadboard() {
+export const Breadboard = memo(function Breadboard() {
   const holes: React.ReactNode[] = [];
   for (let c = 0; c < BB_COLS; c++) {
     for (let r = 0; r < ROW_COUNT; r++) {
@@ -255,7 +259,7 @@ export function Breadboard() {
       </g>
     </g>
   );
-}
+});
 
 // ── Parts ─────────────────────────────────────────────────────────────
 export const LED_FILL: Record<string, { off: string; on: string }> = {

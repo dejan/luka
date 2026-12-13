@@ -107,6 +107,48 @@ describe('mcp tools', () => {
     expect(app.project().name).toBe('Blink 7');
   });
 
+  test('play melody: in the catalog, written by hand, with a warning for text that is not notes', async () => {
+    const cat = blockCatalog();
+    const melody = cat.find((b) => b.type === 'tone_melody')!;
+    expect(melody.category).toBe('Sound');
+    expect(melody.fields.NOTES.kind).toBe('text');
+    expect(melody.inputs.TEMPO.kind).toBe('value');
+    expect(cat.find((b) => b.type === 'tone_melody_each')!.inputs.DO.kind).toBe('statement');
+    expect(cat.find((b) => b.type === 'melody_note')!.fields.WHAT.options?.map(([, v]) => v)).toEqual(['NUMBER', 'PITCH']);
+    expect(json(await callTool('list_blocks', {}, fakeApp().app)).format).toContain('"C5" is a C for five beats');
+
+    const { app } = fakeApp();
+    const tune = (notes: string) => [
+      {
+        type: 'arduino_setup',
+        inputs: {
+          DO: {
+            block: {
+              type: 'tone_melody_each',
+              fields: { NOTES: notes, PIN: '8' },
+              inputs: {
+                TEMPO: { shadow: { type: 'math_number', fields: { NUM: 140 } } },
+                DO: { block: { type: 'led_set', fields: { PIN: '13', STATE: 'HIGH' } } },
+              },
+            },
+          },
+        },
+      },
+    ];
+    const good = json(await callTool('set_blocks', { workspace: tune('E E E2 R G+ C#/2') }, app));
+    expect(good.warnings).toEqual([]);
+    expect(good.code).toContain('PROGMEM = {330, 330, 330, 0, 784, 277};');
+    expect(good.code).toContain('PROGMEM = {100, 100, 200, 100, 100, 50};');
+    expect(good.code).toContain('tone(8, melodyPitch, melodyMs * 9 / 10);');
+    expect(good.code).toContain('digitalWrite(13, HIGH);');
+    const wired = json(await callTool('wire_for_me', {}, app));
+    expect(wired.parts.some((p: { kind: string }) => p.kind === 'buzzer')).toBe(true);
+
+    const bad = json(await callTool('set_blocks', { workspace: tune('E E H2 do') }, app));
+    expect(bad.warnings.length).toBe(1);
+    expect(bad.warnings[0]).toContain('"H2", "do"');
+  });
+
   test('set_blocks reports bad blocks without touching the program', async () => {
     const { app, ws } = fakeApp();
     const before = JSON.stringify(Blockly.serialization.workspaces.save(ws));

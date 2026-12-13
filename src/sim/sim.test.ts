@@ -241,3 +241,144 @@ describe('messages from the computer', () => {
     expect(printed).toEqual(['Type on or off\n', 'You said: on\n', 'You said: off\n']);
   });
 });
+
+describe('play melody on the virtual Arduino', () => {
+  type Played = { pin: number; hz: number; ms: number; at: number };
+  /** A board that only notes what it was asked to do, and when. */
+  function recorder(busyMs = 0) {
+    const played: Played[] = [];
+    const writes: [number, boolean][] = [];
+    const start = Date.now();
+    const pins = {
+      pinNumber: (p: string | number) => Number(p),
+      digitalWrite: async (pin: number, high: boolean) => void writes.push([pin, high]),
+      analogWrite: async () => {},
+      servoWrite: async () => {},
+      digitalRead: async () => false,
+      analogRead: async () => 0,
+      sound: {
+        play: (pin: number, hz: number, ms: number) => {
+          played.push({ pin, hz, ms, at: Date.now() - start });
+          // A page that is busy drawing holds the program up for a moment at every note.
+          for (const until = Date.now() + busyMs; Date.now() < until; );
+        },
+        stop: () => {},
+      },
+    };
+    return { pins, played, writes };
+  }
+  const num = (n: number) => ({ block: { type: 'math_number', fields: { NUM: n } } });
+  async function run(block: object, printed: string[] = [], busyMs = 0) {
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{ type: 'arduino_setup', inputs: { DO: { block } } }] } }, ws);
+    const rec = recorder(busyMs);
+    const began = Date.now();
+    await new BlockRunner(rec.pins, { print: (t) => printed.push(t.trim()) }).runProgram(ws);
+    ws.dispose();
+    return { ...rec, took: Date.now() - began, printed };
+  }
+
+  test('each note sounds in turn for its length, and a rest is silent', async () => {
+    // 1200 beats a minute: a beat is 50 ms.
+    const { played, took } = await run({ type: 'tone_melody', fields: { NOTES: 'E E2 R G-/2 C+', PIN: '8' }, inputs: { TEMPO: num(1200) } });
+    expect(played.map((p) => [p.pin, p.hz, p.ms])).toEqual([
+      [8, 330, 45],
+      [8, 330, 90],
+      [8, 196, 22],
+      [8, 523, 45],
+    ]);
+    // 50 + 100 + 50 (rest) + 25 + 50 ms.
+    expect(took).toBeGreaterThanOrEqual(270);
+    expect(took).toBeLessThan(450);
+    // The note after the rest starts a rest later.
+    expect(played[2].at - played[1].at).toBeGreaterThanOrEqual(145);
+  });
+
+  test('a long tune stays on the beat: being held up at each note does not add up', async () => {
+    // 40 notes of 20 ms, each held up for 5 ms. The wait after a note is cut short by what was lost.
+    const { played } = await run({ type: 'tone_melody', fields: { NOTES: Array(40).fill('C').join(' '), PIN: '8' }, inputs: { TEMPO: num(3000) } }, [], 5);
+    expect(played.length).toBe(40);
+    const last = played[39].at - played[0].at;
+    expect(last).toBeGreaterThanOrEqual(775);
+    expect(last).toBeLessThan(800);
+  });
+
+  test('"on each note" runs as each note starts and can read which note it is', async () => {
+    const printed: string[] = [];
+    const { played, writes } = await run(
+      {
+        type: 'tone_melody_each',
+        fields: { NOTES: 'C R D E', PIN: '8' },
+        inputs: {
+          TEMPO: num(3000),
+          DO: {
+            block: {
+              type: 'serial_print',
+              inputs: { TEXT: { block: { type: 'melody_note', fields: { WHAT: 'NUMBER' } } } },
+              next: {
+                block: {
+                  type: 'serial_print',
+                  inputs: { TEXT: { block: { type: 'melody_note', fields: { WHAT: 'PITCH' } } } },
+                  next: { block: { type: 'led_set', fields: { PIN: '13', STATE: 'HIGH' } } },
+                },
+              },
+            },
+          },
+        },
+      },
+      printed,
+    );
+    // Not for the rest: three notes, numbered 1 to 3.
+    expect(printed).toEqual(['1', '262', '2', '294', '3', '330']);
+    expect(writes).toEqual([[13, true], [13, true], [13, true]]);
+    expect(played.map((p) => p.hz)).toEqual([262, 294, 330]);
+  });
+
+  test('"break" in "on each note" stops the melody', async () => {
+    const { played } = await run({
+      type: 'tone_melody_each',
+      fields: { NOTES: 'C D E F G', PIN: '8' },
+      inputs: {
+        TEMPO: num(3000),
+        DO: {
+          block: {
+            type: 'controls_if',
+            inputs: {
+              IF0: { block: { type: 'logic_compare', fields: { OP: 'GTE' }, inputs: { A: { block: { type: 'melody_note', fields: { WHAT: 'NUMBER' } } }, B: num(3) } } },
+              DO0: { block: { type: 'controls_flow_statements', fields: { FLOW: 'BREAK' } } },
+            },
+          },
+        },
+      },
+    });
+    expect(played.map((p) => p.hz)).toEqual([262, 294]);
+  });
+
+  test('a melody block asks for a buzzer on its pin', () => {
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(
+      { blocks: { languageVersion: 0, blocks: [{ type: 'arduino_loop', inputs: { DO: { block: { type: 'tone_melody', fields: { NOTES: 'C', PIN: '6' } } } } }] } },
+      ws,
+    );
+    expect(partsFromWorkspace(ws)).toEqual([{ kind: 'buzzer', pin: 6 }]);
+    ws.dispose();
+  });
+
+  test('nothing to play, and no tempo block, are both fine', async () => {
+    expect((await run({ type: 'tone_melody', fields: { NOTES: 'la la la', PIN: '8' }, inputs: { TEMPO: num(120) } })).played).toEqual([]);
+    // Without a tempo it is 120: one beat is 500 ms. Stop it early rather than wait.
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(
+      { blocks: { languageVersion: 0, blocks: [{ type: 'arduino_setup', inputs: { DO: { block: { type: 'tone_melody', fields: { NOTES: 'A A', PIN: '8' } } } } }] } },
+      ws,
+    );
+    const rec = recorder();
+    const runner = new BlockRunner(rec.pins);
+    const done = runner.runProgram(ws);
+    await new Promise((r) => setTimeout(r, 60));
+    runner.stop();
+    await done;
+    expect(rec.played).toEqual([{ pin: 8, hz: 440, ms: 450, at: rec.played[0].at }]);
+    ws.dispose();
+  });
+});

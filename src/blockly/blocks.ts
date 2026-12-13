@@ -1,4 +1,6 @@
 import * as Blockly from 'blockly/core';
+import { loops } from 'blockly/blocks';
+import { melodyWarning } from '@/lib/melody';
 
 /**
  * Block colours, grouped the way the toolbox is grouped. All share one
@@ -65,9 +67,18 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   servo_write: { PIN: '9' },
   tone_play: { PIN: '8' },
   tone_stop: { PIN: '8' },
+  tone_melody: { PIN: '8' },
+  tone_melody_each: { PIN: '8' },
   lcd_setup: { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' },
   ir_setup: { PIN: '11' },
 };
+
+/** The tune's text. Spell-checking would underline every note. */
+const melodyField = () => ({ type: 'field_input', name: 'NOTES', text: 'E E E2 E E E2 E G C D E4', spellcheck: false });
+const MELODY_TOOLTIP =
+  'Plays a tune on a piezo buzzer. Write the notes as letters: C D E F G A B, and R for a rest. ' +
+  'A number after a note is how many beats it lasts (E2, C0.5). # and b make sharps and flats; ' +
+  '+ and - move a note up or down an octave (C+). The tempo is in beats a minute.';
 
 const definitions = [
   // ── Program structure ─────────────────────────────────────────────
@@ -341,6 +352,49 @@ const definitions = [
     colour: COLORS.sound,
     tooltip: 'Plays a sound on a piezo buzzer. 440 Hz is the note A.',
   },
+  // A whole tune written as text (see src/lib/melody.ts). Two blocks, the same but for the
+  // slot: with it, the blocks inside run at the start of every note, so lights can follow.
+  {
+    type: 'tone_melody',
+    message0: 'play melody %1 on pin %2 at tempo %3',
+    args0: [melodyField(), pin(), { type: 'input_value', name: 'TEMPO', check: 'Number' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.sound,
+    tooltip: MELODY_TOOLTIP,
+    extensions: ['melody_check'],
+  },
+  {
+    type: 'tone_melody_each',
+    message0: 'play melody %1 on pin %2 at tempo %3',
+    args0: [melodyField(), pin(), { type: 'input_value', name: 'TEMPO', check: 'Number' }],
+    message1: 'on each note %1',
+    args1: [{ type: 'input_statement', name: 'DO' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.sound,
+    tooltip: `${MELODY_TOOLTIP} The blocks inside run as each note starts.`,
+    extensions: ['melody_check'],
+  },
+  {
+    type: 'melody_note',
+    message0: 'melody note %1',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'WHAT',
+        options: [
+          ['number', 'NUMBER'],
+          ['pitch (Hz)', 'PITCH'],
+        ],
+      },
+    ],
+    output: 'Number',
+    colour: COLORS.sound,
+    tooltip: 'About the note a melody is playing: which note it is (1 for the first), or how high it is. Use it inside "on each note".',
+  },
   {
     type: 'tone_stop',
     message0: 'stop sound on pin %1',
@@ -399,7 +453,16 @@ let registered = false;
 export function registerBlocks() {
   if (registered) return;
   registered = true;
+  // A melody block says so on itself when part of its text isn't notes.
+  Blockly.Extensions.register('melody_check', function (this: Blockly.Block) {
+    this.setOnChange(() => {
+      if (this.isInFlyout) return;
+      this.setWarningText(melodyWarning(String(this.getFieldValue('NOTES') ?? '')));
+    });
+  });
   Blockly.common.defineBlocksWithJsonArray(definitions);
+  // "break out of loop" works in "on each note": it stops the melody there.
+  loops.loopTypes.add('tone_melody_each');
 
   // Give pin dropdowns kit-friendly defaults instead of pin 0.
   for (const [type, defaults] of Object.entries(DEFAULT_PINS)) {

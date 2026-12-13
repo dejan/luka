@@ -4,6 +4,7 @@
  * the block that is running and stop at any moment.
  */
 import type * as BlocklyTypes from 'blockly/core';
+import { noteMs, parseMelody } from '@/lib/melody';
 import type { SimPins } from './pins';
 
 type Block = BlocklyTypes.Block;
@@ -22,6 +23,8 @@ export type RunnerHooks = {
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A melody makes up for notes that started late, but only up to this much. */
+const MELODY_CATCH_UP_MS = 250;
 
 /** Arduino's map(), which works in whole numbers. */
 const arduinoMap = (x: number, inMin: number, inMax: number, outMin: number, outMax: number) =>
@@ -45,12 +48,17 @@ const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound'; what: string }> = {
   ir_last_code: { part: 'ir', what: 'The IR remote' },
   tone_play: { part: 'sound', what: 'Sound' },
   tone_stop: { part: 'sound', what: 'Sound' },
+  tone_melody: { part: 'sound', what: 'Sound' },
+  tone_melody_each: { part: 'sound', what: 'Sound' },
 };
 
 export class BlockRunner {
   private stopped = false;
   private variables = new Map<string, number>();
   private started = Date.now();
+  /** What the "melody note" block reads: the note a melody is on (1 is the first) and its pitch. */
+  private melodyNote = 0;
+  private melodyPitch = 0;
 
   constructor(
     private board: SimPins,
@@ -138,12 +146,16 @@ export class BlockRunner {
     }
   }
 
-  private async wait(ms: number) {
-    const end = Date.now() + Math.max(0, ms);
+  private wait(ms: number) {
+    return this.waitUntil(Date.now() + Math.max(0, ms));
+  }
+
+  private async waitUntil(end: number) {
     while (Date.now() < end) {
       if (this.stopped) throw new Stopped();
       await sleep(Math.min(20, end - Date.now()));
     }
+    if (this.stopped) throw new Stopped();
   }
 
   private varName(b: Block) {
@@ -200,6 +212,41 @@ export class BlockRunner {
         board.sound!.play(pin(), hz, ms);
         // Like the uploaded program, wait so notes in a row play one after another.
         return this.wait(ms);
+      }
+      case 'tone_melody':
+      case 'tone_melody_each': {
+        // Step for step what the uploaded program does (see the generator).
+        const { notes } = parseMelody(String(b.getFieldValue('NOTES') ?? ''));
+        this.melodyNote = 0;
+        // When the next note is due. A browser's timers run a little late, and on a busy page
+        // a lot; counting from when each note should have started, not from when it did,
+        // keeps the tune on the beat the way the board's own clock does.
+        let due = Date.now();
+        for (const note of notes) {
+          // After a long stall (the window was hidden), carry on from now instead of racing to catch up.
+          if (Date.now() - due > MELODY_CATCH_UP_MS) due = Date.now();
+          this.melodyPitch = note.hz;
+          // The tempo is read again for every note, so a knob can change it mid-tune.
+          const ms = noteMs(note.beats, await this.num(b, 'TEMPO', 120));
+          if (note.hz > 0) {
+            this.melodyNote++;
+            const before = Date.now();
+            try {
+              await this.runStatements(b.getInputTargetBlock('DO'));
+            } catch (e) {
+              // "break" ends the melody here; "continue" goes straight to the next note.
+              if (e instanceof Break) return;
+              if (e instanceof Continue) continue;
+              throw e;
+            }
+            // What the blocks in the slot took (a wait in there, say) comes on top, as on the board.
+            due += Date.now() - before;
+            board.sound!.play(pin(), note.hz, Math.trunc((ms * 9) / 10));
+          }
+          due += ms;
+          await this.waitUntil(due);
+        }
+        return;
       }
       case 'tone_stop':
         board.sound!.stop(pin());
@@ -284,6 +331,8 @@ export class BlockRunner {
         return b.getFieldValue('BOOL') === 'TRUE';
       case 'variables_get':
         return this.variables.get(this.varName(b)) ?? 0;
+      case 'melody_note':
+        return b.getFieldValue('WHAT') === 'PITCH' ? this.melodyPitch : this.melodyNote;
       case 'pin_digital_read':
         return board.digitalRead(pin());
       case 'button_pressed': {

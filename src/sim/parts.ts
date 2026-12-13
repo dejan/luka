@@ -75,6 +75,8 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
         break;
       case 'tone_play':
       case 'tone_stop':
+      case 'tone_melody':
+      case 'tone_melody_each':
         buzzers.add(pinOf(b));
         break;
       case 'lcd_setup':

@@ -128,9 +128,32 @@ on Windows use the installed `.exe` (by default under
 | Servo | turn servo to angle |
 | LCD Screen | write, go to column/row, clear, wiring (defaults to the kit's 12, 11, 5, 4, 3, 2) |
 | IR Remote | 17-button mini remote button pressed (HX1838 / KY-022 kits: 1–9, *, 0, #, arrows, OK), 21-button kit remote button pressed, any button pressed, last remote code, button with code (any remote), receiver pin (defaults to 11) |
-| Sound | play note, stop sound |
+| Sound | play note, play melody (with or without an "on each note" slot), melody note number / pitch, stop sound |
 | Pins | digital write/read, PWM write, analog read |
 | Loops, Logic, Math, Text, Variables | the usual Blockly blocks, plus map and send to computer |
+
+### Melodies
+
+"play melody" plays a whole tune written as text, for example `E E E2 E E E2 E G C D E4`:
+
+| Write | Means |
+| --- | --- |
+| `C D E F G A B` | a note, from middle C up (capital or small letters) |
+| `R` | a rest |
+| `F#`, `Bb` | sharp, flat |
+| `C+`, `G-`, `C++` | an octave up, an octave down, two octaves up |
+| `E2`, `E0.5`, `E/2`, `E3/2` | how many beats the note lasts (1 when left out) |
+
+The parts of a note go in that order (`F#+2`). Notes are set apart by spaces, commas or `|`.
+A number is always the length, never the octave: `C5` is a C for five beats. The tempo is in
+beats a minute, and the program waits until the tune is over.
+
+The second "play melody" block has an "on each note" slot: the blocks in it run as each note
+starts (not for rests), so lights can follow the tune. In there, "melody note number" is 1 for
+the first note, 2 for the second and so on, "melody note pitch" is how high the note is in Hz,
+and "break out of loop" ends the tune early. The uploaded program keeps the notes in program
+memory, not in the Uno's 2 KB of RAM, and the virtual Arduino plays the same notes for the same
+lengths.
 
 ## Stack
 

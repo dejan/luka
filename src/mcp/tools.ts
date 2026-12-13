@@ -5,6 +5,7 @@
  */
 import { arduinoGenerator, Blockly, examples } from '@/blockly';
 import { BOARDS, type Port } from '@/lib/backend';
+import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
 import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
 import { REMOTES } from '@/sim/parts';
@@ -129,6 +130,11 @@ function checkWorkspace(ws: Json): { code: string; warnings: string[] } {
     const loose = tops.filter((b) => b.type !== 'arduino_setup' && b.type !== 'arduino_loop');
     if (loose.length)
       warnings.push(`${loose.length} block stack(s) are outside "when Arduino starts" and "forever", so they don't run: ${loose.map((b) => b.type).join(', ')}.`);
+    for (const b of scratch.getAllBlocks(false)) {
+      if (b.type !== 'tone_melody' && b.type !== 'tone_melody_each') continue;
+      const problem = melodyWarning(String(b.getFieldValue('NOTES') ?? ''));
+      if (problem) warnings.push(`"play melody": ${problem} The note format is in list_blocks.`);
+    }
     return { code: arduinoGenerator.generateSketch(scratch), warnings };
   } finally {
     scratch.dispose();

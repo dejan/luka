@@ -112,4 +112,11 @@ export const BLOCK_FORMAT_NOTES = `Programs are Blockly JSON ("workspace" for se
 - Dropdown fields take the option's value (the second item of each option pair), e.g. "PIN": "13", "STATE": "HIGH".
 - Variables: "fields": {"VAR": {"name": "count"}}. The variable is made if it doesn't exist.
 - "controls_if" with else / else if: add "extraState": {"hasElse": true, "elseIfCount": 1} and inputs IF0, DO0, IF1, DO1, ELSE.
+- "tone_melody" plays a whole tune from its NOTES text field, e.g. "E E E2 E E E2 E G C D E4". Each note is a letter
+  C D E F G A B (R is a rest), then, optional and in this order: # or b (sharp, flat), + or - (an octave up or down,
+  repeatable: C++ is two up), and its length in beats (1 if left out): 2, 0.5, /2, 3/2. Plain letters are C4 to B4.
+  A number is always the length, never the octave: "C5" is a C for five beats; the C an octave up is "C+".
+  Notes are set apart by spaces, commas or |. TEMPO is in beats a minute. "tone_melody_each" is the same block with
+  a DO slot that runs as each note starts (rests don't count); inside it "melody_note" gives the note's NUMBER
+  (1 for the first) or PITCH in Hz. The program waits until the tune is over.
 - Top-level blocks without "x"/"y" are laid out for you.`;

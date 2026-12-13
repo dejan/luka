@@ -1,4 +1,5 @@
 import * as Blockly from 'blockly/core';
+import { parseMelody } from '@/lib/melody';
 
 /** C++ operator precedence, lowest number binds tightest. */
 export const Order = {
@@ -24,7 +25,7 @@ const RESERVED =
   'pinMode,digitalWrite,digitalRead,analogRead,analogWrite,delay,millis,micros,tone,noTone,' +
   'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,' +
   'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature,' +
-  'serialMessage,serialReceived';
+  'serialMessage,serialReceived,melodyNote,melodyPitch,melodyStep,melodyMs,pgm_read_word,PROGMEM';
 
 export const DEFAULT_IR_PIN = '11';
 export const DEFAULT_LCD_PINS = { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' };
@@ -309,6 +310,59 @@ g.forBlock['tone_play'] = (block: B) => {
   const duration = value(block, 'DURATION', Order.NONE, '500');
   // tone() returns immediately; wait so notes in a row play one after another.
   return `tone(${pin}, ${freq}, ${duration});\ndelay(${duration});\n`;
+};
+
+/** The two things "melody note" reads. They are set as each note of a melody starts. */
+function melodyGlobals() {
+  g.addGlobal('melodyNote', 'int melodyNote = 0;   // which note of the melody is playing: 1 is the first');
+  g.addGlobal('melodyPitch', 'int melodyPitch = 0;  // how high that note is, in Hz');
+}
+
+/**
+ * A tune as two lists kept in the program's own memory (PROGMEM, so they take none of
+ * the little RAM an Arduino has), and a loop that plays them. The tempo is worked out
+ * again for every note, so a knob wired to it speeds the tune up while it plays.
+ */
+g.forBlock['tone_melody'] = (block: B) => {
+  const text = String(block.getFieldValue('NOTES') ?? '');
+  const { notes } = parseMelody(text);
+  if (notes.length === 0) return '';
+  const pin = block.getFieldValue('PIN');
+  const tempo = value(block, 'TEMPO', Order.NONE, '120');
+  const body = block.getInput('DO') ? g.statementToCode(block, 'DO') : '';
+
+  // The same tune twice is kept once.
+  const key = notes.map((n) => `${n.hz}:${Math.round(n.beats * 100)}`).join(' ');
+  const tunes = [...g.globals.keys()].filter((k) => k.startsWith('melody '));
+  const n = (tunes.indexOf(`melody ${key}`) + 1 || tunes.length + 1);
+  const said = text.trim().replace(/\s+/g, ' ');
+  g.addGlobal(
+    `melody ${key}`,
+    `// Melody ${n}: ${said.length > 60 ? `${said.slice(0, 60)}…` : said}\n` +
+      `const int melody${n}Pitches[] PROGMEM = {${notes.map((x) => x.hz).join(', ')}};  // each note's pitch in Hz; 0 is a rest\n` +
+      `const int melody${n}Beats[] PROGMEM = {${notes.map((x) => Math.round(x.beats * 100)).join(', ')}};  // each note's length, in hundredths of a beat`,
+  );
+  melodyGlobals();
+  const I = g.INDENT;
+  return (
+    'melodyNote = 0;\n' +
+    `for (int melodyStep = 0; melodyStep < ${notes.length}; melodyStep++) {\n` +
+    `${I}melodyPitch = pgm_read_word(&melody${n}Pitches[melodyStep]);\n` +
+    `${I}long melodyMs = 600L * pgm_read_word(&melody${n}Beats[melodyStep]) / max(1L, (long)(${tempo}));\n` +
+    `${I}if (melodyPitch > 0) {\n` +
+    `${I}${I}melodyNote++;\n` +
+    (body ? g.prefixLines(body, I) : '') +
+    // A little quiet at the end of each note, so the same note twice is heard twice.
+    `${I}${I}tone(${pin}, melodyPitch, melodyMs * 9 / 10);\n` +
+    `${I}}\n` +
+    `${I}delay(melodyMs);\n` +
+    '}\n'
+  );
+};
+g.forBlock['tone_melody_each'] = g.forBlock['tone_melody'];
+g.forBlock['melody_note'] = (block: B) => {
+  melodyGlobals();
+  return [block.getFieldValue('WHAT') === 'PITCH' ? 'melodyPitch' : 'melodyNote', Order.ATOMIC];
 };
 g.forBlock['tone_stop'] = (block: B) => `noTone(${block.getFieldValue('PIN')});\n`;
 

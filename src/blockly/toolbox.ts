@@ -82,6 +82,9 @@ export const toolbox = {
       colour: COLORS.sound,
       contents: [
         block('tone_play', { FREQ: num(440), DURATION: num(500) }),
+        block('tone_melody', { TEMPO: num(120) }),
+        block('tone_melody_each', { TEMPO: num(120) }),
+        block('melody_note'),
         block('tone_stop'),
       ],
     },
