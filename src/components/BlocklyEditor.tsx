@@ -46,9 +46,8 @@ type Props = {
 const CANVAS_PADDING = 28;
 
 /**
- * Puts the program in the middle of the canvas: when it is first shown and when
- * another project is opened. A program too wide or too tall to fit starts at
- * the top left instead, so its beginning is what you see.
+ * Puts the program in the middle of the canvas. A program too wide or too tall
+ * to fit starts at the top left instead, so its beginning is what you see.
  *
  * It waits for the blocks to be drawn: until then Blockly doesn't know how big
  * they are, and would centre their top-left corner instead of the whole program.
@@ -67,7 +66,9 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
 }
 /**
  * Zooms out until the whole program fits in the canvas, then centres it. A
- * program that already fits is shown at the usual size, not blown up.
+ * program that already fits is shown at the usual size, not blown up. Done when
+ * the program is first shown, when another project is opened, and by the Fit
+ * and center button.
  */
 function fitBlocks(workspace: Blockly.WorkspaceSvg) {
   Blockly.renderManagement.finishQueuedRenders().then(() => {
@@ -138,7 +139,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       } finally {
         Blockly.Events.enable();
       }
-      centerBlocks(ws.current);
+      fitBlocks(ws.current);
       onChangeRef.current(ws.current);
     },
     save: () => (ws.current ? Blockly.serialization.workspaces.save(ws.current) : {}),
@@ -168,7 +169,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     sidebar.setFixedWidth(prefs.width);
 
     Blockly.serialization.workspaces.load(initial, workspace);
-    centerBlocks(workspace);
+    fitBlocks(workspace);
     registerSectionHeaders(workspace, (name) =>
       setCollapsed((prev) => {
         const next = new Set(prev);
@@ -200,7 +201,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         sidebar.refit();
         setFontVersion((v) => v + 1);
         // The blocks changed size a little: put them back in the middle, unless they've been moved already.
-        if (!touched) centerBlocks(workspace);
+        if (!touched) fitBlocks(workspace);
       });
     }
 
