@@ -20,3 +20,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serialport = "4"
 tokio = { version = "1", features = ["time"] }
+tiny_http = "0.12"

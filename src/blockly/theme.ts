@@ -1,8 +1,22 @@
 import * as Blockly from 'blockly/core';
 
 const base = {
-  fontStyle: { family: '"Nunito Variable", "Nunito", ui-rounded, system-ui, sans-serif', weight: '700', size: 12 },
+  fontStyle: { family: '"Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif', weight: '500', size: 11 },
   startHats: true,
+};
+
+/**
+ * Blockly sets these as inline styles, so CSS variables work: the canvas and
+ * sidebar follow the colour scheme (index.css) without rebuilding the theme.
+ */
+const surfaces = {
+  workspaceBackgroundColour: 'var(--canvas)',
+  toolboxBackgroundColour: 'var(--background)',
+  toolboxForegroundColour: 'var(--muted-foreground)',
+  flyoutBackgroundColour: 'var(--background)',
+  flyoutForegroundColour: 'var(--foreground)',
+  flyoutOpacity: 1,
+  scrollbarColour: 'var(--input)',
 };
 
 export const lightTheme = Blockly.Theme.defineTheme('diagrammatic-light', {
@@ -10,16 +24,10 @@ export const lightTheme = Blockly.Theme.defineTheme('diagrammatic-light', {
   base: Blockly.Themes.Classic,
   ...base,
   componentStyles: {
-    workspaceBackgroundColour: '#f8fafc',
-    toolboxBackgroundColour: '#ffffff',
-    toolboxForegroundColour: '#0f172a',
-    flyoutBackgroundColour: '#f1f5f9',
-    flyoutForegroundColour: '#0f172a',
-    flyoutOpacity: 1,
-    scrollbarColour: '#cbd5e1',
-    insertionMarkerColour: '#0f172a',
-    insertionMarkerOpacity: 0.25,
-    cursorColour: '#0f172a',
+    ...surfaces,
+    insertionMarkerColour: '#171717',
+    insertionMarkerOpacity: 0.2,
+    cursorColour: '#171717',
   },
 });
 
@@ -28,15 +36,9 @@ export const darkTheme = Blockly.Theme.defineTheme('diagrammatic-dark', {
   base: Blockly.Themes.Classic,
   ...base,
   componentStyles: {
-    workspaceBackgroundColour: '#0b1120',
-    toolboxBackgroundColour: '#111827',
-    toolboxForegroundColour: '#f1f5f9',
-    flyoutBackgroundColour: '#1e293b',
-    flyoutForegroundColour: '#f1f5f9',
-    flyoutOpacity: 1,
-    scrollbarColour: '#334155',
+    ...surfaces,
     insertionMarkerColour: '#ffffff',
-    insertionMarkerOpacity: 0.3,
+    insertionMarkerOpacity: 0.25,
     cursorColour: '#ffffff',
   },
 });

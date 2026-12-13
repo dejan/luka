@@ -1,17 +1,11 @@
 mod arduino;
+pub mod mcp;
+mod projects;
 mod serial;
+mod settings;
 
-use std::fs;
-
-#[tauri::command]
-fn read_text_file(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("Could not open {path}: {e}"))
-}
-
-#[tauri::command]
-fn write_text_file(path: String, contents: String) -> Result<(), String> {
-    fs::write(&path, contents).map_err(|e| format!("Could not save {path}: {e}"))
-}
+use std::sync::Arc;
+use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,17 +13,33 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         .manage(serial::SerialState::default())
+        .manage(Arc::new(mcp::McpState::default()))
+        .setup(|app| {
+            let saved = settings::load(app.handle());
+            let state = app.state::<Arc<mcp::McpState>>().inner().clone();
+            state.enabled.store(saved.mcp_enabled, std::sync::atomic::Ordering::SeqCst);
+            app.manage(settings::SettingsState(std::sync::Mutex::new(saved)));
+            mcp::start(app.handle().clone(), state);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
-            read_text_file,
-            write_text_file,
+            projects::list_projects,
+            projects::read_project,
+            projects::write_project,
+            projects::delete_project,
             arduino::list_ports,
             arduino::compile_sketch,
-            arduino::upload_firmata,
+            arduino::measure_sketch,
             arduino::arduino_cli_version,
             serial::serial_open,
             serial::serial_close,
             serial::serial_write,
-            serial::serial_write_bytes,
+            mcp::mcp_ready,
+            mcp::mcp_respond,
+            settings::get_settings,
+            settings::set_projects_dir,
+            settings::set_mcp_enabled,
+            settings::show_projects_folder,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Diagrammatic");

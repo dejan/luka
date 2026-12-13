@@ -130,3 +130,133 @@ test('fade example drives brightness from the loop variable', () => {
   expect(code).toContain('for (i = 100; i >= 0; i -= 5) {');
   expect(code).toContain('analogWrite(9, map(constrain(i, 0, 100), 0, 100, 0, 255));');
 });
+
+test('messages from the computer', () => {
+  const code = sketchFor(examples.find((e) => e.id === 'serial-led')!.workspace);
+  expect(code).toContain('Serial.begin(9600);');
+  expect(code).toContain('String serialMessage = "";');
+  expect(code).toContain("serialMessage = Serial.readStringUntil('\\n');");
+  expect(code).toContain('if (serialReceived()) {');
+  expect(code).toContain('if (serialMessage == "on") {');
+  expect(code).toContain('Serial.println(String("You said: ") + String(serialMessage));');
+});
+
+describe('play melody', () => {
+  const program = (...blocks: object[]) => {
+    const chain = (list: object[]): object | undefined =>
+      list.length === 0 ? undefined : { ...list[0], ...(list.length > 1 ? { next: { block: chain(list.slice(1)) } } : {}) };
+    return {
+      blocks: {
+        languageVersion: 0,
+        blocks: [{ type: 'arduino_loop', x: 0, y: 0, inputs: { DO: { block: chain(blocks) } } }],
+      },
+    };
+  };
+  const num = (n: number) => ({ block: { type: 'math_number', fields: { NUM: n } } });
+  const melody = (notes: string, extra: object = {}) => ({ type: 'tone_melody', fields: { NOTES: notes, PIN: '8' }, inputs: { TEMPO: num(120) }, ...extra });
+
+  test('a tune becomes two lists and a loop that plays them', () => {
+    const code = sketchFor(program(melody('E E E2 E G C D E4')));
+    expect(code).toContain(
+      '// Melody 1: E E E2 E G C D E4\n' +
+        "const int melody1Pitches[] PROGMEM = {330, 330, 330, 330, 392, 262, 294, 330};  // each note's pitch in Hz; 0 is a rest\n" +
+        "const int melody1Beats[] PROGMEM = {100, 100, 200, 100, 100, 100, 100, 400};  // each note's length, in hundredths of a beat\n",
+    );
+    expect(code).toContain('int melodyNote = 0;');
+    expect(code).toContain('int melodyPitch = 0;');
+    expect(code).toContain(
+      '  melodyNote = 0;\n' +
+        '  for (int melodyStep = 0; melodyStep < 8; melodyStep++) {\n' +
+        '    melodyPitch = pgm_read_word(&melody1Pitches[melodyStep]);\n' +
+        '    long melodyMs = 600L * pgm_read_word(&melody1Beats[melodyStep]) / max(1L, (long)(120));\n' +
+        '    if (melodyPitch > 0) {\n' +
+        '      melodyNote++;\n' +
+        '      tone(8, melodyPitch, melodyMs * 9 / 10);\n' +
+        '    }\n' +
+        '    delay(melodyMs);\n' +
+        '  }\n',
+    );
+  });
+
+  test('rests, octaves and fractions, on another pin with a tempo that is worked out', () => {
+    const code = sketchFor(
+      program({
+        type: 'tone_melody',
+        fields: { NOTES: 'C R/2 G- F#+1.5', PIN: '3' },
+        inputs: { TEMPO: { block: { type: 'math_arithmetic', fields: { OP: 'ADD' }, inputs: { A: num(60), B: num(30) } } } },
+      }),
+    );
+    expect(code).toContain('melody1Pitches[] PROGMEM = {262, 0, 196, 740};');
+    expect(code).toContain('melody1Beats[] PROGMEM = {100, 50, 100, 150};');
+    expect(code).toContain('max(1L, (long)(60 + 30));');
+    expect(code).toContain('tone(3, melodyPitch, melodyMs * 9 / 10);');
+  });
+
+  test('the blocks in "on each note" run as each note starts, and can read the note', () => {
+    const code = sketchFor(
+      program({
+        type: 'tone_melody_each',
+        fields: { NOTES: 'C D', PIN: '8' },
+        inputs: {
+          TEMPO: num(90),
+          DO: {
+            block: {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'logic_compare', fields: { OP: 'GT' }, inputs: { A: { block: { type: 'melody_note', fields: { WHAT: 'PITCH' } } }, B: num(280) } } },
+                DO0: { block: { type: 'led_set', fields: { PIN: '13', STATE: 'HIGH' } } },
+              },
+              next: { block: { type: 'serial_print', inputs: { TEXT: { block: { type: 'melody_note', fields: { WHAT: 'NUMBER' } } } } } },
+            },
+          },
+        },
+      }),
+    );
+    expect(code).toContain(
+      '    if (melodyPitch > 0) {\n' +
+        '      melodyNote++;\n' +
+        '      if (melodyPitch > 280) {\n' +
+        '        digitalWrite(13, HIGH);\n' +
+        '      }\n' +
+        '      Serial.println(melodyNote);\n' +
+        '      tone(8, melodyPitch, melodyMs * 9 / 10);\n' +
+        '    }\n',
+    );
+  });
+
+  test('two tunes get their own lists; the same tune twice shares them', () => {
+    const code = sketchFor(program(melody('C D E'), melody('G A'), melody('c  d,e')));
+    expect(code.match(/Pitches\[\] PROGMEM/g)).toHaveLength(2);
+    expect(code).toContain('melody2Pitches[] PROGMEM = {392, 440};');
+    expect(code.match(/melody1Pitches\[melodyStep\]/g)).toHaveLength(2);
+    expect(code.match(/melody2Pitches\[melodyStep\]/g)).toHaveLength(1);
+    // The two helpers are declared once.
+    expect(code.match(/int melodyNote = 0;/g)).toHaveLength(1);
+  });
+
+  test('text that is not notes is left out; nothing at all plays nothing', () => {
+    expect(sketchFor(program(melody('C what E')))).toContain('melody1Pitches[] PROGMEM = {262, 330};');
+    const none = sketchFor(program(melody('hello')));
+    expect(none).not.toContain('melody');
+    expect(none).toContain('void loop() {\n}');
+  });
+
+  test('"melody note" on its own still compiles: its helpers are declared', () => {
+    const code = sketchFor(program({ type: 'serial_print', inputs: { TEXT: { block: { type: 'melody_note' } } } }));
+    expect(code).toContain('int melodyNote = 0;');
+    expect(code).toContain('Serial.println(melodyNote);');
+  });
+
+  test('a variable named like a helper is renamed, not mixed up with it', () => {
+    const ws = new Blockly.Workspace();
+    ws.getVariableMap().createVariable('melodyNote', '', 'v1');
+    Blockly.serialization.workspaces.load(
+      { ...program(melody('C')), variables: [{ name: 'melodyNote', id: 'v1' }] },
+      ws,
+    );
+    const code = arduinoGenerator.generateSketch(ws);
+    ws.dispose();
+    expect(code).toContain('long melodyNote2 = 0;');
+    expect(code).toContain('int melodyNote = 0;');
+  });
+});

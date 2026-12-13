@@ -82,6 +82,9 @@ export const toolbox = {
       colour: COLORS.sound,
       contents: [
         block('tone_play', { FREQ: num(440), DURATION: num(500) }),
+        block('tone_melody', { TEMPO: num(120) }),
+        block('tone_melody_each', { TEMPO: num(120) }),
+        block('melody_note'),
         block('tone_stop'),
       ],
     },
@@ -142,7 +145,7 @@ export const toolbox = {
       kind: 'category',
       name: 'Text',
       colour: COLORS.text,
-      contents: [block('text'), block('text_join'), block('serial_print', { TEXT: txt('Hello!') })],
+      contents: [block('text'), block('text_join'), block('serial_print', { TEXT: txt('Hello!') }), block('serial_received'), block('serial_message')],
     },
     { kind: 'sep' },
     {

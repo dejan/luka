@@ -1,22 +1,28 @@
 import * as Blockly from 'blockly/core';
+import { loops } from 'blockly/blocks';
+import { melodyWarning } from '@/lib/melody';
 
-/** Block colours, grouped the way the toolbox is grouped. */
+/**
+ * Block colours, grouped the way the toolbox is grouped. All share one
+ * lightness and chroma in OKLCH (0.6 / 0.11) and differ only in hue, so the
+ * palette reads as one calm family instead of a box of crayons.
+ */
 export const COLORS = {
-  program: '#F2A93B',
-  pins: '#4C97FF',
-  lights: '#E0475B',
-  time: '#9966FF',
-  inputs: '#2CB5A0',
-  motors: '#FF8C1A',
-  screen: '#40BF4A',
-  remote: '#E05A9A',
-  sound: '#CF63CF',
-  serial: '#5C68A6',
-  logic: '#5CB1D6',
-  loops: '#FFAB19',
-  math: '#59C059',
-  text: '#3FA796',
-  variables: '#FF8C1A',
+  program: '#CF8634',
+  pins: '#5182C1',
+  lights: '#B96462',
+  time: '#8572BB',
+  inputs: '#009589',
+  motors: '#B56A42',
+  screen: '#539156',
+  remote: '#B16389',
+  sound: '#9D6AA9',
+  serial: '#727FA5',
+  logic: '#138DB1',
+  loops: '#B18D2A',
+  math: '#6A8D43',
+  text: '#2D9570',
+  variables: '#B7684C',
 } as const;
 
 const DIGITAL_PINS: [string, string][] = Array.from({ length: 14 }, (_, i) => [
@@ -61,22 +67,31 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   servo_write: { PIN: '9' },
   tone_play: { PIN: '8' },
   tone_stop: { PIN: '8' },
+  tone_melody: { PIN: '8' },
+  tone_melody_each: { PIN: '8' },
   lcd_setup: { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' },
   ir_setup: { PIN: '11' },
 };
+
+/** The tune's text. Spell-checking would underline every note. */
+const melodyField = () => ({ type: 'field_input', name: 'NOTES', text: 'E E E2 E E E2 E G C D E4', spellcheck: false });
+const MELODY_TOOLTIP =
+  'Plays a tune on a piezo buzzer. Write the notes as letters: C D E F G A B, and R for a rest. ' +
+  'A number after a note is how many beats it lasts (E2, C0.5). # and b make sharps and flats; ' +
+  '+ and - move a note up or down an octave (C+). The tempo is in beats a minute.';
 
 const definitions = [
   // ── Program structure ─────────────────────────────────────────────
   {
     type: 'arduino_setup',
-    message0: '🚀 when Arduino starts %1 %2',
+    message0: 'when Arduino starts %1 %2',
     args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }],
     colour: COLORS.program,
     tooltip: 'Everything in here runs once, when the Arduino turns on.',
   },
   {
     type: 'arduino_loop',
-    message0: '🔁 forever %1 %2',
+    message0: 'forever %1 %2',
     args0: [{ type: 'input_dummy' }, { type: 'input_statement', name: 'DO' }],
     colour: COLORS.program,
     tooltip: 'Everything in here repeats again and again, forever.',
@@ -85,7 +100,7 @@ const definitions = [
   // ── Lights ────────────────────────────────────────────────────────
   {
     type: 'led_set',
-    message0: '💡 turn LED on pin %1 %2',
+    message0: 'turn LED on pin %1 %2',
     args0: [
       pin(),
       { type: 'field_dropdown', name: 'STATE', options: [['ON', 'HIGH'], ['OFF', 'LOW']] },
@@ -97,7 +112,7 @@ const definitions = [
   },
   {
     type: 'led_brightness',
-    message0: '🔆 set LED on pin %1 brightness %2 %%',
+    message0: 'set LED on pin %1 brightness %2 %%',
     args0: [pin('PIN', PWM_PINS), { type: 'input_value', name: 'VALUE', check: 'Number' }],
     inputsInline: true,
     previousStatement: null,
@@ -149,7 +164,7 @@ const definitions = [
   // ── Inputs ────────────────────────────────────────────────────────
   {
     type: 'button_pressed',
-    message0: '🔘 button on pin %1 is pressed %2',
+    message0: 'button on pin %1 is pressed %2',
     args0: [
       pin(),
       {
@@ -168,7 +183,7 @@ const definitions = [
   },
   {
     type: 'sensor_read',
-    message0: '🎛️ %1 on pin %2',
+    message0: 'read %1 on pin %2',
     args0: [
       {
         type: 'field_dropdown',
@@ -189,7 +204,7 @@ const definitions = [
   // ── Time ──────────────────────────────────────────────────────────
   {
     type: 'time_wait',
-    message0: '⏱️ wait %1 %2',
+    message0: 'wait %1 %2',
     args0: [
       { type: 'input_value', name: 'AMOUNT', check: 'Number' },
       {
@@ -218,7 +233,7 @@ const definitions = [
   // ── Motors ────────────────────────────────────────────────────────
   {
     type: 'servo_write',
-    message0: '⚙️ turn servo on pin %1 to angle %2 °',
+    message0: 'turn servo on pin %1 to angle %2 °',
     args0: [pin(), { type: 'input_value', name: 'ANGLE', check: 'Number' }],
     inputsInline: true,
     previousStatement: null,
@@ -230,15 +245,11 @@ const definitions = [
   // ── LCD screen ────────────────────────────────────────────────────
   {
     type: 'lcd_setup',
-    message0: '🖥️ LCD screen pins RS %1 E %2 D4 %3 D5 %4 D6 %5 D7 %6',
-    args0: [
-      pin('RS'),
-      pin('EN'),
-      pin('D4'),
-      pin('D5'),
-      pin('D6'),
-      pin('D7'),
-    ],
+    // Two rows, so the block stays narrow in the sidebar.
+    message0: 'LCD screen pins RS %1 E %2 %3',
+    args0: [pin('RS'), pin('EN'), { type: 'input_end_row' }],
+    message1: 'D4 %1 D5 %2 D6 %3 D7 %4',
+    args1: [pin('D4'), pin('D5'), pin('D6'), pin('D7')],
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.screen,
@@ -247,7 +258,7 @@ const definitions = [
   },
   {
     type: 'lcd_print',
-    message0: '🖥️ LCD write %1',
+    message0: 'LCD write %1',
     args0: [{ type: 'input_value', name: 'TEXT' }],
     previousStatement: null,
     nextStatement: null,
@@ -256,7 +267,7 @@ const definitions = [
   },
   {
     type: 'lcd_set_cursor',
-    message0: '🖥️ LCD go to column %1 row %2',
+    message0: 'LCD go to column %1 row %2',
     args0: [
       { type: 'input_value', name: 'COL', check: 'Number' },
       { type: 'input_value', name: 'ROW', check: 'Number' },
@@ -269,7 +280,7 @@ const definitions = [
   },
   {
     type: 'lcd_clear',
-    message0: '🖥️ LCD clear',
+    message0: 'LCD clear',
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.screen,
@@ -279,7 +290,7 @@ const definitions = [
   // ── IR remote ─────────────────────────────────────────────────────
   {
     type: 'ir_setup',
-    message0: '📡 IR receiver on pin %1',
+    message0: 'IR receiver on pin %1',
     args0: [pin()],
     previousStatement: null,
     nextStatement: null,
@@ -288,7 +299,7 @@ const definitions = [
   },
   {
     type: 'ir_button',
-    message0: '📡 remote button %1 pressed',
+    message0: 'remote button %1 pressed',
     args0: [{ type: 'field_dropdown', name: 'CODE', options: MINI_REMOTE_BUTTONS }],
     output: 'Boolean',
     colour: COLORS.remote,
@@ -296,7 +307,7 @@ const definitions = [
   },
   {
     type: 'ir_button_21',
-    message0: '📡 21-button remote %1 pressed',
+    message0: '21-button remote %1 pressed',
     args0: [{ type: 'field_dropdown', name: 'CODE', options: KIT_REMOTE_BUTTONS }],
     output: 'Boolean',
     colour: COLORS.remote,
@@ -304,7 +315,7 @@ const definitions = [
   },
   {
     type: 'ir_code_pressed',
-    message0: '📡 remote button with code %1 pressed',
+    message0: 'remote button with code %1 pressed',
     args0: [{ type: 'input_value', name: 'CODE', check: 'Number' }],
     inputsInline: true,
     output: 'Boolean',
@@ -313,14 +324,14 @@ const definitions = [
   },
   {
     type: 'ir_any',
-    message0: '📡 any remote button pressed',
+    message0: 'any remote button pressed',
     output: 'Boolean',
     colour: COLORS.remote,
     tooltip: 'True once each time any remote button is pressed. Then "last remote code" tells you which one.',
   },
   {
     type: 'ir_last_code',
-    message0: '📡 last remote code',
+    message0: 'last remote code',
     output: 'Number',
     colour: COLORS.remote,
     tooltip: 'The code of the last remote button that was pressed.',
@@ -329,7 +340,7 @@ const definitions = [
   // ── Sound ─────────────────────────────────────────────────────────
   {
     type: 'tone_play',
-    message0: '🎵 play note %1 Hz on pin %2 for %3 ms',
+    message0: 'play note %1 Hz on pin %2 for %3 ms',
     args0: [
       { type: 'input_value', name: 'FREQ', check: 'Number' },
       pin(),
@@ -341,9 +352,52 @@ const definitions = [
     colour: COLORS.sound,
     tooltip: 'Plays a sound on a piezo buzzer. 440 Hz is the note A.',
   },
+  // A whole tune written as text (see src/lib/melody.ts). Two blocks, the same but for the
+  // slot: with it, the blocks inside run at the start of every note, so lights can follow.
+  {
+    type: 'tone_melody',
+    message0: 'play melody %1 on pin %2 at tempo %3',
+    args0: [melodyField(), pin(), { type: 'input_value', name: 'TEMPO', check: 'Number' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.sound,
+    tooltip: MELODY_TOOLTIP,
+    extensions: ['melody_check'],
+  },
+  {
+    type: 'tone_melody_each',
+    message0: 'play melody %1 on pin %2 at tempo %3',
+    args0: [melodyField(), pin(), { type: 'input_value', name: 'TEMPO', check: 'Number' }],
+    message1: 'on each note %1',
+    args1: [{ type: 'input_statement', name: 'DO' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.sound,
+    tooltip: `${MELODY_TOOLTIP} The blocks inside run as each note starts.`,
+    extensions: ['melody_check'],
+  },
+  {
+    type: 'melody_note',
+    message0: 'melody note %1',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'WHAT',
+        options: [
+          ['number', 'NUMBER'],
+          ['pitch (Hz)', 'PITCH'],
+        ],
+      },
+    ],
+    output: 'Number',
+    colour: COLORS.sound,
+    tooltip: 'About the note a melody is playing: which note it is (1 for the first), or how high it is. Use it inside "on each note".',
+  },
   {
     type: 'tone_stop',
-    message0: '🔇 stop sound on pin %1',
+    message0: 'stop sound on pin %1',
     args0: [pin()],
     previousStatement: null,
     nextStatement: null,
@@ -354,12 +408,26 @@ const definitions = [
   // ── Serial ────────────────────────────────────────────────────────
   {
     type: 'serial_print',
-    message0: '💬 send to computer %1',
+    message0: 'send to computer %1',
     args0: [{ type: 'input_value', name: 'TEXT' }],
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.serial,
     tooltip: 'Sends a line to the Serial Monitor so you can read it on the computer.',
+  },
+  {
+    type: 'serial_received',
+    message0: 'message from computer arrived',
+    output: 'Boolean',
+    colour: COLORS.serial,
+    tooltip: 'True once each time a message arrives from the computer (typed in the message box). Then "message from computer" is its text.',
+  },
+  {
+    type: 'serial_message',
+    message0: 'message from computer',
+    output: 'String',
+    colour: COLORS.serial,
+    tooltip: 'The last message that arrived from the computer.',
   },
 
   // ── Math helpers ──────────────────────────────────────────────────
@@ -385,7 +453,16 @@ let registered = false;
 export function registerBlocks() {
   if (registered) return;
   registered = true;
+  // A melody block says so on itself when part of its text isn't notes.
+  Blockly.Extensions.register('melody_check', function (this: Blockly.Block) {
+    this.setOnChange(() => {
+      if (this.isInFlyout) return;
+      this.setWarningText(melodyWarning(String(this.getFieldValue('NOTES') ?? '')));
+    });
+  });
   Blockly.common.defineBlocksWithJsonArray(definitions);
+  // "break out of loop" works in "on each note": it stops the melody there.
+  loops.loopTypes.add('tone_melody_each');
 
   // Give pin dropdowns kit-friendly defaults instead of pin 0.
   for (const [type, defaults] of Object.entries(DEFAULT_PINS)) {

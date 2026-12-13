@@ -14,6 +14,11 @@ export type Port = {
   /** Board name if arduino-cli recognised it, e.g. "Arduino Uno". */
   boardName?: string;
   fqbn?: string;
+  /**
+   * The USB ids name this very board. False for a clone's USB chip: `fqbn` is then only
+   * the likeliest board, and the first upload finds out (src/lib/detect.ts).
+   */
+  exact?: boolean;
 };
 
 export type CompileResult = { success: boolean; output: string };
@@ -59,6 +64,18 @@ export async function compileSketch(
   }
 }
 
+/**
+ * Compiles the sketch without uploading it or reporting its output, to learn how much
+ * of the board's memory it takes. One at a time: they share a build folder.
+ */
+export function measureSketch(code: string, fqbn: string): Promise<CompileResult> {
+  if (!isDesktop) return Promise.reject(new Error(NOT_DESKTOP));
+  const run = measuring.then(() => invoke<CompileResult>('measure_sketch', { code, fqbn }));
+  measuring = run.catch(() => undefined);
+  return run;
+}
+let measuring: Promise<unknown> = Promise.resolve();
+
 export async function arduinoVersion(): Promise<string | null> {
   if (!isDesktop) return null;
   try {
@@ -89,78 +106,8 @@ export function onSerialClosed(handler: (reason: string) => void) {
   return isDesktop ? listen<string>('serial-closed', handler) : Promise.resolve(() => {});
 }
 
-// ── Project files ─────────────────────────────────────────────────────
-
-const FILTERS = [{ name: 'Diagrammatic project', extensions: ['diagram', 'json'] }];
-
-/** Saves text to a file. Returns the path (desktop) or null if cancelled. */
-export async function saveFile(contents: string, suggestedName: string, path?: string | null) {
-  if (!isDesktop) {
-    const blob = new Blob([contents], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = suggestedName;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    return suggestedName;
-  }
-  let target = path ?? null;
-  if (!target) {
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    target = await save({ defaultPath: suggestedName, filters: FILTERS });
-    if (!target) return null;
-  }
-  await invoke('write_text_file', { path: target, contents });
-  return target;
-}
-
-export async function openFile(): Promise<{ path: string; contents: string } | null> {
-  if (!isDesktop) {
-    return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.diagram,.json';
-      input.onchange = async () => {
-        const file = input.files?.[0];
-        resolve(file ? { path: file.name, contents: await file.text() } : null);
-      };
-      input.click();
-    });
-  }
-  const { open } = await import('@tauri-apps/plugin-dialog');
-  const path = await open({ multiple: false, directory: false, filters: FILTERS });
-  if (!path || Array.isArray(path)) return null;
-  const contents = await invoke<string>('read_text_file', { path });
-  return { path, contents };
-}
-
 export async function confirmDialog(message: string): Promise<boolean> {
   if (!isDesktop) return window.confirm(message);
   const { ask } = await import('@tauri-apps/plugin-dialog');
   return ask(message, { title: 'Diagrammatic', kind: 'warning' });
-}
-
-// ── Live mode ─────────────────────────────────────────────────────────
-
-/** Opens the port for binary traffic (Firmata). Bytes arrive through onSerialBytes. */
-export async function serialOpenBinary(port: string, baud: number) {
-  if (!isDesktop) throw new Error(NOT_DESKTOP);
-  await invoke('serial_open', { port, baud, binary: true });
-}
-export async function serialWriteBytes(data: number[]) {
-  await invoke('serial_write_bytes', { data });
-}
-export function onSerialBytes(handler: (bytes: number[]) => void) {
-  return isDesktop ? listen<number[]>('serial-bytes', handler) : Promise.resolve(() => {});
-}
-
-/** Uploads StandardFirmata so Live mode can talk to the board. */
-export async function uploadFirmata(fqbn: string, port: string, onLine: (line: string) => void) {
-  if (!isDesktop) throw new Error(NOT_DESKTOP);
-  const unlisten = await listen<string>('cli-output', onLine);
-  try {
-    return await invoke<CompileResult>('upload_firmata', { fqbn, port });
-  } finally {
-    unlisten();
-  }
 }

@@ -1,0 +1,501 @@
+/**
+ * The 2D look of the virtual Arduino: the Uno, the breadboard, every part and
+ * the wires, drawn from above in SVG. Units are centimetres, like circuit.ts.
+ *
+ * The circuit's own coordinates lay the Uno and the breadboard side by side,
+ * left to right. On screen everything is shown turned a quarter turn (see
+ * VIEW_TURN), USB socket up and the breadboard below the Uno, which suits the
+ * tall device panel. Shapes are still drawn in circuit coordinates; labels are
+ * turned back so they read normally.
+ */
+import { memo } from 'react';
+import {
+  BB_COLS,
+  BB_D,
+  BB_W,
+  BB_X,
+  BOARD_D,
+  BOARD_W,
+  type Circuit,
+  type CircuitPart,
+  colX,
+  type Hole,
+  holeExists,
+  legHoles,
+  PADS,
+  parseHole,
+  PITCH,
+  ROW_COUNT,
+  ROW_NAMES,
+  ROW_Z,
+  UNO_PINS,
+} from './circuit';
+import type { LcdView } from './electrics';
+
+export type Pt = { x: number; y: number };
+export type Box = { x: number; y: number; w: number; h: number };
+
+/** Put this on a group to show circuit coordinates the way the screen does: turned a quarter turn. */
+export const VIEW_TURN = 'rotate(90)';
+/** The area on screen (inside a VIEW_TURN group's parent) that a box in circuit coordinates covers. */
+export const viewBox = (b: Box): Box => ({ x: -(b.y + b.h), y: b.x, w: b.h, h: b.w });
+/** Keeps a label readable in the turned view: turn it back around the point it is anchored to. */
+const upright = (x: number, y: number) => `rotate(-90 ${x} ${y})`;
+
+export const holePos = (h: Hole): Pt => ({ x: colX(h.c), y: ROW_Z[h.r] });
+export const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+
+// ── Off-breadboard parts ──────────────────────────────────────────────
+export const SERVO = { w: 2.3, h: 1.2 };
+export const LCD = { w: 8, h: 3.6 };
+
+/**
+ * A servo or LCD is drawn around its own middle, the right way up on screen:
+ * x to the right, y down. In circuit coordinates that is a quarter turn back.
+ */
+const deskTurn = (part: CircuitPart) => `translate(${part.pos!.x} ${part.pos!.z}) rotate(-90)`;
+const fromDesk = (part: CircuitPart, p: Pt): Pt => ({ x: part.pos!.x + p.y, y: part.pos!.z - p.x });
+
+/** Where each wire pad of a servo or LCD is, measured from the part's middle (see deskTurn). */
+function deskPads(kind: CircuitPart['kind']): Record<string, Pt> {
+  const out: Record<string, Pt> = {};
+  const pads = PADS[kind] ?? [];
+  if (kind === 'servo') pads.forEach((pad, i) => (out[pad] = { x: -SERVO.w / 2 + 0.35 + i * PITCH, y: -SERVO.h / 2 - 0.3 }));
+  // along the LCD's top edge, nearest the Uno, so wires don't cross the screen
+  else pads.forEach((pad, i) => (out[pad] = { x: -LCD.w / 2 + 0.6 + i * 0.381, y: -LCD.h / 2 + 0.25 }));
+  return out;
+}
+
+/** Where each wire pad of a servo or LCD is, in circuit coordinates. */
+export function padPositions(part: CircuitPart): Record<string, Pt> {
+  const out: Record<string, Pt> = {};
+  if (!PADS[part.kind] || !part.pos) return out;
+  for (const [pad, p] of Object.entries(deskPads(part.kind))) out[pad] = fromDesk(part, p);
+  return out;
+}
+
+/** Where a wire end is: a breadboard hole, an Uno header socket or a part pad. */
+export function endPos(ref: string, circuit: Circuit): Pt | null {
+  const hole = parseHole(ref);
+  if (hole) return holePos(hole);
+  if (ref.startsWith('uno:')) {
+    const p = UNO_PINS[ref.slice(4)];
+    return p ? { x: p.x, y: p.z } : null;
+  }
+  if (ref.startsWith('pad:')) {
+    const [, id, pad] = ref.split(':');
+    const part = circuit.parts.find((p) => p.id === id);
+    return part ? (padPositions(part)[pad] ?? null) : null;
+  }
+  return null;
+}
+
+/** Every place a wire can go, for snapping the pointer. */
+export function allEnds(circuit: Circuit): { ref: string; at: Pt }[] {
+  const ends: { ref: string; at: Pt }[] = [];
+  for (let c = 0; c < BB_COLS; c++)
+    for (let r = 0; r < ROW_COUNT; r++) if (holeExists(c, r)) ends.push({ ref: `bb:${c}:${r}`, at: holePos({ c, r }) });
+  for (const [name, p] of Object.entries(UNO_PINS)) ends.push({ ref: `uno:${name}`, at: { x: p.x, y: p.z } });
+  for (const part of circuit.parts)
+    for (const [pad, at] of Object.entries(padPositions(part))) ends.push({ ref: `pad:${part.id}:${pad}`, at });
+  return ends;
+}
+
+/** The area a part covers, for picking it and drawing the selection. */
+export function partBounds(part: CircuitPart): Box | null {
+  if (part.pos) {
+    const s = part.kind === 'servo' ? SERVO : LCD;
+    const extra = part.kind === 'servo' ? 0.45 : 0; // the servo's plug sticks out of its top
+    // Upright on screen means a quarter turn in circuit coordinates: width and height swap.
+    return { x: part.pos.x - s.h / 2 - extra, y: part.pos.z - s.w / 2, w: s.h + extra, h: s.w };
+  }
+  const legs = legHoles(part).map((l) => holePos(l.hole));
+  if (legs.length === 0) return null;
+  const pad = part.kind === 'buzzer' ? 0.62 : part.kind === 'pot' ? 0.5 : 0.32;
+  const xs = legs.map((p) => p.x);
+  const ys = legs.map((p) => p.y);
+  const x0 = Math.min(...xs) - pad;
+  const y0 = Math.min(...ys) - pad;
+  return { x: x0, y: y0, w: Math.max(...xs) + pad - x0, h: Math.max(...ys) + pad - y0 };
+}
+
+/** Everything in the circuit, in circuit coordinates (viewBox() gives the area on screen). */
+export function circuitBounds(circuit: Circuit): Box {
+  let x0 = -0.7;
+  let y0 = -0.5;
+  let x1 = BB_X + BB_W + 0.4;
+  let y1 = Math.max(BOARD_D, BB_D) + 0.4;
+  for (const p of circuit.parts) {
+    const b = p.pos ? partBounds(p) : null;
+    if (!b) continue;
+    x0 = Math.min(x0, b.x - 0.4);
+    y0 = Math.min(y0, b.y - 0.4);
+    x1 = Math.max(x1, b.x + b.w + 0.4);
+    y1 = Math.max(y1, b.y + b.h + 0.4);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+// ── The Uno ───────────────────────────────────────────────────────────
+const HEADER = '#1c1c1c';
+
+function Header({ names }: { names: string[] }) {
+  const pts = names.map((n) => UNO_PINS[n]);
+  const xs = pts.map((p) => p.x);
+  const y = pts[0].z;
+  return (
+    <g>
+      <rect x={Math.min(...xs) - 0.15} y={y - 0.14} width={Math.max(...xs) - Math.min(...xs) + 0.3} height={0.28} rx={0.03} fill={HEADER} />
+      {pts.map((p, i) => (
+        <rect key={i} x={p.x - 0.055} y={y - 0.055} width={0.11} height={0.11} fill="#000" />
+      ))}
+    </g>
+  );
+}
+
+// The Uno and the breadboard are hundreds of shapes that never change while a program runs,
+// so they are kept between redraws (memo): the page then has little to do each time a pin
+// changes, and a melody on the virtual Arduino keeps its beat.
+export const Uno = memo(function Uno({ led13, power, blink }: { led13: number; power: boolean; blink?: boolean }) {
+  const digital = [...Array(14).keys()].map((d) => `D${d}`).concat(['GND3', 'AREF']);
+  const pwm = new Set([3, 5, 6, 9, 10, 11]);
+  const label = (name: string) => (name.startsWith('D') ? `${pwm.has(+name.slice(1)) ? '~' : ''}${name.slice(1)}` : UNO_PINS[name].label);
+  return (
+    <g>
+      {/* USB socket and power jack stick out of the left edge */}
+      <rect x={-0.62} y={1.0} width={1.6} height={1.15} rx={0.05} fill="#b8bcc2" stroke="#8b9096" strokeWidth={0.03} />
+      <rect x={-0.3} y={3.75} width={1.35} height={0.95} rx={0.08} fill="#202020" />
+      <rect x={0} y={0} width={BOARD_W} height={BOARD_D} rx={0.18} fill="#0a7c86" stroke="#06636b" strokeWidth={0.04} />
+      {/* mounting holes */}
+      {[
+        [1.4, 0.25],
+        [6.6, 1.5],
+        [6.6, 4.3],
+        [1.5, 5.1],
+      ].map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={0.16} fill="var(--canvas)" stroke="#d7dbd8" strokeWidth={0.04} />
+      ))}
+      <Header names={digital.slice(0, 8)} />
+      <Header names={digital.slice(8)} />
+      <Header names={['IOREF', 'RESET', '3V3', '5V', 'GND1', 'GND2', 'VIN']} />
+      <Header names={['A0', 'A1', 'A2', 'A3', 'A4', 'A5']} />
+      <g fill="#e8f3f3" fontSize={0.15} fontFamily="ui-sans-serif, system-ui" fontWeight={600}>
+        {digital.map((n) => (
+          <text key={n} x={UNO_PINS[n].x} y={0.48} textAnchor="end" transform={`rotate(-90 ${UNO_PINS[n].x} 0.48)`} dominantBaseline="middle">
+            {label(n)}
+          </text>
+        ))}
+        {['IOREF', 'RESET', '3V3', '5V', 'GND1', 'GND2', 'VIN', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'].map((n) => (
+          <text key={n} x={UNO_PINS[n].x} y={BOARD_D - 0.47} textAnchor="start" transform={`rotate(-90 ${UNO_PINS[n].x} ${BOARD_D - 0.47})`} dominantBaseline="middle">
+            {label(n)}
+          </text>
+        ))}
+        <text x={3.2} y={1.55} fontSize={0.2} opacity={0.85}>DIGITAL (PWM ~)</text>
+        <text x={4.9} y={4.05} fontSize={0.2} opacity={0.85}>ANALOG IN</text>
+        <text x={2.6} y={4.05} fontSize={0.2} opacity={0.85}>POWER</text>
+        <text x={4.15} y={2.45} fontSize={0.42} fontWeight={800} textAnchor="middle" opacity={0.95} transform={upright(4.15, 2.3)}>UNO</text>
+      </g>
+      {/* the chip */}
+      <rect x={2.5} y={3.0} width={3.3} height={0.62} rx={0.04} fill="#1d1d1d" />
+      <circle cx={2.65} cy={3.31} r={0.06} fill="#333" />
+      {/* reset button */}
+      <rect x={0.45} y={0.25} width={0.6} height={0.6} rx={0.06} fill="#c9ccd0" />
+      <circle cx={0.75} cy={0.55} r={0.2} fill="#b02a2a" />
+      {/* on-board LEDs: L (pin 13) and ON */}
+      <g className={blink ? 'usb-blink' : undefined}>
+        <BoardLed x={2.2} y={1.35} on={led13} color="#ffb020" label="L" />
+      </g>
+      <BoardLed x={5.85} y={2.25} on={power ? 1 : 0} color="#3ee26a" label="ON" />
+    </g>
+  );
+});
+
+function BoardLed({ x, y, on, color, label }: { x: number; y: number; on: number; color: string; label: string }) {
+  return (
+    <g>
+      {on > 0 && <circle cx={x} cy={y} r={0.22} fill={color} opacity={0.3 * on} />}
+      <rect x={x - 0.08} y={y - 0.05} width={0.16} height={0.1} fill={on > 0 ? color : '#c8c2a0'} />
+      <text x={x} y={y - 0.16} fontSize={0.14} fill="#e8f3f3" dominantBaseline="middle" fontFamily="ui-sans-serif, system-ui" transform={upright(x, y - 0.16)}>
+        {label}
+      </text>
+    </g>
+  );
+}
+
+// ── The breadboard ────────────────────────────────────────────────────
+export const Breadboard = memo(function Breadboard() {
+  const holes: React.ReactNode[] = [];
+  for (let c = 0; c < BB_COLS; c++) {
+    for (let r = 0; r < ROW_COUNT; r++) {
+      if (!holeExists(c, r)) continue;
+      const p = holePos({ c, r });
+      holes.push(<rect key={`${c}:${r}`} x={p.x - 0.045} y={p.y - 0.045} width={0.09} height={0.09} rx={0.015} fill="#545454" />);
+    }
+  }
+  const x0 = BB_X;
+  const x1 = BB_X + BB_W;
+  const gap = (ROW_Z[6] + ROW_Z[7]) / 2;
+  const line = (y: number, color: string) => <line x1={x0 + 0.25} x2={x1 - 0.25} y1={y} y2={y} stroke={color} strokeWidth={0.03} />;
+  return (
+    <g>
+      <rect x={x0} y={0} width={BB_W} height={BB_D} rx={0.12} fill="#efeee9" stroke="#cfcdc5" strokeWidth={0.03} />
+      <rect x={x0 + 0.1} y={gap - 0.12} width={BB_W - 0.2} height={0.24} fill="#dcdad2" />
+      {line(0.15, '#d64545')}
+      {line(ROW_Z[1] + 0.2, '#3a6fd8')}
+      {line(ROW_Z[12] - 0.2, '#3a6fd8')}
+      {line(ROW_Z[13] + 0.2, '#d64545')}
+      {holes}
+      <g fill="#8a877c" fontSize={0.15} fontFamily="ui-sans-serif, system-ui" dominantBaseline="middle" textAnchor="middle">
+        {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((r) => (
+          <text key={r} x={x0 + 0.17} y={ROW_Z[r]} transform={upright(x0 + 0.17, ROW_Z[r])}>
+            {ROW_NAMES[r]}
+          </text>
+        ))}
+        {[0, 4, 9, 14, 19, 24, 29, 34, 39, 44].map((c) => (
+          <text key={c} x={colX(c)} y={ROW_Z[2] - 0.22} transform={upright(colX(c), ROW_Z[2] - 0.22)}>
+            {c + 1}
+          </text>
+        ))}
+      </g>
+    </g>
+  );
+});
+
+// ── Parts ─────────────────────────────────────────────────────────────
+export const LED_FILL: Record<string, { off: string; on: string }> = {
+  red: { off: '#a3262a', on: '#ff3b30' },
+  yellow: { off: '#b39a1c', on: '#ffe14a' },
+  green: { off: '#1f7a35', on: '#3dff6b' },
+  blue: { off: '#1f4fa3', on: '#4aa3ff' },
+  white: { off: '#c9c9c9', on: '#ffffff' },
+};
+
+const BAND = ['#000', '#7a4a1d', '#d42a2a', '#ef7a1a', '#f3d21c', '#2aa34a', '#2a5fd4', '#8a3fd4', '#8a8a8a', '#fff'];
+function bands(ohms: number) {
+  const digits = String(Math.round(ohms));
+  const a = Number(digits[0]);
+  const b = Number(digits[1] ?? 0);
+  const mult = Math.max(0, digits.length - 2);
+  return [BAND[a], BAND[b], BAND[mult], '#c9a34a'];
+}
+
+/** What a part is doing right now. */
+export type PartState = {
+  led?: number;
+  pressed?: boolean;
+  value?: number;
+  buzzing?: boolean;
+  servo?: number | null;
+  lcd?: LcdView;
+  lcdRows?: [string, string];
+  irFlash?: boolean;
+};
+
+export function PartShape({ part, state = {} }: { part: CircuitPart; state?: PartState }) {
+  if (part.kind === 'servo' && part.pos) return <Servo part={part} angle={state.servo} />;
+  if (part.kind === 'lcd' && part.pos) return <Lcd part={part} view={state.lcd} rows={state.lcdRows} />;
+
+  const legs = legHoles(part).map((l) => ({ name: l.name, at: holePos(l.hole) }));
+  if (legs.length === 0) return null;
+  const first = legs[0].at;
+  const last = legs[legs.length - 1].at;
+  const cx = legs.reduce((s, l) => s + l.at.x, 0) / legs.length;
+  const cy = legs.reduce((s, l) => s + l.at.y, 0) / legs.length;
+  const angle = (Math.atan2(last.y - first.y, last.x - first.x) * 180) / Math.PI;
+  const len = Math.hypot(last.x - first.x, last.y - first.y);
+  const legDots = legs.map((l) => <circle key={l.name} cx={l.at.x} cy={l.at.y} r={0.05} fill="#9aa0a6" />);
+
+  switch (part.kind) {
+    case 'resistor': {
+      const body = Math.min(0.8, Math.max(0.3, len - 0.25));
+      const colors = bands(part.ohms ?? 220);
+      return (
+        <g>
+          <line x1={first.x} y1={first.y} x2={last.x} y2={last.y} stroke="#a7acb1" strokeWidth={0.05} strokeLinecap="round" />
+          {legDots}
+          <g transform={`translate(${cx} ${cy}) rotate(${angle})`}>
+            <rect x={-body / 2} y={-0.11} width={body} height={0.22} rx={0.1} fill="#e3c99a" stroke="#b89f70" strokeWidth={0.02} />
+            {colors.map((c, i) => (
+              <rect key={i} x={-body / 2 + body * (0.18 + i * 0.19) - (i === 3 ? -body * 0.06 : 0)} y={-0.11} width={0.05} height={0.22} fill={c} />
+            ))}
+          </g>
+        </g>
+      );
+    }
+    case 'led': {
+      const fill = LED_FILL[part.color ?? 'red'];
+      const on = state.led ?? 0;
+      return (
+        <g transform={`translate(${cx} ${cy}) rotate(${angle})`}>
+          {on > 0 && <circle r={0.75} fill={`url(#glow-${part.color ?? 'red'})`} opacity={Math.min(1, 0.25 + on)} />}
+          <circle r={0.29} fill={fill.off} opacity={0.55} />
+          {/* the flat edge marks the short (−) leg */}
+          <circle r={0.25} fill={on > 0 ? fill.on : fill.off} stroke="rgba(0,0,0,.25)" strokeWidth={0.02} />
+          <line x1={0.22} y1={-0.15} x2={0.22} y2={0.15} stroke="rgba(0,0,0,.35)" strokeWidth={0.03} />
+          <circle cx={-0.07} cy={-0.08} r={0.07} fill="#fff" opacity={0.45} />
+          <text x={-len / 2} y={0.42} fontSize={0.2} fontWeight={700} fill="#d64545" textAnchor="middle" transform={`rotate(${-angle} ${-len / 2} 0.42)`}>
+            +
+          </text>
+        </g>
+      );
+    }
+    case 'button': {
+      const pressed = !!state.pressed;
+      return (
+        <g>
+          {legDots}
+          <rect x={cx - 0.36} y={cy - 0.36} width={0.72} height={0.72} rx={0.06} fill="#2b2b2b" stroke="#111" strokeWidth={0.02} />
+          <circle cx={cx} cy={cy} r={0.22} fill={pressed ? '#1a1a1a' : '#4a4a4a'} stroke={pressed ? '#3b82f6' : '#5a5a5a'} strokeWidth={0.04} />
+        </g>
+      );
+    }
+    case 'pot': {
+      const v = state.value ?? 512;
+      const turn = -135 + (v / 1023) * 270;
+      return (
+        <g>
+          {legDots}
+          <rect x={cx - 0.48} y={cy - 0.5} width={0.96} height={0.62} rx={0.06} fill="#2f5fb3" />
+          <circle cx={cx} cy={cy - 0.2} r={0.36} fill="#ddd" stroke="#999" strokeWidth={0.03} />
+          <line
+            x1={cx}
+            y1={cy - 0.2}
+            x2={cx}
+            y2={cy - 0.5}
+            stroke="#333"
+            strokeWidth={0.06}
+            strokeLinecap="round"
+            transform={`rotate(${turn} ${cx} ${cy - 0.2})`}
+          />
+        </g>
+      );
+    }
+    case 'ldr':
+      return (
+        <g transform={`translate(${cx} ${cy}) rotate(${angle})`}>
+          <circle r={0.26} fill="#e9d3a0" stroke="#b9a26c" strokeWidth={0.02} />
+          <path d="M-0.15 -0.1 h0.3 v0.07 h-0.3 v0.07 h0.3" fill="none" stroke="#b2452b" strokeWidth={0.035} />
+        </g>
+      );
+    case 'tmp36':
+      return (
+        <g>
+          {legDots}
+          <path d={`M${cx - 0.32} ${cy + 0.12} h0.64 v-0.12 a0.32 0.26 0 0 0 -0.64 0 z`} fill="#202020" />
+          <text x={cx} y={cy + 0.02} fontSize={0.11} fill="#bbb" textAnchor="middle" fontFamily="ui-sans-serif, system-ui" transform={upright(cx, cy - 0.02)}>
+            TMP
+          </text>
+        </g>
+      );
+    case 'buzzer':
+      return (
+        <g transform={`translate(${cx} ${cy}) rotate(${angle})`}>
+          {state.buzzing && (
+            <g fill="none" stroke="currentColor" strokeWidth={0.03} className="text-muted-foreground">
+              <circle r={0.7} className="sim-buzz" />
+              <circle r={0.7} className="sim-buzz sim-buzz-late" />
+            </g>
+          )}
+          <circle r={0.6} fill="#1e1e1e" />
+          <circle r={0.12} fill="#3a3a3a" />
+          <text x={-len / 2} y={-0.3} fontSize={0.2} fontWeight={700} fill="#ff6b6b" textAnchor="middle">
+            +
+          </text>
+        </g>
+      );
+    case 'ir':
+      return (
+        <g>
+          {legDots}
+          <rect x={cx - 0.32} y={cy - 0.42} width={0.64} height={0.5} rx={0.05} fill="#222" />
+          <circle cx={cx} cy={cy - 0.17} r={0.14} fill={state.irFlash ? '#ff5a5a' : '#444'} />
+        </g>
+      );
+    default:
+      return null;
+  }
+}
+
+function Servo({ part, angle }: { part: CircuitPart; angle?: number | null }) {
+  const hub = { x: SERVO.w / 2 - 0.55, y: 0 };
+  const turn = (angle ?? 90) - 90;
+  const padColor: Record<string, string> = { signal: '#f97316', '+': '#d62828', '−': '#5b3a1a' };
+  return (
+    <g transform={deskTurn(part)}>
+      <rect x={-SERVO.w / 2} y={-SERVO.h / 2} width={SERVO.w} height={SERVO.h} rx={0.08} fill="#2f6fd0" />
+      <rect x={-SERVO.w / 2 - 0.25} y={-0.12} width={0.25} height={0.24} fill="#2f6fd0" />
+      <rect x={SERVO.w / 2} y={-0.12} width={0.25} height={0.24} fill="#2f6fd0" />
+      <text x={-0.3} y={0.05} fontSize={0.22} fill="#dbe8ff" textAnchor="middle" fontFamily="ui-sans-serif, system-ui" fontWeight={700}>
+        SERVO
+      </text>
+      <rect x={-SERVO.w / 2 + 0.2} y={-SERVO.h / 2 - 0.45} width={3 * PITCH + 0.1} height={0.3} rx={0.03} fill="#1c1c1c" />
+      {Object.entries(deskPads('servo')).map(([pad, p]) => (
+        <g key={pad}>
+          <line x1={p.x} y1={p.y} x2={p.x} y2={-SERVO.h / 2} stroke={padColor[pad]} strokeWidth={0.06} />
+          <circle cx={p.x} cy={p.y} r={0.06} fill="#000" />
+        </g>
+      ))}
+      <g transform={`rotate(${turn} ${hub.x} ${hub.y})`} opacity={angle === null ? 0.7 : 1}>
+        <path d={`M${hub.x - 0.12} ${hub.y} L${hub.x - 0.06} ${hub.y - 0.95} h0.12 L${hub.x + 0.12} ${hub.y} z`} fill="#f3f3f3" stroke="#bbb" strokeWidth={0.02} />
+        <circle cx={hub.x} cy={hub.y} r={0.2} fill="#f3f3f3" stroke="#bbb" strokeWidth={0.02} />
+      </g>
+    </g>
+  );
+}
+
+function Lcd({ part, view, rows }: { part: CircuitPart; view?: LcdView; rows?: [string, string] }) {
+  const screen = { x: -LCD.w / 2 + 0.6, y: -LCD.h / 2 + 1.3, w: LCD.w - 1.2, h: 1.75 };
+  const lit = view?.backlight;
+  const text = view?.text === 'ok' ? rows : view?.text === 'garbage' ? (['█'.repeat(16), '█'.repeat(16)] as [string, string]) : undefined;
+  return (
+    <g transform={deskTurn(part)}>
+      <rect x={-LCD.w / 2} y={-LCD.h / 2} width={LCD.w} height={LCD.h} rx={0.1} fill="#1e7a3a" />
+      <rect x={screen.x - 0.2} y={screen.y - 0.2} width={screen.w + 0.4} height={screen.h + 0.4} rx={0.05} fill="#141414" />
+      <rect x={screen.x} y={screen.y} width={screen.w} height={screen.h} fill={lit ? '#8fd14f' : view?.power ? '#5c7a3a' : '#3e4a35'} />
+      {text && (
+        <g fontFamily="ui-monospace, Menlo, monospace" fontSize={0.6} fill="#13260b" opacity={view?.faint ? 0.25 : 0.9}>
+          {text.map((row, i) => (
+            <text key={i} x={screen.x + 0.12} y={screen.y + 0.68 + i * 0.75} textLength={screen.w - 0.24} lengthAdjust="spacingAndGlyphs" xmlSpace="preserve">
+              {row.padEnd(16, ' ')}
+            </text>
+          ))}
+        </g>
+      )}
+      {Object.entries(deskPads('lcd')).map(([pad, p]) => (
+        <g key={pad}>
+          <circle cx={p.x} cy={p.y} r={0.09} fill="#d9b44a" />
+          <circle cx={p.x} cy={p.y} r={0.045} fill="#222" />
+          <text x={p.x} y={p.y + 0.18} fontSize={0.11} fill="#cfe9d5" textAnchor="end" transform={`rotate(-90 ${p.x} ${p.y + 0.18})`} dominantBaseline="middle" fontFamily="ui-sans-serif, system-ui">
+            {pad}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+// ── Wires ─────────────────────────────────────────────────────────────
+/** A wire from a to b with a gentle bend, like a jumper wire lying on the desk. */
+export function wirePath(a: Pt, b: Pt) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const bend = Math.min(0.6, len * 0.12);
+  const mx = (a.x + b.x) / 2 - (dy / len) * bend;
+  const my = (a.y + b.y) / 2 + (dx / len) * bend;
+  return `M${a.x} ${a.y} Q${mx} ${my} ${b.x} ${b.y}`;
+}
+
+/** Radial gradients for lit LEDs. */
+export function GlowDefs() {
+  return (
+    <defs>
+      {Object.entries(LED_FILL).map(([name, c]) => (
+        <radialGradient key={name} id={`glow-${name}`}>
+          <stop offset="0%" stopColor={c.on} stopOpacity={0.9} />
+          <stop offset="100%" stopColor={c.on} stopOpacity={0} />
+        </radialGradient>
+      ))}
+    </defs>
+  );
+}
