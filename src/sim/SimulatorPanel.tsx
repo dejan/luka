@@ -82,7 +82,16 @@ const TRAY: { name: string; items: TrayItem[] }[] = [
     ],
   },
 ];
-const WIRE_COLORS = [WIRE.red, WIRE.black, ...WIRE.signal.slice(0, 6)];
+const WIRE_COLORS: [number, string][] = [
+  [WIRE.red, 'Red'],
+  [WIRE.black, 'Black'],
+  [WIRE.signal[0], 'Orange'],
+  [WIRE.signal[1], 'Green'],
+  [WIRE.signal[2], 'Blue'],
+  [WIRE.signal[3], 'Yellow'],
+  [WIRE.signal[4], 'Purple'],
+  [WIRE.signal[5], 'Cyan'],
+];
 
 const sameTool = (a: Tool, b: Tool) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -258,29 +267,28 @@ export function PartsPanel({ ed }: { ed: SimEditor }) {
           <Tile label="Pick" active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
             <MousePointer2 className="size-5" strokeWidth={1.75} />
           </Tile>
-          <Tile label="Wire" active={tool.kind === 'wire'} onClick={() => setTool({ kind: 'wire', color: wireColor })}>
-            <Cable className="size-5" strokeWidth={1.75} />
-          </Tile>
-          {/* The wire's colour is always in reach: picking one takes the wire in hand. */}
-          <div role="radiogroup" aria-label="Wire colour" className="ml-1 grid grid-cols-4 content-center gap-1.5">
-            {WIRE_COLORS.map((c) => (
-              <button
-                key={c}
-                role="radio"
-                aria-checked={wireColor === c}
-                aria-label={`Wire colour ${hex(c)}`}
-                onClick={() => {
-                  setWireColor(c);
-                  setTool({ kind: 'wire', color: c });
-                }}
-                className={cn(
-                  'size-4 rounded-full outline-1 -outline-offset-1 outline-black/15 ring-offset-2 ring-offset-background dark:outline-white/30',
-                  wireColor === c && 'ring-2 ring-foreground',
-                )}
-                style={{ background: hex(c) }}
+        </Group>
+        {/* Each wire colour is its own tool: picking one takes a wire of that colour in hand. */}
+        <Group name="Wires">
+          {WIRE_COLORS.map(([c, colorName]) => (
+            <Tile
+              key={c}
+              label={colorName}
+              name={`${colorName} wire`}
+              active={tool.kind === 'wire' && wireColor === c}
+              onClick={() => {
+                setWireColor(c);
+                setTool({ kind: 'wire', color: c });
+              }}
+            >
+              {/* A black wire would vanish on the dark card, so there it is drawn mid grey. */}
+              <Cable
+                className={cn('size-5', c === WIRE.black && 'text-[#1b1b1b] dark:text-neutral-400')}
+                strokeWidth={2}
+                style={c === WIRE.black ? undefined : { color: hex(c) }}
               />
-            ))}
-          </div>
+            </Tile>
+          ))}
         </Group>
         {TRAY.map((group) => (
           <Group key={group.name} name={group.name}>
