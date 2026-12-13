@@ -1,8 +1,8 @@
 /** Turns arduino-cli output into a short, kid-friendly explanation. */
 export function explainFailure(output: string): string {
   const text = output.toLowerCase();
-  if (text.includes('not in sync') || text.includes('programmer is not responding'))
-    return "The Arduino didn't answer. Check the board and port in the menu next to Upload, then try again.";
+  if (text.includes('not in sync') || text.includes('programmer is not responding') || text.includes('timeout communicating with programmer'))
+    return "The Arduino didn't answer. Check that the USB cable is pushed in at both ends, then try again. If it keeps happening, choose your board in Settings.";
   if (text.includes('access is denied') || text.includes('resource busy') || text.includes('permission denied'))
     return 'Another program is using the Arduino. Close the other program (or the Serial Monitor) and try again.';
   if (text.includes('no such file or directory') && text.includes('/dev/'))

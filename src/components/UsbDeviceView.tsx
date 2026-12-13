@@ -14,6 +14,11 @@ type Props = {
   checking?: boolean;
   /** The program is on its way to the board: pulses run along the cable. */
   uploading?: boolean;
+  /**
+   * The board didn't answer as the first kind tried, and the upload is going again as this
+   * kind: a clone board, on its way to being found out. Null on a first try.
+   */
+  trying?: string | null;
   /** The upload just finished: said here for a few seconds. */
   uploaded?: boolean;
   /** The Upload button, shown under the board. */
@@ -24,7 +29,7 @@ type Props = {
  * A real Arduino, drawn with its USB cable plugged in or pulled out. Like the
  * virtual one it stands upright, USB socket at the top, to suit the tall panel.
  */
-export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, checking, uploading, uploaded, action }: Props) {
+export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, checking, uploading, trying, uploaded, action }: Props) {
   const plugged = !!port;
   // Drawn in the Uno's own coordinates (board lying on its side, USB socket on
   // the left) and turned upright as a whole. The plug's end sits in the socket
@@ -78,9 +83,13 @@ export function UsbDeviceView({ boardName, port, scanning, rescan, disabled, che
             {disabled
               ? 'Real boards need the desktop app'
               : sending
-                ? `Uploading to the ${boardName ?? 'Arduino'}…`
+                ? trying
+                  ? `Uploading as an ${trying}…`
+                  : `Uploading to the ${boardName ?? 'Arduino'}…`
                 : plugged && checking
-                  ? 'Checking your program…'
+                  ? trying
+                    ? `No answer yet. Trying as an ${trying}…`
+                    : 'Checking your program…'
                 : done
                   ? 'Uploaded. Your program is running.'
                   : plugged

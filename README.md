@@ -10,10 +10,13 @@ bundled with the app.
   **Settings**.
 - **Device panel** on the right: the board you're sending to (the virtual Arduino, or your USB board with its cable plugged in or not), and below it the messages it sends, with a box to send it a message (read them with the "message from computer" blocks; this works on the virtual Arduino too).
 - **One Upload button**: it checks the program and puts it on the board in one
-  click. The board and USB port are found automatically when you plug in
-  (Uno, Nano, Mega and Leonardo are recognised); you can still pick them by
-  hand from the menu at the top of the device panel. With nothing plugged in, Upload just
-  checks the program.
+  click. The board and USB port are found when you plug in, with no list of
+  boards to pick from. A genuine Uno, Mega or Leonardo says what it is over
+  USB. A clone only shows its USB chip (CH340, FTDI, CP210x), the same chip on
+  an Uno clone, an old Nano and some Megas, so the first upload tries those in
+  turn until the board answers, and the app remembers which it was. If that
+  ever fails, Settings has a board type to choose by hand. With nothing
+  plugged in, Upload just checks the program.
 - **Board info**: the **Board** tab under the device shows what the chosen
   board has: its chip, its memory (program, variables, EEPROM) and its pins.
   It also shows how much of the program and variable memory your program
@@ -47,10 +50,10 @@ bundled with the app.
   `%APPDATA%\com.dejan.diagrammatic` on Windows).
 - **Settings** (the gear under Blocks and Code) has the window to itself: the
   project list and the device panel are out of the way while it is open, and
-  its sections (Projects, AI agents, About) are listed down its left side.
+  its sections (Projects, Board, AI agents, About) are listed down its left side.
   Projects has the projects folder, with buttons to change it, open it, or go back to
   the default (changing it shows the projects in the new folder; the ones you
-  already have stay where they are); AI agents has whether they may control the
+  already have stay where they are); Board has the board type, for when the app can't find it; AI agents has whether they may control the
   app, with the lines to copy to connect Claude. The desktop app keeps these
   in `settings.json` in the app data folder. Light or dark is the button at
   the bottom of the left edge.

@@ -14,6 +14,11 @@ export type Port = {
   /** Board name if arduino-cli recognised it, e.g. "Arduino Uno". */
   boardName?: string;
   fqbn?: string;
+  /**
+   * The USB ids name this very board. False for a clone's USB chip: `fqbn` is then only
+   * the likeliest board, and the first upload finds out (src/lib/detect.ts).
+   */
+  exact?: boolean;
 };
 
 export type CompileResult = { success: boolean; output: string };

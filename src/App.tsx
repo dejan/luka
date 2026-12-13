@@ -40,6 +40,7 @@ import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
 import {
   BOARDS,
+  type CompileResult,
   compileSketch,
   confirmDialog,
   isDesktop,
@@ -50,6 +51,7 @@ import {
   serialWrite,
 } from '@/lib/backend';
 import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
+import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
 import { parseProject, serializeProject } from '@/lib/project';
@@ -72,6 +74,8 @@ const AUTOSAVE_KEY = 'diagrammatic.autosave';
 const PROJECT_KEY = 'diagrammatic.project';
 const VIEW_KEY = 'diagrammatic.view';
 const DEVICE_KEY = 'diagrammatic.device';
+/** "0" once a board type was chosen by hand in Settings; unset while the app finds it itself. */
+const BOARD_AUTO_KEY = 'diagrammatic.board.auto';
 /** Where the person dragged the divider under the device view to. Unset until they drag it. */
 const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 /** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
@@ -113,12 +117,24 @@ export default function App() {
     if (view !== 'settings') localStorage.setItem(VIEW_KEY, view);
   }, [view]);
   const [board, setBoard] = useState(autosave?.board ?? BOARDS[0].fqbn);
-  /** While true, the board follows whatever Arduino is plugged in. Picking one by hand turns it off. */
-  const [boardAuto, setBoardAuto] = useState(true);
+  /** While true, the app works out which Arduino is plugged in. Choosing one in Settings turns it off. */
+  const [boardAuto, setBoardAuto] = useState(() => localStorage.getItem(BOARD_AUTO_KEY) !== '0');
   const boardAutoRef = useRef(boardAuto);
   boardAutoRef.current = boardAuto;
+  useEffect(() => {
+    if (boardAuto) localStorage.removeItem(BOARD_AUTO_KEY);
+    else localStorage.setItem(BOARD_AUTO_KEY, '0');
+  }, [boardAuto]);
+  /** Which board each clone's port turned out to be, from uploads that worked (src/lib/detect.ts). */
+  /** During an upload that has gone past its first try: the board it is being tried as now. */
+  const [trying, setTrying] = useState<string | null>(null);
+  const [remembered, setRemembered] = useState(loadRemembered);
+  const rememberedRef = useRef(remembered);
+  rememberedRef.current = remembered;
 
   const [ports, setPorts] = useState<Port[]>([]);
+  /** The ports as last found, for code that has just looked and can't wait for a render. */
+  const portsRef = useRef<Port[]>([]);
   const [port, setPort] = useState<string | null>(null);
   const portRef = useRef(port);
   portRef.current = port;
@@ -184,6 +200,7 @@ export default function App() {
     setScanning(true);
     try {
       const found = await listPorts();
+      portsRef.current = found;
       setPorts(found);
       const current = portRef.current;
       const chosen =
@@ -191,8 +208,9 @@ export default function App() {
           ? current
           : ((found.find((p) => p.boardName) ?? found[0])?.address ?? null);
       setPort(chosen);
-      const detected = found.find((p) => p.address === chosen)?.fqbn;
-      if (boardAutoRef.current && detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
+      // A genuine board says what it is; for a clone this is the best guess until an upload works.
+      const likely = likelyBoard(found.find((p) => p.address === chosen), rememberedRef.current);
+      if (boardAutoRef.current && likely) setBoard(likely);
       return chosen;
     } catch (e) {
       console.error(e);
@@ -499,27 +517,55 @@ export default function App() {
       await serialClose();
       setSerialConnected(false);
     }
+    // Which board to upload as. A genuine board, or one chosen in Settings: that one. A clone
+    // whose USB chip could be on several boards: each in turn, until one answers.
+    const info = portsRef.current.find((p) => p.address === target);
+    const finding = !!info && boardAutoRef.current;
+    const tries = finding ? uploadCandidates(info, rememberedRef.current) : [board];
+    const nameOf = (fqbn: string) => BOARDS.find((b) => b.fqbn === fqbn)?.name ?? 'Arduino';
     try {
-      const result = await compileSketch(sketch, board, target, (line) => {
-        lines.push(line);
-        setLog((l) => [...l, line]);
-        // arduino-cli prints the size summary when compiling is done and uploading starts.
-        if (target && /^Sketch uses|^Global variables use/.test(line)) {
-          setStatus({ kind: 'busy', step: 'upload', message: `Sending it to the ${boardName}…` });
+      let result!: CompileResult;
+      let fqbn = tries[0];
+      let from = 0;
+      for (const [i, candidate] of tries.entries()) {
+        fqbn = candidate;
+        const name = nameOf(fqbn);
+        if (i > 0) {
+          const note = `It didn't answer as an ${nameOf(tries[i - 1])}. Trying as an ${name}…`;
+          lines.push('', note, '');
+          setLog((l) => [...l, '', note, '']);
+          setStatus({ kind: 'busy', step: 'check', message: note });
+          setTrying(name);
         }
-      });
-      const use = result.success ? parseMemoryUse(`${result.output}\n${lines.join('\n')}`) : null;
-      if (use) setMemory({ ...use, fqbn: board });
+        from = lines.length;
+        result = await compileSketch(sketch, fqbn, target, (line) => {
+          lines.push(line);
+          setLog((l) => [...l, line]);
+          // arduino-cli prints the size summary when compiling is done and uploading starts.
+          if (target && /^Sketch uses|^Global variables use/.test(line)) {
+            setStatus({ kind: 'busy', step: 'upload', message: `Sending it to the ${name}…` });
+          }
+        });
+        const said = `${result.output}\n${lines.slice(from).join('\n')}`;
+        if (result.success || i === tries.length - 1 || !boardDidNotAnswer(said)) break;
+      }
+      const use = result.success ? parseMemoryUse(`${result.output}\n${lines.slice(from).join('\n')}`) : null;
+      if (use) setMemory({ ...use, fqbn });
+      if (result.success && target && finding) {
+        // Now it is known: show it, and start with it next time.
+        setBoard(fqbn);
+        if (!info.exact) setRemembered(remember(target, fqbn));
+      }
       if (!result.success) {
         const message = explainFailure(result.output);
         setStatus({ kind: 'error', message });
-        outcome = { ok: false, message, log: result.output ? result.output.split('\n') : lines };
+        outcome = { ok: false, message, log: tries.length === 1 && result.output ? result.output.split('\n') : lines };
       } else if (!target) {
         const message = 'Your program looks good. Plug in your Arduino with the USB cable and press Upload again, or pick the virtual Arduino at the top.';
         setStatus({ kind: 'notice', message });
         outcome = { ok: true, message: 'The program compiled, but no board is plugged in, so nothing was uploaded.', log: lines };
       } else {
-        const message = `Done. Your program is running on the ${boardName}.`;
+        const message = `Done. Your program is running on the ${nameOf(fqbn)}.`;
         // Said under the board in the device panel, not in a message over the blocks.
         setStatus({ kind: 'idle' });
         setUploaded(true);
@@ -532,6 +578,7 @@ export default function App() {
       outcome = { ok: false, message: String(e), log: lines };
     } finally {
       busyRef.current = false;
+      setTrying(null);
       if (reopenSerial && target) {
         // Give the board a moment to restart after uploading.
         setTimeout(() => {
@@ -597,6 +644,14 @@ export default function App() {
   }
 
   const selectedPort = ports.find((p) => p.address === port);
+  /** A clone whose board isn't known yet (no upload to it has worked): it is plainly "Arduino" until one does. */
+  const boardUnsure = boardAuto && !!selectedPort && !boardKnown(selectedPort, remembered);
+  const shownBoardName = boardUnsure ? 'Arduino' : boardName;
+  /** A port as the device menu names it: the board when the app knows it, else what the USB chip says. */
+  const portName = (p: Port) =>
+    boardKnown(p, remembered)
+      ? (BOARDS.find((b) => b.fqbn === likelyBoard(p, remembered))?.name ?? 'Arduino')
+      : (p.boardName ?? (p.label.replace(` (${p.address})`, '') || 'USB device'));
   const simEditor = useSimEditor({ board: simBoard, circuit, setCircuit, blockParts });
 
   // ── MCP: an AI agent such as Claude drives the app (see src/mcp) ──
@@ -733,7 +788,7 @@ export default function App() {
                             : !isDesktop
                               ? 'Desktop app only'
                               : selectedPort
-                                ? `${boardName} · ${shortPort(selectedPort.address)}`
+                                ? `${shownBoardName} · ${shortPort(selectedPort.address)}`
                                 : 'No Arduino plugged in'}
                         </span>
                         <ChevronDown className="size-3 opacity-60" />
@@ -745,36 +800,17 @@ export default function App() {
                     Virtual Arduino Uno
                   </MenuChoice>
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel>Board</DropdownMenuLabel>
+                  {/* No list of board types: the app works out which Arduino it is (a manual
+                      choice is in Settings). With nothing plugged in there is still one entry,
+                      to switch to the real board and see it waiting for its cable. */}
+                  <DropdownMenuLabel>USB</DropdownMenuLabel>
                   {!isDesktop && (
                     <p className="px-2 pb-1.5 text-xs text-muted-foreground">Real boards need the desktop app.</p>
                   )}
-                  <MenuChoice disabled={!isDesktop} checked={!virtual && boardAuto} onSelect={() => {
-                    chooseVirtual(false);
-                    setBoardAuto(true);
-                    const detected = selectedPort?.fqbn;
-                    if (detected && BOARDS.some((b) => b.fqbn === detected)) setBoard(detected);
-                  }}>
-                    Find automatically
-                  </MenuChoice>
-                  {BOARDS.map((b) => (
-                    <MenuChoice
-                      key={b.fqbn}
-                      disabled={!isDesktop}
-                      checked={!virtual && !boardAuto && board === b.fqbn}
-                      onSelect={() => {
-                        chooseVirtual(false);
-                        setBoardAuto(false);
-                        setBoard(b.fqbn);
-                      }}
-                    >
-                      {b.name}
-                    </MenuChoice>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel>USB port</DropdownMenuLabel>
                   {ports.length === 0 && (
-                    <p className="px-2 pb-1.5 text-xs text-muted-foreground">Nothing plugged in yet.</p>
+                    <MenuChoice disabled={!isDesktop} checked={!virtual} onSelect={() => chooseVirtual(false)}>
+                      Arduino on USB <span className="text-muted-foreground">· not plugged in</span>
+                    </MenuChoice>
                   )}
                   {ports.map((p) => (
                     <MenuChoice
@@ -783,9 +819,11 @@ export default function App() {
                       onSelect={() => {
                         chooseVirtual(false);
                         setPort(p.address);
+                        const likely = likelyBoard(p, remembered);
+                        if (boardAuto && likely) setBoard(likely);
                       }}
                     >
-                      {p.boardName ? `${p.boardName} (${p.address})` : p.label || p.address}
+                      {portName(p)} <span className="text-muted-foreground">· {shortPort(p.address)}</span>
                     </MenuChoice>
                   ))}
                   <DropdownMenuSeparator />
@@ -906,7 +944,15 @@ export default function App() {
               )}
               {view === 'settings' && (
                 <div className="absolute inset-0 z-10 bg-background" aria-label="Settings">
-                  <SettingsPage onProjectsDir={changeProjectsDir} />
+                  <SettingsPage
+                    board={boardAuto ? null : board}
+                    onBoard={(fqbn) => {
+                      setBoardAuto(!fqbn);
+                      const next = fqbn ?? likelyBoard(selectedPort, remembered);
+                      if (next) setBoard(next);
+                    }}
+                    onProjectsDir={changeProjectsDir}
+                  />
                 </div>
               )}
               <UploadStatus
@@ -965,13 +1011,14 @@ export default function App() {
               <SimulatorView ed={simEditor} dark={dark} />
             ) : (
               <UsbDeviceView
-                boardName={selectedPort ? boardName : null}
+                boardName={selectedPort ? shownBoardName : null}
                 port={selectedPort?.address ?? null}
                 scanning={scanning}
                 rescan={refreshPorts}
                 disabled={!isDesktop}
                 checking={status.kind === 'busy' && status.step !== 'upload'}
                 uploading={status.kind === 'busy' && status.step === 'upload'}
+                trying={trying}
                 uploaded={uploaded}
                 action={selectedPort ? uploadButton('h-8 min-w-36') : undefined}
               />
@@ -1010,7 +1057,9 @@ export default function App() {
                               : 'Used by the program on screen. It updates as you change the blocks.'
                         : memory?.fqbn === board
                           ? 'Used by your last upload.'
-                          : 'Upload to see how much your program uses.'
+                          : boardUnsure
+                            ? "Not sure yet which Arduino this is, so these are an Uno's numbers. The first upload finds out."
+                            : 'Upload to see how much your program uses.'
                     }
                   />
                 )}

@@ -21,6 +21,9 @@ pub struct Port {
     label: String,
     board_name: Option<String>,
     fqbn: Option<String>,
+    /// The USB ids name this very board. False for a clone's USB chip, where
+    /// `fqbn` is only the likeliest guess and the app finds out by uploading.
+    exact: bool,
 }
 
 #[derive(Serialize)]
@@ -67,18 +70,26 @@ fn arduino_cli(app: &AppHandle) -> Result<Command, String> {
     Ok(cmd)
 }
 
-/// Known USB IDs of Uno-kit boards and common clones.
-fn identify(vid: u16, pid: u16) -> Option<(&'static str, &'static str)> {
+/// What the USB ids say about a board: its name, its fqbn, and whether the
+/// ids are the board's own. A genuine board has ids of its own. A clone has a
+/// stock USB-to-serial chip, the same on an Uno clone, an old Nano and some
+/// Megas: for those the fqbn is the likeliest one, tried first at upload
+/// (see src/lib/detect.ts).
+fn identify(vid: u16, pid: u16) -> Option<(&'static str, &'static str, bool)> {
     match (vid, pid) {
-        (0x2341 | 0x2A03, 0x0043 | 0x0001 | 0x0243) => Some(("Arduino Uno", "arduino:avr:uno")),
+        (0x2341 | 0x2A03, 0x0043 | 0x0001 | 0x0243) => Some(("Arduino Uno", "arduino:avr:uno", true)),
         (0x2341 | 0x2A03, 0x0010 | 0x0042 | 0x0242) => {
-            Some(("Arduino Mega 2560", "arduino:avr:mega:cpu=atmega2560"))
+            Some(("Arduino Mega 2560", "arduino:avr:mega:cpu=atmega2560", true))
         }
         (0x2341 | 0x2A03, 0x0036 | 0x8036 | 0x0037 | 0x8037) => {
-            Some(("Arduino Leonardo", "arduino:avr:leonardo"))
+            Some(("Arduino Leonardo", "arduino:avr:leonardo", true))
         }
-        (0x1A86, 0x7523) => Some(("Arduino (CH340)", "arduino:avr:uno")),
-        (0x0403, 0x6001) => Some(("Arduino (FTDI)", "arduino:avr:nano:cpu=atmega328old")),
+        // WCH's CH340 / CH341 and CH9102: most Uno, Nano and Mega clones.
+        (0x1A86, 0x7523 | 0x5523 | 0x55D4) => Some(("Arduino (CH340)", "arduino:avr:uno", false)),
+        // FTDI: the original Nano and older boards, which have the old bootloader.
+        (0x0403, 0x6001) => Some(("Arduino (FTDI)", "arduino:avr:nano:cpu=atmega328old", false)),
+        // Silicon Labs' CP210x: some clones.
+        (0x10C4, 0xEA60) => Some(("Arduino (CP210x)", "arduino:avr:uno", false)),
         _ => None,
     }
 }
@@ -108,6 +119,7 @@ pub fn list_ports() -> Result<Vec<Port>, String> {
                         label,
                         board_name: known.map(|k| k.0.to_string()),
                         fqbn: known.map(|k| k.1.to_string()),
+                        exact: known.is_some_and(|k| k.2),
                     })
                 }
                 _ => None,
@@ -205,4 +217,20 @@ async fn run_compile(
         }
     }
     Ok(CompileResult { success, output })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::identify;
+
+    #[test]
+    fn genuine_boards_are_known_exactly_and_clone_chips_are_a_guess() {
+        assert_eq!(identify(0x2341, 0x0043), Some(("Arduino Uno", "arduino:avr:uno", true)));
+        assert_eq!(identify(0x2A03, 0x0042), Some(("Arduino Mega 2560", "arduino:avr:mega:cpu=atmega2560", true)));
+        assert_eq!(identify(0x2341, 0x8036), Some(("Arduino Leonardo", "arduino:avr:leonardo", true)));
+        assert_eq!(identify(0x1A86, 0x7523), Some(("Arduino (CH340)", "arduino:avr:uno", false)));
+        assert_eq!(identify(0x0403, 0x6001), Some(("Arduino (FTDI)", "arduino:avr:nano:cpu=atmega328old", false)));
+        assert_eq!(identify(0x10C4, 0xEA60).map(|k| k.2), Some(false));
+        assert_eq!(identify(0x05AC, 0x1234), None);
+    }
 }

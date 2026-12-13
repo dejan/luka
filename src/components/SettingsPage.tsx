@@ -1,32 +1,40 @@
-import { Bot, Check, Copy, Folder, FolderOpen, Info } from 'lucide-react';
+import { Bot, Check, Copy, Cpu, Folder, FolderOpen, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { arduinoVersion, isDesktop } from '@/lib/backend';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { arduinoVersion, BOARDS, isDesktop } from '@/lib/backend';
 import { type AppSettings, claudeCodeCommand, claudeDesktopConfig, getSettings, pickFolder, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 type Props = {
+  /** The board type chosen by hand (an fqbn), or null while the app finds the board itself. */
+  board: string | null;
+  onBoard: (fqbn: string | null) => void;
   /** Moves the app to another projects folder (null: the app's own) and opens what is there. */
   onProjectsDir: (path: string | null) => Promise<AppSettings>;
 };
 
+/** The Board type choice that leaves it to the app. */
+const AUTO = 'auto';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const platform = typeof navigator === 'undefined' ? '' : navigator.userAgent;
 const SHOW_FOLDER = platform.includes('Mac') ? 'Show in Finder' : platform.includes('Windows') ? 'Show in Explorer' : 'Open folder';
 
-type SectionId = 'projects' | 'agents' | 'about';
+type SectionId = 'projects' | 'board' | 'agents' | 'about';
 /** The sections, in the order of the list down the page's left side. About is the desktop app's. */
 const SECTIONS: { id: SectionId; name: string; icon: React.ReactNode }[] = [
   { id: 'projects', name: 'Projects', icon: <Folder /> },
+  { id: 'board', name: 'Board', icon: <Cpu /> },
   { id: 'agents', name: 'AI agents (MCP)', icon: <Bot /> },
   ...(isDesktop ? [{ id: 'about' as const, name: 'About', icon: <Info /> }] : []),
 ];
 
 /**
- * The Settings view: where projects are kept, and whether AI agents may drive the app.
+ * The Settings view: where projects are kept, which board to upload as when the app can't
+ * tell, and whether AI agents may drive the app.
  * Its sections are listed down the left side, one shown at a time; its name is in the top bar.
  */
-export function SettingsPage({ onProjectsDir }: Props) {
+export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
   const [section, setSection] = useState<SectionId>('projects');
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cli, setCli] = useState<string | null>(null);
@@ -117,6 +125,30 @@ export function SettingsPage({ onProjectsDir }: Props) {
                   Changing the folder shows the projects in the new one. Projects you already have stay in the old folder.
                 </p>
               </div>
+            ))}
+
+          {section === 'board' &&
+            (!isDesktop ? (
+              <Note>Uploading to a real Arduino needs the desktop app. This is the browser version.</Note>
+            ) : (
+              <Row
+                name="Board type"
+                about="Diagrammatic works out which Arduino is plugged in: a genuine board says what it is, and for a clone the first upload tries the likely boards until one answers. Choose a board here only if uploads keep failing."
+              >
+                <Select value={board ?? AUTO} onValueChange={(v) => onBoard(v === AUTO ? null : v)}>
+                  <SelectTrigger aria-label="Board type" className="shrink-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value={AUTO}>Find automatically</SelectItem>
+                    {BOARDS.map((b) => (
+                      <SelectItem key={b.fqbn} value={b.fqbn}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Row>
             ))}
 
           {section === 'agents' &&
