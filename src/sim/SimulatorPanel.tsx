@@ -252,7 +252,8 @@ export function PartsPanel({ ed }: { ed: SimEditor }) {
   const { tool, setTool, wireColor, setWireColor, issues } = ed;
   return (
     <div className="flex min-h-full flex-col">
-      <div className="flex flex-1 flex-wrap content-start gap-x-5 gap-y-3 p-3">
+      {/* One category per line, never two side by side; a long one wraps within its own rows. */}
+      <div className="flex flex-1 flex-col gap-3 p-3">
         <Group name="Tools">
           <Tile label="Pick" active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
             <MousePointer2 className="size-5" strokeWidth={1.75} />
@@ -441,7 +442,7 @@ function Group({ name, children }: { name: string; children: React.ReactNode }) 
   return (
     <div role="group" aria-label={name}>
       <div className="mb-1.5 text-[11px] leading-none font-medium text-muted-foreground">{name}</div>
-      <div className="flex gap-1">{children}</div>
+      <div className="flex flex-wrap gap-1">{children}</div>
     </div>
   );
 }
