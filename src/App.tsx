@@ -660,6 +660,12 @@ export default function App() {
       ? (BOARDS.find((b) => b.fqbn === likelyBoard(p, remembered))?.name ?? 'Arduino')
       : (p.boardName ?? (p.label.replace(` (${p.address})`, '') || 'USB device'));
   const simEditor = useSimEditor({ board: simBoard, circuit, setCircuit, blockParts });
+  // Opening another project fits and centres the virtual device view (2D or 3D)
+  // on its circuit, as the blocks canvas does. Runs after the new circuit is drawn.
+  useEffect(() => {
+    if (projectId) simEditor.view.current?.fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   // ── MCP: an AI agent such as Claude drives the app (see src/mcp) ──
   // Refs, so a tool call sees a change an earlier step of the same call made.
