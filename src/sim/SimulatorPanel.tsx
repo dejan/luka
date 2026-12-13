@@ -15,7 +15,7 @@ type EditorProps = {
   board: SimBoard;
   circuit: Circuit;
   setCircuit: (c: Circuit) => void;
-  /** The parts the blocks use, for "Wire it for me". */
+  /** The parts the blocks use, for "Assemble it for me". */
   blockParts: Part[];
 };
 
@@ -256,18 +256,13 @@ export function SimulatorView({ ed, dark }: ViewProps) {
   );
 }
 
-/** The Parts tab: the tools and the tray of parts, in groups, and the wiring hints. */
+/** The Parts tab: wires and the tray of parts, in groups, and the wiring hints. */
 export function PartsPanel({ ed }: { ed: SimEditor }) {
   const { tool, setTool, wireColor, setWireColor, issues } = ed;
   return (
     <div className="flex min-h-full flex-col">
       {/* One category per line, never two side by side; a long one wraps within its own rows. */}
       <div className="flex flex-1 flex-col gap-3 p-3">
-        <Group name="Tools">
-          <Tile label="Pick" active={tool.kind === 'select'} onClick={() => setTool({ kind: 'select' })}>
-            <MousePointer2 className="size-5" strokeWidth={1.75} />
-          </Tile>
-        </Group>
         {/* Each wire colour is its own tool: picking one takes a wire of that colour in hand. */}
         <Group name="Wires">
           {WIRE_COLORS.map(([c, colorName]) => (
@@ -307,12 +302,22 @@ export function PartsPanel({ ed }: { ed: SimEditor }) {
 
 /** What goes at the right of the tab bar while the Parts tab is open. */
 export function PartsActions({ ed }: { ed: SimEditor }) {
-  const { circuit, blockParts, parts, wireForMe, clearAll } = ed;
+  const { circuit, blockParts, parts, wireForMe, clearAll, tool, setTool } = ed;
   return (
     <>
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Wire it for me" title="Wire it for me">
-        <Sparkles /> <span className="@max-[22rem]:hidden">Wire it for me</span>
-      </Button>
+      {/* With a part or wire in hand, this puts it down and goes back to picking. */}
+      {tool.kind !== 'select' && (
+        <Tip label="Pick">
+          <Button size="icon" variant="ghost" className="size-7 text-foreground" aria-label="Pick" onClick={() => setTool({ kind: 'select' })}>
+            <MousePointer2 />
+          </Button>
+        </Tip>
+      )}
+      <Tip label="Assemble it for me">
+        <Button size="icon" variant="ghost" className="size-7 text-foreground" onClick={wireForMe} disabled={blockParts.length === 0} aria-label="Assemble it for me">
+          <Sparkles />
+        </Button>
+      </Tip>
       <Tip label="Clear all">
         <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" aria-label="Clear all" onClick={clearAll} disabled={parts.length + circuit.wires.length === 0}>
           <Trash2 />

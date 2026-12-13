@@ -467,8 +467,8 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'wire_for_me',
-    title: 'Wire it for me',
-    description: 'Builds the breadboard circuit the blocks need on the virtual Arduino (like the "Wire it for me" button), replacing the circuit there.',
+    title: 'Assemble it for me',
+    description: 'Builds the breadboard circuit the blocks need on the virtual Arduino (like the "Assemble it for me" button), replacing the circuit there.',
     inputSchema: obj(),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: async (_args, app) => {

@@ -187,7 +187,7 @@ export default function App() {
   const handleChange = useCallback((ws: Blockly.WorkspaceSvg) => {
     setCode(arduinoGenerator.generateSketch(ws));
     setRevision((r) => r + 1);
-    // The parts the blocks use: for "Wire it for me" and the virtual Arduino's hints.
+    // The parts the blocks use: for "Assemble it for me" and the virtual Arduino's hints.
     const parts = partsFromWorkspace(ws);
     setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
     simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
@@ -682,7 +682,7 @@ export default function App() {
     simBoard.setCircuit(c);
     setCircuit(c);
   };
-  /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Wire it for me" does. */
+  /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Assemble it for me" does. */
   const wireForMe = () => {
     const ws = editor.current?.workspace();
     const c = autoCircuit(ws ? partsFromWorkspace(ws) : blockParts, simBoard.analogOffset);

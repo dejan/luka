@@ -1,5 +1,5 @@
 /**
- * "Wire it for me": builds a correct circuit, the way the kit book does it,
+ * "Assemble it for me": builds a correct circuit, the way the kit book does it,
  * for the parts a program uses. Kids can copy it onto a real breadboard.
  */
 import {
