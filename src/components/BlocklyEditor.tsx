@@ -11,8 +11,11 @@ import {
   SIDEBAR_TOOLBAR,
   SidebarFlyout,
 } from '@/blockly/sidebar';
+import { AskDialog, registerBlocklyDialogs } from '@/components/AskDialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+
+registerBlocklyDialogs();
 
 const SIDEBAR_KEY = 'diagrammatic.sidebar';
 const START_SCALE = 0.8;
@@ -263,6 +266,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     <>
       <div ref={host} className="absolute inset-0" />
       {toolbar}
+      <AskDialog />
       {/* The sidebar's right edge: the one line between it and the canvas, and the
           handle to drag it wider. */}
       <div

@@ -104,6 +104,20 @@ function matches(text: string, words: string[]) {
   return words.every((w) => text.includes(w));
 }
 
+/**
+ * The Variables section: "set", "change" and one block per variable. No "Create
+ * variable…" button: a new variable is made from the name dropdown on these blocks
+ * (see variables.ts). With no variables yet, "set" and "change" show the default name.
+ */
+function variableItems(workspace: Blockly.WorkspaceSvg): Item[] {
+  const items = (Blockly.Variables.flyoutCategory(workspace) as unknown as Item[]).filter((it) => it.kind !== 'button');
+  if (items.length > 0) return items;
+  return [
+    { kind: 'block', type: 'variables_set' },
+    { kind: 'block', type: 'math_change', inputs: { DELTA: { shadow: { type: 'math_number', fields: { NUM: 1 } } } } },
+  ] as unknown as Item[];
+}
+
 export function buildSidebar(
   workspace: Blockly.WorkspaceSvg,
   query: string,
@@ -116,7 +130,7 @@ export function buildSidebar(
   for (const category of categories) {
     let items: Item[] =
       category.custom === 'VARIABLE'
-        ? (Blockly.Variables.flyoutCategory(workspace) as unknown as Item[])
+        ? variableItems(workspace)
         : (category.contents ?? []);
 
     if (searching) {
