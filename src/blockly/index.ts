@@ -8,8 +8,11 @@ import { addNewVariableOption } from './variables';
 Blockly.setLocale(En as unknown as Record<string, string>);
 registerBlocks();
 addNewVariableOption();
-// "Help" in a block's right-click menu opens the block's help page, and ours have none.
-if (Blockly.ContextMenuRegistry.registry.getItem('blockHelp')) Blockly.ContextMenuRegistry.registry.unregister('blockHelp');
+// Right-click menu items we don't want: "Help" opens a help page our blocks don't
+// have, and "Inline / External Inputs" only rearranges a block's slots.
+for (const id of ['blockHelp', 'blockInline']) {
+  if (Blockly.ContextMenuRegistry.registry.getItem(id)) Blockly.ContextMenuRegistry.registry.unregister(id);
+}
 
 export { Blockly, arduinoGenerator };
 export { toolbox } from './toolbox';
