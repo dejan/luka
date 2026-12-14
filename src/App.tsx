@@ -1365,7 +1365,7 @@ export default function App() {
                   </>
                 )}
               </PanelBar>
-              <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
+              <div className="blocks-scrollbar min-h-0 flex-1 overflow-y-auto" role="tabpanel">
                 {tab === 'parts' ? (
                   <PartsPanel ed={simEditor} />
                 ) : tab === 'controls' ? (
