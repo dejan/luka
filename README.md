@@ -64,18 +64,6 @@ nothing else to install.
 
 If Luka can't tell which board you have, pick it in **Settings → Board**.
 
-## Writing a melody
-
-| Write | Means |
-| --- | --- |
-| `C D E F G A B` | a note, from middle C up |
-| `R` | a rest |
-| `F#`, `Bb` | sharp, flat |
-| `C+`, `G-` | an octave up, an octave down |
-| `E2`, `E/2` | how many beats the note lasts (1 if left out) |
-
-Put notes apart with spaces, for example `C D E F G2 G2`.
-
 ## Use it with Claude
 
 Luka lets an AI assistant like Claude work the app for you: write the blocks,
