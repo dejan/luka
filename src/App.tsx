@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples } from '@/blockly';
+import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples, firstProject } from '@/blockly';
 import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodePanel } from '@/components/CodePanel';
 import { CppEditor } from '@/components/CppEditor';
@@ -125,7 +125,7 @@ export default function App() {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   /** A C++ sketch is being compiled for the virtual Arduino. */
   const [building, setBuilding] = useState(false);
-  const [name, setName] = useState(autosave?.name ?? 'My project');
+  const [name, setName] = useState(autosave?.name ?? firstProject.name);
   /** Every project in the app's folder, and which one is open (null for a moment at the start). */
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   /** A project is being put on screen from a menu: another pick waits until it's done. */
