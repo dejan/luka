@@ -1,11 +1,10 @@
-import { Bot, Check, Copy, Cpu, Folder, FolderOpen, Info, MonitorPlay, Play } from 'lucide-react';
+import { Bot, Check, Copy, Cpu, Folder, FolderOpen, Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { arduinoVersion, BOARDS, isDesktop } from '@/lib/backend';
 import { type AppSettings, claudeCodeCommand, claudeDesktopConfig, getSettings, pickFolder, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
 import { cn } from '@/lib/utils';
-import { playTestBeep, type Wave } from '@/sim/sound';
 
 type Props = {
   /** The board type chosen by hand (an fqbn), or null while the app finds the board itself. */
@@ -13,24 +12,7 @@ type Props = {
   onBoard: (fqbn: string | null) => void;
   /** Moves the app to another projects folder (null: the app's own) and opens what is there. */
   onProjectsDir: (path: string | null) => Promise<AppSettings>;
-  /** The virtual Arduino's settings. */
-  sim: SimSettings;
 };
-
-export type SimSettings = {
-  /** The buzzer's mute switch, the speaker icon in the device panel. */
-  sound: boolean;
-  setSound: (on: boolean) => void;
-  /** 0–100. */
-  volume: number;
-  setVolume: (volume: number) => void;
-  wave: Wave;
-  setWave: (wave: Wave) => void;
-  mode3d: boolean;
-  setMode3d: (on: boolean) => void;
-};
-
-const WAVE_NAMES: Record<Wave, string> = { square: 'Buzzer (like the real one)', triangle: 'Soft', sine: 'Smooth' };
 
 /** The Board type choice that leaves it to the app. */
 const AUTO = 'auto';
@@ -38,22 +20,21 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const platform = typeof navigator === 'undefined' ? '' : navigator.userAgent;
 const SHOW_FOLDER = platform.includes('Mac') ? 'Show in Finder' : platform.includes('Windows') ? 'Show in Explorer' : 'Open folder';
 
-type SectionId = 'projects' | 'board' | 'virtual' | 'agents' | 'about';
+type SectionId = 'projects' | 'board' | 'agents' | 'about';
 /** The sections, in the order of the list down the page's left side. About is the desktop app's. */
 const SECTIONS: { id: SectionId; name: string; icon: React.ReactNode }[] = [
   { id: 'projects', name: 'Projects', icon: <Folder /> },
   { id: 'board', name: 'Board', icon: <Cpu /> },
-  { id: 'virtual', name: 'Virtual device', icon: <MonitorPlay /> },
   { id: 'agents', name: 'AI agents (MCP)', icon: <Bot /> },
   ...(isDesktop ? [{ id: 'about' as const, name: 'About', icon: <Info /> }] : []),
 ];
 
 /**
  * The Settings view: where projects are kept, which board to upload as when the app can't
- * tell, how the virtual Arduino sounds and looks, and whether AI agents may drive the app.
+ * tell, and whether AI agents may drive the app.
  * Its sections are listed down the left side, one shown at a time; its name is in the top bar.
  */
-export function SettingsPage({ board, onBoard, onProjectsDir, sim }: Props) {
+export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
   const [section, setSection] = useState<SectionId>('projects');
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [cli, setCli] = useState<string | null>(null);
@@ -169,60 +150,6 @@ export function SettingsPage({ board, onBoard, onProjectsDir, sim }: Props) {
                 </Select>
               </Row>
             ))}
-
-          {section === 'virtual' && (
-            <div className="divide-y">
-              <Row name="Buzzer sound" about="Play the buzzer through your speakers. The speaker icon above the virtual Arduino does the same.">
-                <Switch label="Buzzer sound" checked={sim.sound} onChange={sim.setSound} />
-              </Row>
-              <Row name="Volume" about="How loud the buzzer plays.">
-                <div className={cn('flex shrink-0 items-center gap-2', !sim.sound && 'opacity-50')}>
-                  <input
-                    type="range"
-                    aria-label="Volume"
-                    className="w-40 accent-[var(--primary)]"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={sim.volume}
-                    disabled={!sim.sound}
-                    onChange={(e) => sim.setVolume(Number(e.target.value))}
-                  />
-                  <span className="w-9 text-right font-mono text-xs text-muted-foreground">{sim.volume}%</span>
-                </div>
-              </Row>
-              <Row name="Sound" about="A real Arduino buzzer plays a sharp, buzzy tone. The others are easier on the ears for long tunes.">
-                <div className="flex shrink-0 items-center gap-1">
-                  <Select value={sim.wave} onValueChange={(v) => sim.setWave(v as Wave)}>
-                    <SelectTrigger aria-label="Sound" className="shrink-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {(Object.keys(WAVE_NAMES) as Wave[]).map((w) => (
-                        <SelectItem key={w} value={w}>
-                          {WAVE_NAMES[w]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button variant="ghost" size="icon" aria-label="Play a test sound" title="Play a test sound" disabled={!sim.sound} onClick={() => playTestBeep(sim.volume, sim.wave)}>
-                    <Play />
-                  </Button>
-                </div>
-              </Row>
-              <Row name="Board view" about="Show the virtual Arduino and its parts flat from above, or in 3D. You can also switch from the view's own button.">
-                <Select value={sim.mode3d ? '3d' : '2d'} onValueChange={(v) => sim.setMode3d(v === '3d')}>
-                  <SelectTrigger aria-label="Board view" className="shrink-0">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="end">
-                    <SelectItem value="2d">Flat (2D)</SelectItem>
-                    <SelectItem value="3d">3D</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Row>
-            </div>
-          )}
 
           {section === 'agents' &&
             (!isDesktop ? (
