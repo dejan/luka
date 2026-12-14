@@ -133,7 +133,7 @@ export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
             ) : (
               <Row
                 name="Board type"
-                about="Diagrammatic works out which Arduino is plugged in: a genuine board says what it is, and for a clone the first upload tries the likely boards until one answers. Choose a board here only if uploads keep failing."
+                about="Luka works out which Arduino is plugged in: a genuine board says what it is, and for a clone the first upload tries the likely boards until one answers. Choose a board here only if uploads keep failing."
               >
                 <Select value={board ?? AUTO} onValueChange={(v) => onBoard(v === AUTO ? null : v)}>
                   <SelectTrigger aria-label="Board type" className="shrink-0">
@@ -157,11 +157,11 @@ export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
             ) : (
               <div className="divide-y">
                 <Row
-                  name="Let AI agents control Diagrammatic"
+                  name="Let AI agents control Luka"
                   about="Claude and other MCP clients can read and change the blocks, upload, and work the virtual Arduino while you watch. Only programs on this computer can connect."
                 >
                   <Switch
-                    label="Let AI agents control Diagrammatic"
+                    label="Let AI agents control Luka"
                     checked={settings?.mcpEnabled ?? false}
                     disabled={busy || !settings}
                     onChange={(on) => change(() => setMcpEnabled(on))}
@@ -183,7 +183,7 @@ export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
 
           {section === 'about' && settings && (
             <dl className="grid grid-cols-[9rem_1fr] gap-y-1.5 py-3 select-text">
-              <dt className="text-muted-foreground">Diagrammatic</dt>
+              <dt className="text-muted-foreground">Luka</dt>
               <dd>{settings.version}</dd>
               <dt className="text-muted-foreground">arduino-cli</dt>
               <dd>{cli ?? 'not found'}</dd>
@@ -240,7 +240,7 @@ function McpStatus({ settings }: { settings: AppSettings }) {
         </span>
       ) : (
         <span>
-          Port {port} was already in use when Diagrammatic started, often by a second Diagrammatic window. Close the other one and start Diagrammatic
+          Port {port} was already in use when Luka started, often by a second Luka window. Close the other one and start Luka
           again.
         </span>
       )}

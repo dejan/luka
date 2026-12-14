@@ -1,1 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f766e"/><path d="M14 20h14a4 4 0 0 1 4 4v0h4a4 4 0 0 0 4-4h10v12H40a4 4 0 0 0-4-4h-4v0a4 4 0 0 1-4 4H14z" fill="#fbbf24"/><path d="M14 36h20a4 4 0 0 1 4 4h4a4 4 0 0 0 4-4h4v12H14z" fill="#f472b6"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 96 832 832">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#14b8a6"/>
+      <stop offset="0.55" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#0b4f4a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fde68a" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#fb7185" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fb7185" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="led" cx="0.38" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#fff7ed"/>
+      <stop offset="0.25" stop-color="#fca5a5"/>
+      <stop offset="0.7" stop-color="#ef4444"/>
+      <stop offset="1" stop-color="#b91c1c"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000" flood-opacity="0.28"/>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#042f2e" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <!-- tile -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="4"/>
+  <!-- LED glow -->
+  <circle cx="660" cy="372" r="230" fill="url(#glow)"/>
+  <g filter="url(#soft)">
+    <!-- L: tall block, with a snap tab on its top edge -->
+    <path d="M300 268 a28 28 0 0 1 28 -28 h30 l20 22 h44 l20 -22 h14 a28 28 0 0 1 28 28 V600 H414 l-20 22 h-44 l-20 -22 H300 Z" fill="#fbbf24"/>
+    <!-- L: foot block, snapped below, with a tab sticking out to the right -->
+    <path d="M300 600 h30 l20 22 h44 l20 -22 h310 a28 28 0 0 1 28 28 v126 a28 28 0 0 1 -28 28 H328 a28 28 0 0 1 -28 -28 Z" fill="#f472b6"/>
+    <!-- seam between the blocks -->
+    <path d="M300 600 h30 l20 22 h44 l20 -22 H470" fill="none" stroke="#9d174d" stroke-opacity="0.3" stroke-width="5"/>
+    <!-- LED legs -->
+    <path d="M638 452 v116 M684 452 v86 l14 14 v16" fill="none" stroke="#e2e8f0" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- LED -->
+    <path d="M590 372 a70 70 0 0 1 140 0 v72 h12 a10 10 0 0 1 10 10 v8 a10 10 0 0 1 -10 10 H578 a10 10 0 0 1 -10 -10 v-8 a10 10 0 0 1 10 -10 h12 Z" fill="url(#led)"/>
+    <ellipse cx="628" cy="356" rx="16" ry="30" fill="#fff" fill-opacity="0.7"/>
+  </g>
+</svg>

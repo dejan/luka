@@ -527,7 +527,7 @@ export default function App() {
     const token = runToken.current;
     const sketch = projectNow.current.code;
     if (!canBuild) {
-      const message = 'Running C++ on the virtual Arduino needs the Diagrammatic desktop app.';
+      const message = 'Running C++ on the virtual Arduino needs the Luka desktop app.';
       setStatus({ kind: 'notice', message });
       return { ok: false, message };
     }
@@ -650,7 +650,7 @@ export default function App() {
       return { ok: true, message: 'The program is running on the virtual Arduino.' };
     }
     if (!isDesktop) {
-      const message = 'Running on a board needs the Diagrammatic desktop app.';
+      const message = 'Running on a board needs the Luka desktop app.';
       setStatus({ kind: 'error', message });
       return { ok: false, message };
     }
@@ -974,7 +974,7 @@ export default function App() {
   useNativeMenu(
     appMenu(
       {
-        appName: 'Diagrammatic',
+        appName: 'Luka',
         shown,
         language,
         projects: projects.map((p) => (p.id === projectId ? { ...p, name, language } : p)),

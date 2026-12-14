@@ -40,8 +40,8 @@ export async function pickFolder(startIn?: string): Promise<string | null> {
 
 /** What goes in Claude Desktop's config file to connect it. */
 export function claudeDesktopConfig(command: string): string {
-  return JSON.stringify({ mcpServers: { diagrammatic: { command, args: ['--mcp'] } } }, null, 2);
+  return JSON.stringify({ mcpServers: { luka: { command, args: ['--mcp'] } } }, null, 2);
 }
 
 /** The command that connects Claude Code. */
-export const claudeCodeCommand = (url: string) => `claude mcp add --transport http diagrammatic ${url}`;
+export const claudeCodeCommand = (url: string) => `claude mcp add --transport http luka ${url}`;

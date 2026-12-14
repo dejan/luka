@@ -3,7 +3,7 @@
 //! work the virtual Arduino.
 //!
 //! It speaks MCP's Streamable HTTP transport on `http://127.0.0.1:7457/mcp`
-//! (another port with `DIAGRAMMATIC_MCP_PORT`), answering every request with
+//! (another port with `LUKA_MCP_PORT`), answering every request with
 //! plain JSON. The tools themselves live in the web view (src/mcp/tools.ts):
 //! this side answers `initialize` and `ping`, and hands `tools/list` and
 //! `tools/call` to the web view as an `mcp-request` event, then waits for its
@@ -31,7 +31,7 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 /// Uploading to a real board can take a while; nothing else comes close.
 const CALL_TIMEOUT: Duration = Duration::from_secs(180);
 
-const INSTRUCTIONS: &str = "Diagrammatic is a block-based Arduino editor for kids. \
+const INSTRUCTIONS: &str = "Luka is a block-based Arduino editor for kids. \
 The program is made of Blockly blocks; the Arduino C++ is generated from them. \
 Typical flow: get_project to see what is there, list_blocks to learn the block types, \
 set_blocks to write a program, then upload. Pick the virtual Arduino (select_device) to \
@@ -41,11 +41,13 @@ read_serial to watch and test it. Changes show up live in the app the person is 
 so keep programs simple and kid-friendly.";
 
 /// What an agent is told while the switch in Settings is off.
-const TURNED_OFF: &str = "Diagrammatic is not taking requests from AI agents: \
-\"Let AI agents control Diagrammatic\" is turned off in the app's Settings.";
+const TURNED_OFF: &str = "Luka is not taking requests from AI agents: \
+\"Let AI agents control Luka\" is turned off in the app's Settings.";
 
 pub fn port() -> u16 {
-    std::env::var("DIAGRAMMATIC_MCP_PORT")
+    // DIAGRAMMATIC_MCP_PORT is the app's old name for the same setting.
+    std::env::var("LUKA_MCP_PORT")
+        .or_else(|_| std::env::var("DIAGRAMMATIC_MCP_PORT"))
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(DEFAULT_PORT)
@@ -192,7 +194,7 @@ pub fn handle_message(message: Value, app: &AppHandle, state: &McpState) -> Opti
                 json!({
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false } },
-                    "serverInfo": { "name": "diagrammatic", "title": "Diagrammatic", "version": env!("CARGO_PKG_VERSION") },
+                    "serverInfo": { "name": "luka", "title": "Luka", "version": env!("CARGO_PKG_VERSION") },
                     "instructions": INSTRUCTIONS,
                 }),
             )
@@ -217,7 +219,7 @@ pub fn handle_message(message: Value, app: &AppHandle, state: &McpState) -> Opti
 
 fn ask_webview(app: &AppHandle, state: &McpState, method: &str, params: Value) -> Result<Value, String> {
     if !state.ready.load(Ordering::SeqCst) {
-        return Err("Diagrammatic is still starting. Try again in a moment.".into());
+        return Err("Luka is still starting. Try again in a moment.".into());
     }
     let id = state.next_id.fetch_add(1, Ordering::SeqCst);
     let (tx, rx) = mpsc::channel();
@@ -241,7 +243,7 @@ fn rpc_error(id: Value, code: i64, message: &str) -> Value {
 
 // ── stdio bridge ──────────────────────────────────────────────────────
 
-/// `diagrammatic --mcp`: an MCP stdio server that passes each message on to
+/// `luka --mcp`: an MCP stdio server that passes each message on to
 /// the running app's HTTP server, opening the app first if it isn't running.
 /// This is what goes in Claude Desktop's config.
 pub fn run_stdio_bridge() {
@@ -281,7 +283,7 @@ pub fn run_stdio_bridge() {
                 if let Some(id) = id {
                     write_line(
                         &mut stdout,
-                        &rpc_error(id, -32000, &format!("Could not reach the Diagrammatic app on port {port}. Is it open? ({e})")),
+                        &rpc_error(id, -32000, &format!("Could not reach the Luka app on port {port}. Is it open? ({e})")),
                     );
                 }
             }

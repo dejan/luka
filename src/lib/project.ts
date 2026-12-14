@@ -35,7 +35,7 @@ export function parseProject(text: string): ProjectFile {
   const data = JSON.parse(text);
   const cpp = data?.language === 'cpp' && typeof data.code === 'string';
   if (data?.app !== 'diagrammatic' || (!cpp && typeof data.workspace !== 'object')) {
-    throw new Error('This file is not a Diagrammatic project.');
+    throw new Error('This file is not a Luka project.');
   }
   return {
     app: 'diagrammatic',
