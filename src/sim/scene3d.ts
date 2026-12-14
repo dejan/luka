@@ -915,6 +915,8 @@ export class SimScene {
   private marker: THREE.Mesh;
   /** Nothing is drawn until every shader is ready: compiling one mid-draw holds the whole app up. */
   private started = false;
+  /** On screen: hidden, the scene stops drawing. */
+  private active = true;
   private disposed = false;
   /** One of every part, never shown: their materials keep the shaders parts need compiled, so building a circuit never waits on a compile. */
   private warm = new THREE.Group();
@@ -1015,7 +1017,21 @@ export class SimScene {
     // What was built before the shaders were ready: its parts' shaders are compiled by now.
     this.started = true;
     this.fitSize();
-    this.loop();
+    if (this.active) this.loop();
+  }
+
+  /** Shown (draws every frame) or hidden (draws nothing, costs nothing but its memory). */
+  setActive(active: boolean) {
+    if (active === this.active) return;
+    this.active = active;
+    cancelAnimationFrame(this.frame);
+    if (!active) {
+      this.cancelPending();
+      this.setHover(null, null);
+    } else if (this.started) {
+      this.fitSize();
+      this.loop();
+    }
   }
 
   setDark(dark: boolean) {
@@ -1435,6 +1451,8 @@ export class SimScene {
 
   // ── internals ──────────────────────────────────────────────────────
   private fitSize() {
+    // Hidden, the host has no size: keep the last one until it's back.
+    if (!this.active) return;
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h);
@@ -1448,7 +1466,7 @@ export class SimScene {
   }
 
   private draw() {
-    if (!this.started) return;
+    if (!this.started || !this.active) return;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }

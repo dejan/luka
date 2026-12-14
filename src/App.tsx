@@ -25,7 +25,6 @@ import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
 import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
-import { afterPaint, Loading } from '@/components/Loading';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
@@ -129,8 +128,7 @@ export default function App() {
   const [name, setName] = useState(autosave?.name ?? 'My project');
   /** Every project in the app's folder, and which one is open (null for a moment at the start). */
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
-  /** A project is being put on screen: its blocks and its circuit (in 3D too) take a moment. */
-  const [opening, setOpening] = useState(false);
+  /** A project is being put on screen from a menu: another pick waits until it's done. */
   const openingNow = useRef(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -348,24 +346,15 @@ export default function App() {
     }
   }
 
-  /**
-   * Switches project from the menus with "Opening…" on screen until the new one has been
-   * drawn: loading many blocks, or building a circuit in 3D, can hold the window up a moment,
-   * and without a sign of it the app looks frozen. Clicks in the meantime are ignored.
-   */
+  /** Switches project from the menus. A second pick while one is still opening is ignored. */
   function whileOpening(work: () => unknown) {
     return async () => {
       if (openingNow.current) return;
       openingNow.current = true;
-      setOpening(true);
       try {
-        await afterPaint();
         await work();
-        // Let the new project's blocks and circuit render under the overlay before it goes.
-        await afterPaint();
       } finally {
         openingNow.current = false;
-        setOpening(false);
       }
     };
   }
@@ -1387,7 +1376,6 @@ export default function App() {
           </div>
         </div>
       </aside>
-      {opening && <Loading label="Opening project…" className="fixed inset-x-0 top-10 bottom-0 z-50 bg-background/70" />}
       </div>
     </TooltipProvider>
   );

@@ -13,6 +13,11 @@ type Props = {
   tool: Tool;
   selected: string | null;
   dark: boolean;
+  /**
+   * Shown now. Once made, the 3D view stays around hidden while the 2D one is up, so
+   * coming back to 3D is instant: hidden, it doesn't draw or follow the circuit.
+   */
+  active: boolean;
   onChange: (c: Circuit) => void;
   onSelect: (id: string | null) => void;
   onHover: (ref: string | null) => void;
@@ -20,7 +25,7 @@ type Props = {
 };
 
 const View3D = forwardRef<Board2DHandle, Props>(function View3D(
-  { board, snap, circuit, tool, selected, dark, onChange, onSelect, onHover, onPending },
+  { board, snap, circuit, tool, selected, dark, active, onChange, onSelect, onHover, onPending },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -31,6 +36,8 @@ const View3D = forwardRef<Board2DHandle, Props>(function View3D(
   // What the scene should show: a scene made after a wait catches up from this.
   const shown = useRef({ circuit, dark, snap, tool, selected });
   shown.current = { circuit, dark, snap, tool, selected };
+  const activeNow = useRef(active);
+  activeNow.current = active;
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -56,6 +63,7 @@ const View3D = forwardRef<Board2DHandle, Props>(function View3D(
       s.setSelected(now.selected);
       s.update(now.snap);
       s.setCircuit(now.circuit);
+      s.setActive(activeNow.current);
       scene.current = s;
       s.ready.then(() => !gone && setReady(true));
     });
@@ -71,16 +79,31 @@ const View3D = forwardRef<Board2DHandle, Props>(function View3D(
     cancelPending: () => scene.current?.cancelPending(),
   }));
 
-  useEffect(() => scene.current?.setCircuit(circuit), [circuit, board]);
-  useEffect(() => scene.current?.setDark(dark), [dark, board]);
-  useEffect(() => scene.current?.update(snap), [snap, board]);
-  useEffect(() => scene.current?.setTool(tool), [tool, board]);
-  useEffect(() => scene.current?.setSelected(selected), [selected, board]);
+  // Coming back into view: catch up on whatever changed while hidden, then draw again.
+  useEffect(() => {
+    const s = scene.current;
+    if (!s) return;
+    if (active) {
+      const now = shown.current;
+      s.setDark(now.dark);
+      s.setTool(now.tool);
+      s.setSelected(now.selected);
+      s.update(now.snap);
+      s.setCircuit(now.circuit);
+    }
+    s.setActive(active);
+  }, [active, board]);
+
+  useEffect(() => void (active && scene.current?.setCircuit(circuit)), [circuit, board]);
+  useEffect(() => void (active && scene.current?.setDark(dark)), [dark, board]);
+  useEffect(() => void (active && scene.current?.update(snap)), [snap, board]);
+  useEffect(() => void (active && scene.current?.setTool(tool)), [tool, board]);
+  useEffect(() => void (active && scene.current?.setSelected(selected)), [selected, board]);
 
   return (
     <>
-      <div ref={host} className="absolute inset-0" data-testid="sim-3d" />
-      {!ready && <Loading label="Loading 3D…" className="bg-canvas" />}
+      <div ref={host} hidden={!active} className="absolute inset-0" data-testid="sim-3d" />
+      {active && !ready && <Loading label="Loading 3D…" className="bg-canvas" />}
     </>
   );
 });
