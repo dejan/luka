@@ -88,8 +88,13 @@ const DEVICE_KEY = 'luka.device';
 const BOARD_AUTO_KEY = 'luka.board.auto';
 /** Where the person dragged the divider under the device view to. Unset until they drag it. */
 const DEVICE_SPLIT_KEY = 'luka.device.divider';
-/** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
-const DEVICE_SPLIT = 0.8;
+/** The bar at the top of the device panel (h-10): the rest of the panel's height is split. */
+const DEVICE_BAR = 40;
+/**
+ * The device view's share of the panel's height until the divider is dragged: the tabs under
+ * it (Parts, Board, Serial) start a third of the window's height tall.
+ */
+const deviceSplitFor = (windowHeight: number) => Math.min(Math.max(1 - windowHeight / 3 / (windowHeight - DEVICE_BAR), 0.2), 0.8);
 /** The ribbon down the left edge (w-11): the device panel starts as wide as it and the block list together. */
 const RIBBON = 44;
 /** The device panel can be dragged this narrow, or to where it started if that was narrower. */
@@ -200,7 +205,7 @@ export default function App() {
   const [power, setPower] = useState(() => localStorage.getItem(SIM_POWER_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
-  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
+  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || deviceSplitFor(window.innerHeight));
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
   useSimSound(simBoard, virtual && simSound);
