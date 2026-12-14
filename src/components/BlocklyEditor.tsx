@@ -11,11 +11,15 @@ import {
   SIDEBAR_TOOLBAR,
   SidebarFlyout,
 } from '@/blockly/sidebar';
-import { AskDialog, registerBlocklyDialogs } from '@/components/AskDialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { alertDialog, confirmDialog } from '@/lib/backend';
 import { cn } from '@/lib/utils';
 
-registerBlocklyDialogs();
+// Blockly's questions (such as "Delete 2 uses of the 'count' variable?") use the
+// same native dialogs as the rest of the app. Variables are named on the block
+// itself (see blockly/variables.ts), so Blockly never needs to prompt.
+Blockly.dialog.setConfirm((message, callback) => void confirmDialog(message).then(callback));
+Blockly.dialog.setAlert((message, callback) => void alertDialog(message).then(() => callback?.()));
 
 const SIDEBAR_KEY = 'diagrammatic.sidebar';
 const START_SCALE = 0.8;
@@ -266,7 +270,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     <>
       <div ref={host} className="absolute inset-0" />
       {toolbar}
-      <AskDialog />
       {/* The sidebar's right edge: the one line between it and the canvas, and the
           handle to drag it wider. */}
       <div

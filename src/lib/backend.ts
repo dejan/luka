@@ -134,6 +134,12 @@ export async function confirmDialog(message: string): Promise<boolean> {
   return ask(message, { title: 'Luka', kind: 'warning' });
 }
 
+export async function alertDialog(message: string): Promise<void> {
+  if (!isDesktop) return window.alert(message);
+  const { message: show } = await import('@tauri-apps/plugin-dialog');
+  await show(message, { title: 'Luka', kind: 'info' });
+}
+
 /** Opens a web page in the person's browser, not in the app's window. */
 export async function openUrl(url: string) {
   if (!isDesktop) {
