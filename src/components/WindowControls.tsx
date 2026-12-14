@@ -43,11 +43,16 @@ export function WindowControls({ className }: { className?: string }) {
           <path d="M0 5.5h10" stroke="currentColor" strokeWidth="1" />
         </svg>
       </button>
+      {/* On Windows 11 the snap-layout plugin covers this button with a native one, which
+          opens the Snap Layouts flyout on hover and maximises or restores on a click (so the
+          onClick here only runs on Windows 10). The page sees no hover then: the plugin marks
+          the button is-hovered instead. */}
       <button
         type="button"
+        id="window-maximize"
         aria-label={maximized ? 'Restore' : 'Maximise'}
         title={maximized ? 'Restore down' : 'Maximise'}
-        className={cn(BUTTON, 'hover:bg-muted')}
+        className={cn(BUTTON, 'hover:bg-muted [&.is-hovered]:bg-muted')}
         onClick={act('toggleMaximize')}
       >
         {maximized ? (

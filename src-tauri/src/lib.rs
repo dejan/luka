@@ -13,6 +13,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        // Windows 11: hovering our own maximise button (id window-maximize, WindowControls.tsx)
+        // opens the Snap Layouts flyout, as on a real title bar. It lays an invisible native
+        // window over the button that answers Windows as a maximise button would, and maximises
+        // or restores on a click. Does nothing on other systems.
+        .plugin(tauri_plugin_snap_layout::SnapLayoutArea::new().button_id("window-maximize").build())
         // The window opens where it was left, at the size it was left. Only those: the
         // title bar's look stays as tauri.conf.json has it. The window starts hidden and is
         // shown in setup, once it has been moved, so it doesn't appear elsewhere and jump.
