@@ -66,9 +66,14 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
       {/* Focus stays off the button when the menu closes, so Rename's text box can take it. */}
       <DropdownMenuContent align="center" className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuLabel>Projects</DropdownMenuLabel>
-        <div className="max-h-64 overflow-y-auto" role="group" aria-label="Projects">
+        <div className="relative max-h-64 overflow-y-auto" role="group" aria-label="Projects">
           {sorted.map((p) => (
-            <DropdownMenuItem key={p.id} onSelect={() => onOpen(p.id)} aria-current={p.id === currentId || undefined}>
+            <DropdownMenuItem
+              key={p.id}
+              ref={p.id === currentId ? centerInList : undefined}
+              onSelect={() => onOpen(p.id)}
+              aria-current={p.id === currentId || undefined}
+            >
               <Check className={cn('size-3.5 shrink-0', p.id !== currentId && 'invisible')} />
               <span className="truncate">{p.id === currentId ? name : p.name}</span>
               {(p.id === currentId ? language : p.language) === 'cpp' && <CppTag />}
@@ -154,4 +159,11 @@ function NameBox({ name, onDone }: { name: string; onDone: (name: string | null)
       aria-label="Project name"
     />
   );
+}
+
+/** The open project, when the list opens: scrolled to the middle of the list, so a long list shows it. */
+function centerInList(item: HTMLElement | null) {
+  const list = item?.parentElement;
+  if (!item || !list) return;
+  list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
 }
