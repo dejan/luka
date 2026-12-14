@@ -23,20 +23,10 @@ import { cn } from '@/lib/utils';
 Blockly.dialog.setConfirm((message, callback) => void confirmDialog(message).then(callback));
 Blockly.dialog.setAlert((message, callback) => void alertDialog(message).then(() => callback?.()));
 
-const SIDEBAR_KEY = 'diagrammatic.sidebar';
 const START_SCALE = 0.8;
 /** As far out as zooming goes: small enough to fit a big program on a small screen. */
 const MIN_SCALE = 0.1;
 
-
-function loadSidebarPrefs(): { width: number | null } {
-  try {
-    const v = JSON.parse(localStorage.getItem(SIDEBAR_KEY) ?? '{}');
-    return { width: typeof v.width === 'number' ? v.width : null };
-  } catch {
-    return { width: null };
-  }
-}
 
 export type BlocklyEditorHandle = {
   load: (json: object) => void;
@@ -50,6 +40,11 @@ export type BlocklyEditorHandle = {
 type Props = {
   initial: object;
   dark: boolean;
+  /**
+   * The block list's width until the person drags its edge: the app starts with the
+   * block list, the canvas and the device panel all as wide as each other.
+   */
+  sidebarWidth: number;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
 };
@@ -65,7 +60,7 @@ const CANVAS_PADDING = 28;
  * they are, and would centre their top-left corner instead of the whole program.
  */
 function centerBlocks(workspace: Blockly.WorkspaceSvg) {
-  Blockly.renderManagement.finishQueuedRenders().then(() => {
+  return Blockly.renderManagement.finishQueuedRenders().then(() => {
     if (!workspace.getParentSvg()?.isConnected) return; // closed in the meantime
     const metrics = workspace.getMetricsManager();
     const view = metrics.getViewMetrics();
@@ -83,28 +78,33 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
  * and center button.
  */
 function fitBlocks(workspace: Blockly.WorkspaceSvg) {
+  fitting.set(workspace, (fitting.get(workspace) ?? 0) + 1);
+  const done = () => fitting.set(workspace, (fitting.get(workspace) ?? 1) - 1);
   Blockly.renderManagement.finishQueuedRenders().then(() => {
-    if (!workspace.getParentSvg()?.isConnected) return;
+    if (!workspace.getParentSvg()?.isConnected) return done();
     const metrics = workspace.getMetricsManager();
     const view = metrics.getViewMetrics();
     const content = metrics.getContentMetrics(true); // workspace units, the same at any zoom
     if (!content.width || !view.width) {
       workspace.setScale(START_SCALE);
       workspace.scrollCenter();
-      return;
+      return done();
     }
     const room = (size: number) => Math.max(size - 2 * CANVAS_PADDING, 1);
     const fit = Math.min(room(view.width) / content.width, room(view.height) / content.height);
     workspace.setScale(Math.max(MIN_SCALE, Math.min(START_SCALE, fit)));
-    centerBlocks(workspace);
+    centerBlocks(workspace).then(done);
   });
 }
 /** Where centerBlocks left each canvas, to tell its scrolling from the person's. */
 const centred = new WeakMap<Blockly.WorkspaceSvg, string>();
-const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) => centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
+/** Fits under way: their zooming is the app's, not the person's, though it can be reported before they centre. */
+const fitting = new WeakMap<Blockly.WorkspaceSvg, number>();
+const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) =>
+  !fitting.get(workspace) && centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, onChange },
+  { initial, dark, sidebarWidth: startWidth, onChange },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -119,11 +119,17 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const [varsVersion, setVarsVersion] = useState(0);
   const [fontVersion, setFontVersion] = useState(0);
   const [sidebarWidth, setSidebarWidth] = useState(0);
-  const [prefs, setPrefs] = useState(loadSidebarPrefs);
+  /** The width asked for: the app's until the person drags the edge, then theirs (null fits the blocks). */
+  const [prefs, setPrefs] = useState<{ width: number | null }>({ width: startWidth });
+  const dragged = useRef(false);
+  /** The person has scrolled, zoomed or changed the blocks since they were put on screen. */
+  const touched = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const flyout = () => (ws.current?.getFlyout() as SidebarFlyout | null) ?? null;
 
-  useEffect(() => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(prefs)), [prefs]);
+  useEffect(() => {
+    if (!dragged.current) setPrefs({ width: startWidth });
+  }, [startWidth]);
   useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
 
   const allCollapsed = sectionNames.every((n) => collapsed.has(n));
@@ -136,10 +142,11 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   /** Drag the sidebar's right edge: wider leaves room to spare, narrower shrinks the blocks. Double-click to fit. */
   function startResize(e: React.PointerEvent) {
     e.preventDefault();
+    dragged.current = true;
     const startX = e.clientX;
-    const startWidth = sidebarWidth;
+    const from = sidebarWidth;
     const move = (ev: PointerEvent) =>
-      setPrefs((p) => ({ ...p, width: Math.round(Math.min(Math.max(startWidth + ev.clientX - startX, 0), 640)) }));
+      setPrefs((p) => ({ ...p, width: Math.round(Math.min(Math.max(from + ev.clientX - startX, 0), Math.max(640, from))) }));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -158,6 +165,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       } finally {
         Blockly.Events.enable();
       }
+      touched.current = false;
       fitBlocks(ws.current);
       onChangeRef.current(ws.current);
     },
@@ -183,13 +191,18 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       maxInstances: { arduino_setup: 1, arduino_loop: 1 },
     });
     ws.current = workspace;
-    /** The person has scrolled, zoomed or changed the blocks since they were put on screen. */
-    let touched = false;
+    touched.current = false;
     const sidebar = workspace.getFlyout() as SidebarFlyout;
     sidebar.onWidthChange = setSidebarWidth;
     sidebar.setFixedWidth(prefs.width);
 
-    Blockly.serialization.workspaces.load(initial, workspace);
+    // Quietly, as load() below does: putting the program on screen isn't a change by the person.
+    Blockly.Events.disable();
+    try {
+      Blockly.serialization.workspaces.load(initial, workspace);
+    } finally {
+      Blockly.Events.enable();
+    }
     fitBlocks(workspace);
     registerSectionHeaders(workspace, (name) =>
       setCollapsed((prev) => {
@@ -202,7 +215,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     // Grey out blocks that aren't inside "when Arduino starts" or "forever".
     workspace.addChangeListener(Blockly.Events.disableOrphans);
     workspace.addChangeListener((e: Blockly.Events.Abstract) => {
-      if (!e.isUiEvent || (e.type === Blockly.Events.VIEWPORT_CHANGE && movedSinceCentred(workspace))) touched = true;
+      if (!e.isUiEvent || (e.type === Blockly.Events.VIEWPORT_CHANGE && movedSinceCentred(workspace))) touched.current = true;
       if (e.isUiEvent) return;
       if (e.type === Blockly.Events.VAR_CREATE || e.type === Blockly.Events.VAR_DELETE || e.type === Blockly.Events.VAR_RENAME)
         setVarsVersion((v) => v + 1);
@@ -222,11 +235,14 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         sidebar.refit();
         setFontVersion((v) => v + 1);
         // The blocks changed size a little: put them back in the middle, unless they've been moved already.
-        if (!touched) fitBlocks(workspace);
+        if (!touched.current) fitBlocks(workspace);
       });
     }
 
-    const resize = new ResizeObserver(() => Blockly.svgResize(workspace));
+    const resize = new ResizeObserver(() => {
+      Blockly.svgResize(workspace);
+      if (!touched.current) fitBlocks(workspace);
+    });
     resize.observe(host.current);
     return () => {
       resize.disconnect();
@@ -236,6 +252,12 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     // The workspace is created once; theme changes are applied below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Until the person moves or zooms the canvas, the program stays fitted and centred in it as
+  // the canvas gets its size: the window and the panels beside it settle as the app starts.
+  useEffect(() => {
+    if (ws.current && !touched.current) fitBlocks(ws.current);
+  }, [sidebarWidth]);
 
   useEffect(() => {
     ws.current?.setTheme(dark ? darkTheme : lightTheme);
@@ -292,7 +314,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           handle to drag it wider. */}
       <div
         onPointerDown={startResize}
-        onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
+        onDoubleClick={() => ((dragged.current = true), setPrefs((p) => ({ ...p, width: null })))}
         title="Drag to resize. Double-click to fit the blocks."
         className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
         style={{ left: sidebarWidth - 4 }}

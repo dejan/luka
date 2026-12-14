@@ -89,7 +89,14 @@ const BOARD_AUTO_KEY = 'diagrammatic.board.auto';
 const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 /** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
 const DEVICE_SPLIT = 0.8;
-const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
+/** The ribbon down the left edge (w-11) and the line between the canvas and the device panel. */
+const RIBBON = 44;
+const DIVIDER = 1;
+/**
+ * A third of the window beside the ribbon: the block list, the canvas and the device panel
+ * all start this wide. Never narrower than the device panel can be dragged to.
+ */
+const thirdOfWindow = () => Math.max(Math.round((window.innerWidth - RIBBON - DIVIDER) / 3), 320);
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
@@ -205,8 +212,16 @@ export default function App() {
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
   const [serialConnected, setSerialConnected] = useState(false);
-  const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
-  useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
+  // The app starts with three panels as wide as each other: the block list, the canvas and the
+  // device panel. They stay that way as the window changes size, each until the person drags its edge.
+  const [third, setThird] = useState(thirdOfWindow);
+  useEffect(() => {
+    const resize = () => setThird(thirdOfWindow());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
+  const panelWidth = draggedPanelWidth ?? third;
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
@@ -1238,6 +1253,7 @@ export default function App() {
                   ref={editor}
                   initial={autosave ? (autosave.language === 'cpp' ? emptyWorkspace : autosave.workspace) : defaultWorkspace}
                   dark={dark}
+                  sidebarWidth={third}
                   onChange={handleChange}
                 />
               </div>
