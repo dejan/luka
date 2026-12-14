@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import { claudeCodeCommand, claudeDesktopConfig } from './settings';
 
 test('the Claude Desktop config runs the app itself with --mcp', () => {
-  const config = JSON.parse(claudeDesktopConfig('C:\\Users\\kid\\AppData\\Local\\Luka\\luka.exe'));
+  const config = JSON.parse(claudeDesktopConfig('C:\\Users\\kid\\AppData\\Local\\Luka\\Luka.exe'));
   expect(config).toEqual({
-    mcpServers: { luka: { command: 'C:\\Users\\kid\\AppData\\Local\\Luka\\luka.exe', args: ['--mcp'] } },
+    mcpServers: { luka: { command: 'C:\\Users\\kid\\AppData\\Local\\Luka\\Luka.exe', args: ['--mcp'] } },
   });
 });
 

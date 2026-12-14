@@ -5,6 +5,12 @@ description = "Block-based Arduino IDE for kids"
 edition = "2021"
 rust-version = "1.77"
 
+# The program is named as people see it: macOS shows this file name in the Dock
+# when the app runs unbundled (`bun tauri dev`).
+[[bin]]
+name = "Luka"
+path = "src/main.rs"
+
 [lib]
 name = "luka_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
