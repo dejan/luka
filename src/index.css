@@ -127,6 +127,37 @@ pattern[id^='blocklyGridPattern'] line {
   -webkit-user-select: none !important;
 }
 
+/* Scrollbars drawn like the block sidebar's (Blockly's, see blockly/theme.ts):
+   a 15px lane with no track or arrows, and a 10px round-ended thumb in the
+   --input colour, the same on Windows, macOS and Linux. The desktop app's web
+   views (WebView2, WebKit) take the ::-webkit-scrollbar rules; Firefox, which
+   has none, gets the nearest standard ones. scrollbar-color is left unset
+   where the pseudo-elements work, because Chromium ignores them once it is. */
+.blocks-scrollbar::-webkit-scrollbar {
+  width: 15px;
+  height: 15px;
+  background: transparent;
+}
+.blocks-scrollbar::-webkit-scrollbar-track,
+.blocks-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.blocks-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--input);
+  background-clip: padding-box;
+  border: 2.5px solid transparent;
+  border-radius: 7.5px;
+}
+.blocks-scrollbar::-webkit-scrollbar-button {
+  display: none;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .blocks-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+}
+
 /* Tailwind's preflight makes every <svg> display:block, which beats SVG's
    display="none" attribute. Blockly hides scrollbars and other parts with that
    attribute, so without this the drawer's scrollbar stays on screen. */
