@@ -1215,7 +1215,7 @@ export default function App() {
               ) : (
                 shown === 'code' && (
                   <div className="absolute inset-0 z-10 bg-background" aria-label="Arduino code">
-                    <CodePanel code={code} onOpenAsCpp={openAsCpp} />
+                    <CodePanel code={code} />
                   </div>
                 )
               )}
