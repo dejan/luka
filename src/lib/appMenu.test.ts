@@ -48,12 +48,12 @@ describe('the menu bar', () => {
     const items = menu(appMenu(state, actions()), 'Project');
     expect(texts(items)).toEqual([
       'New blank project',
-      'Clone this project',
       'New from an example',
+      'Clone this project',
+      'Open as C++',
       '-',
       'Open project',
       '-',
-      'Open as C++',
       'Rename',
       'Delete…',
       '-',

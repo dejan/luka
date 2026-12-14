@@ -117,12 +117,13 @@ export function appMenu(s: MenuState, a: MenuActions): MenuBar {
       text: 'Project',
       items: [
         item('new', 'New blank project', a.newProject, { accelerator: 'CmdOrCtrl+N' }),
-        item('clone', 'Clone this project', a.cloneProject),
         {
           kind: 'submenu',
           text: 'New from an example',
           items: s.examples.map((ex) => item(`example:${ex.id}`, ex.name, () => a.newFromExample(ex.id))),
         },
+        item('clone', 'Clone this project', a.cloneProject),
+        ...(blocks ? [item('cpp', 'Open as C++', a.openAsCpp)] : []),
         sep,
         {
           kind: 'submenu',
@@ -131,7 +132,6 @@ export function appMenu(s: MenuState, a: MenuActions): MenuBar {
           items: byName.map((p) => item(`open:${p.id}`, projectLabel(p), () => a.openProject(p.id), { checked: p.id === s.currentId })),
         },
         sep,
-        ...(blocks ? [item('cpp', 'Open as C++', a.openAsCpp)] : []),
         item('rename', 'Rename', a.rename, { enabled: !inSettings }),
         item('delete', 'Delete…', a.deleteProject),
         sep,
