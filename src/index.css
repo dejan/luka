@@ -161,6 +161,12 @@ pattern[id^='blocklyGridPattern'] line {
   font-size: calc(13px / var(--sidebar-scale, 0.7)) !important;
   font-weight: 500 !important;
 }
+.sidebarHint .blocklyFlyoutLabelText {
+  fill: var(--muted-foreground) !important;
+  font-family: var(--font-sans) !important;
+  font-size: calc(12px / var(--sidebar-scale, 0.7)) !important;
+  font-weight: 400 !important;
+}
 .sidebarHeader:hover .blocklyText {
   fill: var(--foreground) !important;
 }
@@ -281,4 +287,23 @@ pattern[id^='blocklyGridPattern'] line {
   50% {
     opacity: 0.2;
   }
+}
+
+/* Typing a variable's name on its block (see blockly/variables.ts). */
+.variableNameEditor {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  border: 2px solid var(--foreground);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  outline: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+}
+.variableNameEditor.variableNameTaken {
+  border-color: var(--destructive);
 }
