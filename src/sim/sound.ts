@@ -1,21 +1,32 @@
 import { useEffect, useRef } from 'react';
 import type { SimBoard } from './board';
 
-/** The loudest the buzzer gets, at 100%. A square wave is harsh, so this stays well under 1. */
-const MAX_GAIN = 0.15;
+/** The loudest the buzzer gets, at 100%. 50% (the default) is the gentle level it always had. */
+const MAX_GAIN = 0.24;
+
+/**
+ * How the buzzer sounds. A real piezo buzzer driven by tone() plays a square wave; the others
+ * are gentler on the ears.
+ */
+export type Wave = 'square' | 'triangle' | 'sine';
+export const WAVES: Wave[] = ['square', 'triangle', 'sine'];
+/** Rounder waves sound quieter at the same gain, so they get more to match. */
+const LOUDNESS: Record<Wave, number> = { square: 1, triangle: 2, sine: 2.5 };
 
 /** 0–100 to a gain, on a curve so the slider's low end isn't all bunched up. */
-const gainFor = (volume: number) => MAX_GAIN * (Math.max(0, Math.min(100, volume)) / 100) ** 2;
+const gainFor = (volume: number, wave: Wave) => MAX_GAIN * LOUDNESS[wave] * (Math.max(0, Math.min(100, volume)) / 100) ** 2;
 
 /** Plays the simulator's buzzer through the computer speakers, at `volume` (0–100). */
-export function useSimSound(board: SimBoard, enabled: boolean, volume = 60) {
-  const level = useRef(gainFor(volume));
-  /** Sets the playing note's volume; replaced while the sound is on. */
+export function useSimSound(board: SimBoard, enabled: boolean, volume = 50, wave: Wave = 'square') {
+  const level = useRef(gainFor(volume, wave));
+  const shape = useRef(wave);
+  /** Changes the playing note to the current volume and wave; replaced while the sound is on. */
   const apply = useRef<() => void>(() => {});
   useEffect(() => {
-    level.current = gainFor(volume);
+    level.current = gainFor(volume, wave);
+    shape.current = wave;
     apply.current();
-  }, [volume]);
+  }, [volume, wave]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -45,13 +56,15 @@ export function useSimSound(board: SimBoard, enabled: boolean, volume = 60) {
       gain.gain.value = level.current;
       gain.connect(ctx.destination);
       osc = ctx.createOscillator();
-      osc.type = 'square';
+      osc.type = shape.current;
       osc.frequency.value = Math.min(20000, tone.hz);
       osc.connect(gain);
       osc.start();
     };
     apply.current = () => {
-      if (osc && ctx && gain) gain.gain.setTargetAtTime(level.current, ctx.currentTime, 0.02);
+      if (!osc || !ctx || !gain) return;
+      gain.gain.setTargetAtTime(level.current, ctx.currentTime, 0.02);
+      osc.type = shape.current;
     };
     const unsubscribe = board.subscribe(sync);
     return () => {
@@ -61,4 +74,21 @@ export function useSimSound(board: SimBoard, enabled: boolean, volume = 60) {
       void ctx?.close();
     };
   }, [board, enabled]);
+}
+
+/** A short two-note beep at this volume and wave, for trying them out in Settings. */
+export function playTestBeep(volume: number, wave: Wave) {
+  const ctx = new AudioContext();
+  const gain = ctx.createGain();
+  gain.gain.value = gainFor(volume, wave);
+  gain.connect(ctx.destination);
+  const osc = ctx.createOscillator();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(880, ctx.currentTime); // A5
+  osc.frequency.setValueAtTime(1319, ctx.currentTime + 0.12); // E6
+  gain.gain.setTargetAtTime(0, ctx.currentTime + 0.26, 0.01);
+  osc.connect(gain);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.32);
+  osc.onended = () => void ctx.close();
 }
