@@ -287,7 +287,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   // blocks do; its bottom edge is the only line between it and the blocks.
   const toolbar = (
     <div
-      className="absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:text-foreground"
+      className="sidebarInk absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:text-foreground"
       style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING }}
     >
       <label className="flex h-full min-w-0 flex-1 cursor-text items-center" style={{ gap: SIDEBAR_INDENT - 14 }}>

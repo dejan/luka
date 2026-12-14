@@ -1230,7 +1230,7 @@ export default function App() {
         <div className="flex min-h-0 flex-1">
           {/* ── Ribbon: what the middle of the window shows, down the left edge:
               the program as blocks or as code, then the settings. */}
-          <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="View">
+          <nav className="sidebarInk flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="View">
             <div role="radiogroup" aria-label="Show" className="flex flex-col gap-0.5">
               {(
                 [
