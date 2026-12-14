@@ -891,6 +891,7 @@ export class SimScene {
   private camera = new THREE.OrthographicCamera(-VIEW_HALF, VIEW_HALF, VIEW_HALF, -VIEW_HALF, 0.1, 400);
   private controls: OrbitControls;
   private desk: THREE.Mesh;
+  private deskShadow: THREE.Mesh;
   private boardLeds: BoardLeds;
   private circuitGroup = new THREE.Group();
   private overlay = new THREE.Group();
@@ -943,11 +944,16 @@ export class SimScene {
     sun.target.position.set(9, 0, 3);
     this.scene.add(sun, sun.target);
 
-    this.desk = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), mat(0xdfe5ee, { roughness: 0.95 }));
+    // The desk is unlit, so it comes out exactly the sky's colour whatever the
+    // lights do. Shadows fall on a see-through plane just above it.
+    this.desk = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshBasicMaterial({ toneMapped: false }));
     this.desk.rotation.x = -Math.PI / 2;
-    this.desk.position.y = -0.001;
-    this.desk.receiveShadow = true;
-    this.scene.add(this.desk);
+    this.desk.position.y = -0.002;
+    this.deskShadow = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.2 }));
+    this.deskShadow.rotation.x = -Math.PI / 2;
+    this.deskShadow.position.y = -0.001;
+    this.deskShadow.receiveShadow = true;
+    this.scene.add(this.desk, this.deskShadow);
 
     const uno = buildUno();
     this.boardLeds = uno.leds;
@@ -1014,14 +1020,12 @@ export class SimScene {
 
   setDark(dark: boolean) {
     // The sky and the desk are both the app's canvas colour: Graphite (#1f1f1f)
-    // in dark mode, light grey (#f9f9f9) in light mode. The desk skips tone
-    // mapping, and its colours are the ones that come out at those under the
-    // scene's lights (measured from screenshots). It still shows shadows.
-    this.scene.background = new THREE.Color(dark ? 0x1f1f1f : 0xf9f9f9);
-    const desk = this.desk.material as THREE.MeshStandardMaterial;
-    desk.color.set(dark ? 0x101010 : 0xffffff);
-    desk.toneMapped = false;
-    desk.needsUpdate = true;
+    // in dark mode, light grey (#f9f9f9) in light mode. Both are drawn as-is,
+    // with no lighting or tone mapping, so they always match.
+    const canvas = dark ? 0x1f1f1f : 0xf9f9f9;
+    this.scene.background = new THREE.Color(canvas);
+    (this.desk.material as THREE.MeshBasicMaterial).color.set(canvas);
+    (this.deskShadow.material as THREE.ShadowMaterial).opacity = dark ? 0.45 : 0.18;
   }
 
   update(snapshot: SimSnapshot) {
