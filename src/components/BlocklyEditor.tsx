@@ -1,4 +1,4 @@
-import { LocateFixed, Minus, Plus, Search, X } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, LocateFixed, Minus, Plus, Search, X } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Blockly, darkTheme, lightTheme } from '@/blockly';
 import {
@@ -6,6 +6,7 @@ import {
   loadCollapsed,
   registerSectionHeaders,
   saveCollapsed,
+  sectionNames,
   SIDEBAR_INDENT,
   SIDEBAR_PADDING,
   SIDEBAR_TOOLBAR,
@@ -124,6 +125,13 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   useEffect(() => localStorage.setItem(SIDEBAR_KEY, JSON.stringify(prefs)), [prefs]);
   useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
 
+  const allCollapsed = sectionNames.every((n) => collapsed.has(n));
+  function toggleAll() {
+    const next = new Set(allCollapsed ? [] : sectionNames);
+    saveCollapsed(next);
+    setCollapsed(next);
+  }
+
   /** Drag the sidebar's right edge: wider leaves room to spare, narrower shrinks the blocks. Double-click to fit. */
   function startResize(e: React.PointerEvent) {
     e.preventDefault();
@@ -238,15 +246,19 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
   }, [query, collapsed, varsVersion, fontVersion]);
 
-  // The sidebar's own toolbar, above the blocks: one flat row that is the search
-  // field. Its icon starts where the sections' icons do and its text where their
-  // names and blocks do; its bottom edge is the only line between it and the blocks.
+  // The sidebar's own toolbar, above the blocks: one flat row with the expand all /
+  // collapse all button and then the search field. The button's icon sits right
+  // above the sections' icons; the bottom edge is the only line between the row
+  // and the blocks.
   const toolbar = (
     <div
       className="absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-b-ring has-[input:focus]:text-foreground"
-      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING }}
+      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING - TOGGLE_INSET }}
     >
-      <label className="flex h-full min-w-0 flex-1 cursor-text items-center" style={{ gap: SIDEBAR_INDENT - 14 }}>
+      <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
+        {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+      </SidebarButton>
+      <label className="flex h-full min-w-0 flex-1 cursor-text items-center pl-1" style={{ gap: SIDEBAR_INDENT - 14 }}>
         <Search className="size-3.5 shrink-0 transition-colors" />
         <input
           ref={search}
@@ -299,6 +311,12 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     </>
   );
 });
+
+/**
+ * A sidebar button is 28 pixels wide around a 16 pixel icon, so it starts this
+ * far left of the sections' icons for its own icon to line up with theirs.
+ */
+const TOGGLE_INSET = (28 - 16) / 2;
 
 function SidebarButton({
   label,
