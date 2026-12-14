@@ -98,7 +98,7 @@ fn identify(vid: u16, pid: u16) -> Option<(&'static str, &'static str, bool)> {
 
 /// Lists USB serial ports. This uses the OS directly instead of
 /// `arduino-cli board list`, so it is fast enough to poll every few seconds.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_ports() -> Result<Vec<Port>, String> {
     let ports = serialport::available_ports().map_err(|e| e.to_string())?;
     let mut out: Vec<Port> = ports

@@ -33,7 +33,7 @@ impl SerialState {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn serial_open(
     app: AppHandle,
     state: State<'_, SerialState>,
@@ -72,12 +72,12 @@ pub fn serial_open(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn serial_close(state: State<'_, SerialState>) {
     state.close();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn serial_write(state: State<'_, SerialState>, data: String) -> Result<(), String> {
     match &mut *state.0.lock().unwrap() {
         Some(conn) => conn
