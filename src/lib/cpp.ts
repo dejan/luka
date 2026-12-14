@@ -4,9 +4,6 @@
  */
 import type { LcdPins, Part } from '@/sim/parts';
 
-/** Blocks' generated code, turned into the start of a C++ project. */
-export const fromBlocksHeader = (name: string) => `// ${name}: started from blocks, now yours to change.\n\n`;
-
 const LED_COLORS = ['red', 'yellow', 'green', 'blue', 'white'] as const;
 
 /** The text without comments and string contents, so they are not read as code. */
