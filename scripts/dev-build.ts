@@ -26,7 +26,7 @@ function arduinoCli(): { cmd: string; env: NodeJS.ProcessEnv } {
 }
 
 async function build(code: string, fqbn: string) {
-  const work = path.join(tmpdir(), 'diagrammatic-dev');
+  const work = path.join(tmpdir(), 'luka-dev');
   const sketch = path.join(work, 'sim');
   const out = path.join(work, 'sim-out');
   mkdirSync(sketch, { recursive: true });
@@ -52,10 +52,10 @@ async function build(code: string, fqbn: string) {
 export function devBuild(): Plugin {
   let queue: Promise<unknown> = Promise.resolve();
   return {
-    name: 'diagrammatic-dev-build',
+    name: 'luka-dev-build',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use('/__diagrammatic/build', (req, res) => {
+      server.middlewares.use('/__luka/build', (req, res) => {
         let body = '';
         req.on('data', (d) => (body += d));
         req.on('end', () => {

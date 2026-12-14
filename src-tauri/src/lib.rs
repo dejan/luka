@@ -43,5 +43,5 @@ pub fn run() {
             settings::show_projects_folder,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Diagrammatic");
+        .expect("error while running Luka");
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Downloads arduino-cli and installs everything Diagrammatic needs to compile
+ * Downloads arduino-cli and installs everything Luka needs to compile
  * and upload offline, so it can be bundled into the desktop app:
  *
  *   src-tauri/binaries/arduino-cli-<target-triple>[.exe]   (Tauri sidecar)
@@ -56,7 +56,7 @@ const sidecar = path.join(tauriDir, 'binaries', `arduino-cli-${target}${exe}`);
 
 // ── 1. arduino-cli binary ──────────────────────────────────────────────
 console.log(`▸ arduino-cli ${ARDUINO_CLI_VERSION} for ${target}`);
-const work = mkdtempSync(path.join(tmpdir(), 'diagrammatic-'));
+const work = mkdtempSync(path.join(tmpdir(), 'luka-'));
 try {
   const url = releaseAsset(target);
   const res = await fetch(url);

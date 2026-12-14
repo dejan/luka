@@ -1,6 +1,6 @@
-# Diagrammatic
+# Luka
 
-Program an Arduino with blocks. Diagrammatic is a desktop app for kids: snap
+Program an Arduino with blocks. Luka is a desktop app for kids: snap
 blocks together, see the Arduino C++ they make, and upload to the board over USB.
 It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
@@ -66,7 +66,8 @@ bundled with the app.
   files (JSON) in one folder. Unless you pick another in Settings, that is the
   app's own: `projects` inside the app data folder
   (`~/Library/Application Support/com.dejan.diagrammatic` on macOS,
-  `%APPDATA%\com.dejan.diagrammatic` on Windows).
+  `%APPDATA%\com.dejan.diagrammatic` on Windows; the folder keeps
+  the app's first name, Diagrammatic, so projects made before the rename stay put).
 - **Settings** (the gear under Blocks and Code) has the window to itself: the
   project list and the device panel are out of the way while it is open, and
   its sections (Projects, Board, AI agents, About) are listed down its left side.
@@ -90,15 +91,15 @@ build the virtual Arduino's circuit, and press its buttons, turn its knobs and
 look at its LEDs and screen. Everything the agent does shows up in the app.
 
 It listens on `http://127.0.0.1:7457/mcp` (only this computer can reach it)
-whenever the app is open. Set `DIAGRAMMATIC_MCP_PORT` to use another port.
-"Let AI agents control Diagrammatic" in Settings turns it off: an agent that
+whenever the app is open. Set `LUKA_MCP_PORT` to use another port.
+"Let AI agents control Luka" in Settings turns it off: an agent that
 tries is then told so. The Settings page also has both snippets below ready
 to copy, with the path of your own copy of the app filled in.
 
 **Claude Code:**
 
 ```bash
-claude mcp add --transport http diagrammatic http://127.0.0.1:7457/mcp
+claude mcp add --transport http luka http://127.0.0.1:7457/mcp
 ```
 
 **Claude Desktop** (and other clients that start a command): the app's own
@@ -109,18 +110,18 @@ app first if it isn't running. Add this to `claude_desktop_config.json`
 ```json
 {
   "mcpServers": {
-    "diagrammatic": {
-      "command": "/Applications/Diagrammatic.app/Contents/MacOS/Diagrammatic",
+    "luka": {
+      "command": "/Applications/Luka.app/Contents/MacOS/Luka",
       "args": ["--mcp"]
     }
   }
 }
 ```
 
-On macOS the program is the one file in `Diagrammatic.app/Contents/MacOS/`;
+On macOS the program is the one file in `Luka.app/Contents/MacOS/`;
 on Windows use the installed `.exe` (by default under
-`%LOCALAPPDATA%\Diagrammatic\`). While developing, use
-`src-tauri/target/debug/diagrammatic`.
+`%LOCALAPPDATA%\Luka\`). While developing, use
+`src-tauri/target/debug/luka`.
 
 | Tool | What it does |
 | --- | --- |

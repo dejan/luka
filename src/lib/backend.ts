@@ -43,7 +43,7 @@ async function listen<T>(event: string, handler: (payload: T) => void): Promise<
   return listen<T>(event, (e) => handler(e.payload));
 }
 
-const NOT_DESKTOP = 'Uploading to a board needs the Diagrammatic desktop app.';
+const NOT_DESKTOP = 'Uploading to a board needs the Luka desktop app.';
 
 export async function listPorts(): Promise<Port[]> {
   if (!isDesktop) return [];
@@ -85,8 +85,8 @@ let measuring: Promise<unknown> = Promise.resolve();
  */
 export async function buildSketch(code: string, fqbn = 'arduino:avr:uno'): Promise<BuildResult> {
   if (isDesktop) return invoke<BuildResult>('build_sketch', { code, fqbn });
-  if (!import.meta.env?.DEV) throw new Error('Running C++ on the virtual Arduino needs the Diagrammatic desktop app.');
-  const res = await fetch('/__diagrammatic/build', {
+  if (!import.meta.env?.DEV) throw new Error('Running C++ on the virtual Arduino needs the Luka desktop app.');
+  const res = await fetch('/__luka/build', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ code, fqbn }),
@@ -131,7 +131,7 @@ export function onSerialClosed(handler: (reason: string) => void) {
 export async function confirmDialog(message: string): Promise<boolean> {
   if (!isDesktop) return window.confirm(message);
   const { ask } = await import('@tauri-apps/plugin-dialog');
-  return ask(message, { title: 'Diagrammatic', kind: 'warning' });
+  return ask(message, { title: 'Luka', kind: 'warning' });
 }
 
 /** Opens a web page in the person's browser, not in the app's window. */

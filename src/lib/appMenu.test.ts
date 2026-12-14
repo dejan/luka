@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'bun:test';
 import { appMenu, type MenuActions, type MenuEntry, menuActions, menuKey, type MenuState } from './appMenu';
 
 const state: MenuState = {
-  appName: 'Diagrammatic',
+  appName: 'Luka',
   shown: 'blocks',
   language: 'blocks',
   projects: [
@@ -40,7 +40,7 @@ const menu = (bar: ReturnType<typeof appMenu>, name: string) => bar.find((m) => 
 describe('the menu bar', () => {
   test('has the app’s menus, and no File menu: projects save themselves', () => {
     const bar = appMenu(state, actions());
-    expect(bar.map((m) => m.text)).toEqual(['Diagrammatic', 'Project', 'Edit', 'View', 'Device', 'Window', 'Help']);
+    expect(bar.map((m) => m.text)).toEqual(['Luka', 'Project', 'Edit', 'View', 'Device', 'Window', 'Help']);
     expect(JSON.stringify(bar)).not.toContain('CloseWindow');
   });
 
