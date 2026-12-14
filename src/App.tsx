@@ -58,7 +58,7 @@ import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
-import { type Diagnostic, firstError, fromBlocksHeader, parseDiagnostics, partsFromCode, STARTER_SKETCH } from '@/lib/cpp';
+import { type Diagnostic, firstError, fromBlocksHeader, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
 import { setProjectsDir } from '@/lib/settings';
@@ -859,7 +859,6 @@ export default function App() {
       projectNow.current = { ...projectNow.current, code: sketch };
       setCppCode(sketch);
     },
-    newProject: (projectName, program) => createProject(projectName, program),
     openAsCpp: () => {
       openAsCpp();
       return projectNow.current.name;
@@ -1056,10 +1055,8 @@ export default function App() {
               setRenaming={setRenaming}
               onOpen={openProject}
               language={language}
-              onNew={(lang) => {
-                createProject('My project', lang === 'cpp' ? { language: 'cpp', code: STARTER_SKETCH } : { language: 'blocks', workspace: emptyWorkspace });
-                // The starter sketch comes with its circuit, like an example, so it runs as it is.
-                if (lang === 'cpp') wireForMe();
+              onNew={() => {
+                createProject('My project', { language: 'blocks', workspace: emptyWorkspace });
                 setRenaming(true);
               }}
               onOpenAsCpp={openAsCpp}

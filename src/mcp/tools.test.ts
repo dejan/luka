@@ -30,11 +30,6 @@ function fakeApp() {
     setCode: (code) => {
       state.code = code;
     },
-    newProject: (name, program) => {
-      state.name = name;
-      state.code = program.language === 'cpp' ? program.code : null;
-      return name;
-    },
     openAsCpp: () => {
       state.code = '// from blocks';
       state.name += ' C++';
@@ -260,10 +255,9 @@ describe('C++ projects', () => {
     expect(json(await callTool('get_project', {}, app)).blocks).toBeUndefined();
   });
 
-  test('new_project starts a C++ project, and set_code reports compile errors by line', async () => {
+  test('set_code reports compile errors by line', async () => {
     const { app, state } = fakeApp();
-    expect(json(await callTool('new_project', { language: 'cpp', name: 'Robot' }, app))).toMatchObject({ ok: true, name: 'Robot' });
-    expect(state.code).toContain('void loop()');
+    await callTool('open_as_cpp', {}, app);
     state.compilerSays = "/tmp/sim/sim.ino:3:3: error: 'x' was not declared in this scope";
     const result = json(await callTool('set_code', { code: 'void setup(){}\nvoid loop(){\n  x = 1;\n}' }, app));
     expect(state.code).toContain('x = 1;');

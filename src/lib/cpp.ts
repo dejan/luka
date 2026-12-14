@@ -1,22 +1,8 @@
 /**
- * C++ projects: the sketch a new one starts with, the kit parts a sketch seems to
+ * C++ projects: the kit parts a sketch seems to
  * use (for "Wire it for me"), and the compiler's complaints as places in the text.
  */
 import type { LcdPins, Part } from '@/sim/parts';
-
-export const STARTER_SKETCH = `// The L light on the board blinks.
-
-void setup() {
-  pinMode(LED_BUILTIN, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(LED_BUILTIN, HIGH);
-  delay(500);
-  digitalWrite(LED_BUILTIN, LOW);
-  delay(500);
-}
-`;
 
 /** Blocks' generated code, turned into the start of a C++ project. */
 export const fromBlocksHeader = (name: string) => `// ${name}: started from blocks, now yours to change.\n\n`;

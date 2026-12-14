@@ -29,8 +29,7 @@ type Props = {
   onOpen: (id: string) => void;
   /** How the open project is written. */
   language: Language;
-  /** A new, empty project written with blocks or in C++. */
-  onNew: (language: Language) => void;
+  onNew: () => void;
   /** The open blocks project's code as a new C++ project. */
   onOpenAsCpp: () => void;
   onExample: (id: string) => void;
@@ -75,11 +74,8 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           ))}
         </div>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => onNew('blocks')}>
-          <Plus className="size-3.5 shrink-0" /> New blocks project
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onNew('cpp')}>
-          <Code2 className="size-3.5 shrink-0" /> New C++ project
+        <DropdownMenuItem onSelect={onNew}>
+          <Plus className="size-3.5 shrink-0" /> New blank project
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onDuplicate}>
           <Copy className="size-3.5 shrink-0" /> Clone this project

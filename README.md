@@ -5,14 +5,13 @@ blocks together, see the Arduino C++ they make, and upload to the board over USB
 It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
-- **Blocks or C++**: a project is written with blocks, or as Arduino C++ typed by
-  hand. "New blocks project" and "New C++ project" are both in the project list.
+- **Blocks or C++**: a project starts with blocks. "Open as C++" in the project
+  list copies the code the blocks make, and the circuit, into a new C++ project
+  to carry on by hand. That goes one way: C++ can't be turned back into blocks.
   A C++ project has an editor in place of the blocks, with colours, completions
   for the Arduino functions (and what goes after `Serial.`, a `Servo` or a
   `LiquidCrystal`), and the compiler's mistakes underlined where they are, with
-  the first one said under the code. "Open as C++" in the project list copies
-  the code a blocks project makes, and its circuit, into a new C++ project to
-  carry on by hand. That goes one way: C++ can't be turned back into blocks.
+  the first one said under the code.
 - **Blocks** (Google Blockly) and the **real Arduino code** they make: the
   icons down the left edge switch between them. The third icon opens the
   **Settings**.
@@ -128,7 +127,6 @@ on Windows use the installed `.exe` (by default under
 | `get_project`, `get_code` | The project, its blocks (Blockly JSON) and the Arduino C++ |
 | `list_blocks` | Every block type: fields, dropdown values, inputs, a JSON example, and the format |
 | `set_blocks` | Replace the program with new blocks (checked first; returns the C++) |
-| `new_project` | A new blocks or C++ project next to the others |
 | `set_code` | Replace a C++ project's sketch (compiled first; returns the errors by line) |
 | `compile` | Check the program without uploading: the compiler's errors and warnings by line |
 | `open_as_cpp` | The blocks project's code as a new C++ project |

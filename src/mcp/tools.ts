@@ -5,8 +5,8 @@
  */
 import { arduinoGenerator, Blockly, examples } from '@/blockly';
 import { BOARDS, type CompileResult, type Port } from '@/lib/backend';
-import { parseDiagnostics, STARTER_SKETCH } from '@/lib/cpp';
-import type { Language, Program } from '@/lib/project';
+import { parseDiagnostics } from '@/lib/cpp';
+import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
 import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
@@ -31,8 +31,6 @@ export type AppControl = {
   code(): string | null;
   /** Replaces a C++ project's sketch. */
   setCode(code: string): void;
-  /** A new project next to the others; the open one is saved and kept. Returns the name it got. */
-  newProject(name: string, program: Program): string;
   /** The open blocks project's code as a new C++ project. Returns the new project's name. */
   openAsCpp(): string;
   /** Compiles the open project's sketch without uploading it. */
@@ -307,7 +305,7 @@ export const TOOLS: Tool[] = [
     name: 'set_code',
     title: 'Replace the C++ code',
     description:
-      'Replaces a C++ project\'s whole sketch and shows it in the editor. Only for C++ projects (get_project says "language": "cpp"); start one with new_project or open_as_cpp. Any Arduino C++ works, with the bundled libraries Servo, LiquidCrystal and IRremote. On the virtual Arduino the sketch is compiled and run on an emulated ATmega328P a moment later. Returns what the compiler says unless check is false.',
+      'Replaces a C++ project\'s whole sketch and shows it in the editor. Only for C++ projects (get_project says "language": "cpp"); start one with open_as_cpp. Any Arduino C++ works, with the bundled libraries Servo, LiquidCrystal and IRremote. On the virtual Arduino the sketch is compiled and run on an emulated ATmega328P a moment later. Returns what the compiler says unless check is false.',
     inputSchema: obj(
       {
         code: { type: 'string', description: 'The whole sketch, with setup() and loop().' },
@@ -332,30 +330,6 @@ export const TOOLS: Tool[] = [
     inputSchema: obj(),
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: async (_args, app) => checkResult(await app.check()),
-  },
-  {
-    name: 'new_project',
-    title: 'Start a new project',
-    description:
-      'Makes a new project and opens it; the one that was open is kept, saved, in the project list. "blocks" starts empty (then use set_blocks). "cpp" starts with the given sketch, or a blink sketch.',
-    inputSchema: obj(
-      {
-        language: { type: 'string', enum: ['blocks', 'cpp'] },
-        name: { type: 'string' },
-        code: { type: 'string', description: 'For "cpp": the sketch to start with.' },
-      },
-      ['language'],
-    ),
-    annotations: { destructiveHint: false, openWorldHint: false },
-    run: (args, app) => {
-      if (args.language !== 'blocks' && args.language !== 'cpp') fail('language must be "blocks" or "cpp".');
-      const wanted = typeof args.name === 'string' && args.name.trim() ? args.name.trim() : 'My project';
-      const program: Program =
-        args.language === 'cpp'
-          ? { language: 'cpp', code: typeof args.code === 'string' ? args.code : STARTER_SKETCH }
-          : { language: 'blocks', workspace: { blocks: { languageVersion: 0, blocks: [] } } };
-      return { ok: true, name: app.newProject(wanted, program), language: args.language };
-    },
   },
   {
     name: 'open_as_cpp',
@@ -401,7 +375,7 @@ export const TOOLS: Tool[] = [
     ),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: (args, app) => {
-      if (isCpp(app)) fail('This is a C++ project, which has no blocks: use set_code. For blocks, start a blocks project with new_project.');
+      if (isCpp(app)) fail('This is a C++ project, which has no blocks: use set_code.');
       const ws = normalizeWorkspace(args.workspace);
       const { warnings } = checkWorkspace(ws);
       app.loadBlocks(ws, typeof args.name === 'string' && args.name.trim() ? args.name.trim() : undefined, app.circuit());
