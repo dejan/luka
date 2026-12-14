@@ -119,6 +119,7 @@ computer.
 ## License
 
 Luka is free software, licensed under the
-[GNU General Public License v3.0 or later](LICENSE). You may use, study, share
-and change it, but if you distribute Luka or anything built from it, you must
-release the full source code under the same license.
+[GNU Affero General Public License v3.0 or later](LICENSE). You may use,
+study, share and change it, but if you distribute Luka or anything built from
+it, or let people use a modified version over a network, you must release the
+full source code under the same license.
