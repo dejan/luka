@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "setup:arduino": "bun scripts/setup-arduino.ts",
-    "build:appimage": "bun scripts/build-appimage.ts"
+    "build:appimage": "bun scripts/build-appimage.ts",
+    "sign:macos-tools": "bun scripts/sign-macos-tools.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
