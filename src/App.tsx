@@ -97,7 +97,7 @@ const DIVIDER = 1;
  * A third of the window beside the ribbon: the block list, the canvas and the device panel
  * all start this wide. Never narrower than the device panel can be dragged to.
  */
-const thirdOfWindow = () => Math.max(Math.round((window.innerWidth - RIBBON - DIVIDER) / 3), 320);
+const thirdOf = (width: number) => Math.max(Math.round((width - RIBBON - DIVIDER) / 3), 320);
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
@@ -215,11 +215,16 @@ export default function App() {
   const [serialConnected, setSerialConnected] = useState(false);
   // The app starts with three panels as wide as each other: the block list, the canvas and the
   // device panel. They stay that way as the window changes size, each until the person drags its edge.
-  const [third, setThird] = useState(thirdOfWindow);
+  // Measured on the app itself, not taken from window.innerWidth: a webview can report the
+  // window's size before it has its final one (Windows), and only the layout knows for sure.
+  const [third, setThird] = useState(() => thirdOf(window.innerWidth));
+  const appRoot = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const resize = () => setThird(thirdOfWindow());
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
+    const root = appRoot.current;
+    if (!root) return;
+    const measure = new ResizeObserver(() => setThird(thirdOf(root.clientWidth)));
+    measure.observe(root);
+    return () => measure.disconnect();
   }, []);
   const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
   const panelWidth = draggedPanelWidth ?? third;
@@ -1176,7 +1181,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="flex h-full">
+      <div ref={appRoot} className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
             switcher in its middle (the Settings view has its own name there instead). On macOS the window controls sit in its left end (titleBarStyle
