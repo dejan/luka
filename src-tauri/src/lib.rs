@@ -3,6 +3,8 @@ pub mod mcp;
 mod projects;
 mod serial;
 mod settings;
+#[cfg(target_os = "windows")]
+mod snap;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -13,11 +15,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
-        // Windows 11: hovering our own maximise button (id window-maximize, WindowControls.tsx)
-        // opens the Snap Layouts flyout, as on a real title bar. It lays an invisible native
-        // window over the button that answers Windows as a maximise button would, and maximises
-        // or restores on a click. Does nothing on other systems.
-        .plugin(tauri_plugin_snap_layout::SnapLayoutArea::new().button_id("window-maximize").build())
         // The window opens where it was left, at the size it was left. Only those: the
         // title bar's look stays as tauri.conf.json has it. The window starts hidden and is
         // shown in setup, once it has been moved, so it doesn't appear elsewhere and jump.
@@ -34,6 +31,8 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             if let Some(window) = app.get_webview_window("main") {
                 window.set_decorations(false)?;
+                // Hovering our maximise button opens Windows 11's Snap Layouts (see snap.rs).
+                snap::install(&window)?;
             }
             let saved = settings::load(app.handle());
             let state = app.state::<Arc<mcp::McpState>>().inner().clone();
