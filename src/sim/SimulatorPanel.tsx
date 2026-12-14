@@ -27,6 +27,7 @@ type ViewProps = {
 const VIEW_KEY = 'diagrammatic.sim.view';
 
 // three.js is big: load the 3D view only when it's first shown.
+import { Loading } from '@/components/Loading';
 const View3D = lazy(() => import('./View3D'));
 
 /** TMP36: 10 mV per °C with 500 mV at 0 °C, read by a 10-bit, 5 V converter. */
@@ -203,7 +204,7 @@ export function SimulatorView({ ed, dark }: ViewProps) {
       {/* Double-clicking the empty desk brings the whole board back into view. */}
       <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view" onDoubleClick={() => !hover && view.current?.fit()}>
         {mode3d ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<Loading label="Loading 3D…" className="bg-canvas" />}>
           <View3D
             ref={view}
             board={board}

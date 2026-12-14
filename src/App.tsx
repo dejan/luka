@@ -25,6 +25,7 @@ import { BoardInfo } from '@/components/BoardInfo';
 import { Messages } from '@/components/Messages';
 import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
+import { afterPaint, Loading } from '@/components/Loading';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { Button } from '@/components/ui/button';
@@ -128,6 +129,9 @@ export default function App() {
   const [name, setName] = useState(autosave?.name ?? 'My project');
   /** Every project in the app's folder, and which one is open (null for a moment at the start). */
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  /** A project is being put on screen: its blocks and its circuit (in 3D too) take a moment. */
+  const [opening, setOpening] = useState(false);
+  const openingNow = useRef(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   /** What the middle of the window shows: the blocks, the Arduino code they make, or the settings. */
@@ -344,6 +348,32 @@ export default function App() {
     }
   }
 
+  /**
+   * Switches project from the menus with "Opening…" on screen until the new one has been
+   * drawn: loading many blocks, or building a circuit in 3D, can hold the window up a moment,
+   * and without a sign of it the app looks frozen. Clicks in the meantime are ignored.
+   */
+  function whileOpening(work: () => unknown) {
+    return async () => {
+      if (openingNow.current) return;
+      openingNow.current = true;
+      setOpening(true);
+      try {
+        await afterPaint();
+        await work();
+        // Let the new project's blocks and circuit render under the overlay before it goes.
+        await afterPaint();
+      } finally {
+        openingNow.current = false;
+        setOpening(false);
+      }
+    };
+  }
+
+  function openFromMenu(id: string) {
+    if (id !== projectNow.current.id) void whileOpening(() => openProject(id))();
+  }
+
   /** A new project next to the others. The open one is saved first; nothing is replaced. */
   function createProject(baseName: string, program: Program, nextCircuit?: Circuit) {
     void saveNow();
@@ -415,14 +445,16 @@ export default function App() {
     }
     const rest = projects.filter((p) => p.id !== id).sort(byName);
     setProjects(rest);
-    if (rest.length > 0) await openProject(rest[0].id);
-    if (!projectNow.current.id) {
-      // That was the last one (or the next would not open): start a fresh project.
-      const projectName = uniqueName('My project', rest.map((p) => p.name));
-      const fresh = newProjectId(projectName, rest.map((p) => p.id));
-      setProjects([...rest, { id: fresh, name: projectName, updated: Date.now() }]);
-      showProject(fresh, projectName, { language: 'blocks', workspace: emptyWorkspace }, projectNow.current.board);
-    }
+    await whileOpening(async () => {
+      if (rest.length > 0) await openProject(rest[0].id);
+      if (!projectNow.current.id) {
+        // That was the last one (or the next would not open): start a fresh project.
+        const projectName = uniqueName('My project', rest.map((p) => p.name));
+        const fresh = newProjectId(projectName, rest.map((p) => p.id));
+        setProjects([...rest, { id: fresh, name: projectName, updated: Date.now() }]);
+        showProject(fresh, projectName, { language: 'blocks', workspace: emptyWorkspace }, projectNow.current.board);
+      }
+    })();
   }
 
   /**
@@ -1002,11 +1034,11 @@ export default function App() {
       },
       {
         showSettings: () => setView('settings'),
-        newProject: newBlankProject,
-        newFromExample,
-        cloneProject: duplicateProject,
-        openProject: (id) => void openProject(id),
-        openAsCpp,
+        newProject: () => void whileOpening(newBlankProject)(),
+        newFromExample: (id) => void whileOpening(() => newFromExample(id))(),
+        cloneProject: () => void whileOpening(duplicateProject)(),
+        openProject: openFromMenu,
+        openAsCpp: () => void whileOpening(openAsCpp)(),
         rename: () => setRenaming(true),
         deleteProject: () => void deleteProject(),
         showProjectsFolder: () => void showProjectsFolder().catch((e) => setStatus({ kind: 'error', message: String(e) })),
@@ -1143,13 +1175,13 @@ export default function App() {
               examples={examples}
               renaming={renaming}
               setRenaming={setRenaming}
-              onOpen={openProject}
+              onOpen={openFromMenu}
               language={language}
-              onNew={newBlankProject}
-              onOpenAsCpp={openAsCpp}
-              onExample={newFromExample}
+              onNew={() => void whileOpening(newBlankProject)()}
+              onOpenAsCpp={() => void whileOpening(openAsCpp)()}
+              onExample={(id) => void whileOpening(() => newFromExample(id))()}
               onRename={renameProject}
-              onDuplicate={duplicateProject}
+              onDuplicate={() => void whileOpening(duplicateProject)()}
               onDelete={deleteProject}
             />
           )}
@@ -1355,6 +1387,7 @@ export default function App() {
           </div>
         </div>
       </aside>
+      {opening && <Loading label="Opening project…" className="fixed inset-x-0 top-10 bottom-0 z-50 bg-background/70" />}
       </div>
     </TooltipProvider>
   );
