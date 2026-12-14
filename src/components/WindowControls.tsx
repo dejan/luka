@@ -15,21 +15,26 @@ const BUTTON = 'flex h-full w-[46px] items-center justify-center text-foreground
 
 export function WindowControls({ className }: { className?: string }) {
   const [maximized, setMaximized] = useState(false);
+  // The pointer over maximise, as the native overlay there reports it (src-tauri/src/snap.rs).
+  const [maximizeHover, setMaximizeHover] = useState(false);
 
   useEffect(() => {
-    let stop: (() => void) | undefined;
+    const stops: (() => void)[] = [];
     let cancelled = false;
     void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
       const win = getCurrentWindow();
       const check = () => void win.isMaximized().then((m) => !cancelled && setMaximized(m));
       check();
-      const unlisten = await win.onResized(check);
-      if (cancelled) unlisten();
-      else stop = unlisten;
+      const unlisten = [
+        await win.onResized(check),
+        await win.listen<boolean>('window-maximize-hover', (e) => setMaximizeHover(e.payload)),
+      ];
+      if (cancelled) unlisten.forEach((u) => u());
+      else stops.push(...unlisten);
     });
     return () => {
       cancelled = true;
-      stop?.();
+      stops.forEach((u) => u());
     };
   }, []);
 
@@ -43,16 +48,15 @@ export function WindowControls({ className }: { className?: string }) {
           <path d="M0 5.5h10" stroke="currentColor" strokeWidth="1" />
         </svg>
       </button>
-      {/* On Windows 11 the snap-layout plugin covers this button with a native one, which
-          opens the Snap Layouts flyout on hover and maximises or restores on a click (so the
-          onClick here only runs on Windows 10). The page sees no hover then: the plugin marks
-          the button is-hovered instead. */}
+      {/* A native window lies over this button (snap.rs): Windows takes it for a maximise
+          button, so hovering opens Snap Layouts, and a click maximises or restores there. The
+          page never sees the pointer here, so the hover comes from that window instead. The
+          onClick is for the keyboard. Keep this the second button from the right, 46px wide. */}
       <button
         type="button"
-        id="window-maximize"
         aria-label={maximized ? 'Restore' : 'Maximise'}
         title={maximized ? 'Restore down' : 'Maximise'}
-        className={cn(BUTTON, 'hover:bg-muted [&.is-hovered]:bg-muted')}
+        className={cn(BUTTON, 'hover:bg-muted', maximizeHover && 'bg-muted')}
         onClick={act('toggleMaximize')}
       >
         {maximized ? (

@@ -94,6 +94,12 @@ const DEVICE_SPLIT = 0.8;
 const RIBBON = 44;
 /** The device panel can be dragged this narrow, or to where it started if that was narrower. */
 const PANEL_MIN = 320;
+/**
+ * In a narrow window (snapped into half a screen) the canvas keeps at least this much and the
+ * device panel gives way, down to PANEL_FLOOR; below that the canvas gives way instead.
+ */
+const CANVAS_MIN = 100;
+const PANEL_FLOOR = 180;
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
@@ -215,7 +221,15 @@ export default function App() {
   const [sidebarWidth, setSidebarWidth] = useState(0);
   const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
   const startPanelWidth = sidebarWidth ? RIBBON + sidebarWidth : PANEL_MIN;
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resized = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', resized);
+    return () => window.removeEventListener('resize', resized);
+  }, []);
+  /** The width asked for, which a narrow window can shrink on screen without forgetting it. */
   const panelWidth = draggedPanelWidth ?? startPanelWidth;
+  const shownPanelWidth = Math.max(Math.min(panelWidth, windowWidth - RIBBON - sidebarWidth - CANVAS_MIN), Math.min(PANEL_FLOOR, panelWidth));
   // The window stays blank until the block list has its width and the program sits in the middle
   // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
   const [ready, setReady] = useState(false);
@@ -829,7 +843,7 @@ export default function App() {
     e.preventDefault();
     holdSelection();
     const startX = e.clientX;
-    const startWidth = panelWidth;
+    const startWidth = shownPanelWidth;
     const move = (ev: PointerEvent) =>
       setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), Math.min(PANEL_MIN, startPanelWidth)), window.innerWidth * 0.65));
     const up = () => {
@@ -1310,13 +1324,12 @@ export default function App() {
         onPointerDown={startResize}
         className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
       />
-      <aside hidden={view === 'settings'} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
+      <aside hidden={view === 'settings'} style={{ width: shownPanelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
         <div data-tauri-drag-region className={cn('flex h-10 shrink-0 items-center gap-1 border-b px-1.5', isWindowsDesktop && 'pr-0')}>
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* Windows: no title bar, so its buttons end this bar. Only one set is on the page at a
-              time (Settings has its own in the top bar), so the snap plugin finds the right one. */}
+          {/* Windows: no title bar, so its buttons end this bar (Settings has them in the top bar). */}
           {isWindowsDesktop && view !== 'settings' && <WindowControls />}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
