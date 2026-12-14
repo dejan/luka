@@ -23,7 +23,7 @@ const categories = toolbox.contents.filter((c): c is typeof c & Category => c.ki
 export const SIDEBAR_SCALE = 0.7;
 export const SIDEBAR_MIN_SCALE = 0.5;
 
-/** Height in pixels of the sidebar's search row above the blocks. */
+/** Height in pixels of the sidebar's search row below the blocks. */
 export const SIDEBAR_TOOLBAR = 40;
 
 /** Space in pixels between the sidebar's left edge and its section names and blocks. */
@@ -183,7 +183,7 @@ export function registerSectionHeaders(workspace: Blockly.WorkspaceSvg, toggle: 
  * - keeps SIDEBAR_PADDING pixels clear on the left; a section's icon starts there, and its
  *   name and its blocks start SIDEBAR_INDENT pixels further in,
  * - draws no outline: the panels around it draw the borders, so none is doubled,
- * - starts SIDEBAR_TOOLBAR pixels down, leaving the top to the sidebar's toolbar,
+ * - stops SIDEBAR_TOOLBAR pixels short of the bottom, leaving it to the sidebar's toolbar,
  * - can be made wider than its blocks (the user dragged its edge), leaving room to spare,
  * - can be made narrower: the blocks then shrink to fit, while the padding and the
  *   section names keep their size.
@@ -397,13 +397,13 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
   }
 
   override getY() {
-    return SIDEBAR_TOOLBAR;
+    return 0;
   }
 
   override position() {
     if (!this.isVisible() || !this.targetWorkspace.isVisible()) return;
     super.position();
-    // Below the toolbar: shorter by its height, so the last blocks can still be scrolled to.
+    // Above the toolbar: shorter by its height, so the last blocks can still be scrolled to.
     const height = Math.max(this.targetWorkspace.getMetricsManager().getViewMetrics().height - SIDEBAR_TOOLBAR, 0);
     this.height_ = height;
     (this as unknown as { setBackgroundPath(w: number, h: number): void }).setBackgroundPath(
