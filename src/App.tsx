@@ -279,7 +279,7 @@ export default function App() {
     lastSaved.current = text;
     try {
       await projectStore.write(id, text);
-      setProjects((list) => [...list.filter((p) => p.id !== id), { id, name: projectName, updated: Date.now() }]);
+      setProjects((list) => [...list.filter((p) => p.id !== id), { id, name: projectName, updated: Date.now(), language: lang }]);
     } catch (e) {
       lastSaved.current = null;
       setStatus({ kind: 'error', message: `Could not save "${projectName}": ${e instanceof Error ? e.message : e}` });
@@ -346,7 +346,7 @@ export default function App() {
     void saveNow();
     const projectName = uniqueName(baseName, projects.map((p) => p.name));
     const id = newProjectId(projectName, projects.map((p) => p.id));
-    setProjects((list) => [...list, { id, name: projectName, updated: Date.now() }]);
+    setProjects((list) => [...list, { id, name: projectName, updated: Date.now(), language: program.language }]);
     showProject(id, projectName, program, projectNow.current.board, nextCircuit);
     return projectName;
   }
@@ -440,7 +440,7 @@ export default function App() {
       const id = newProjectId(projectName, list.map((p) => p.id));
       projectNow.current = { ...projectNow.current, id, name: projectName };
       lastSaved.current = null;
-      setProjects([...list, { id, name: projectName, updated: Date.now() }]);
+      setProjects([...list, { id, name: projectName, updated: Date.now(), language: open.language }]);
       setName(projectName);
       setProjectId(id);
       localStorage.setItem(PROJECT_KEY, id);
@@ -462,13 +462,13 @@ export default function App() {
       const last = localStorage.getItem(PROJECT_KEY);
       if (last && autosave) {
         // The window starts from the project as it was left. If its file is gone, the first save writes it again.
-        setProjects(list.some((p) => p.id === last) ? list : [...list, { id: last, name, updated: Date.now() }]);
+        setProjects(list.some((p) => p.id === last) ? list : [...list, { id: last, name, updated: Date.now(), language }]);
         setProjectId(last);
       } else if (autosave || list.length === 0) {
         // Nothing to go back to: what is on screen becomes a project of its own.
         const projectName = uniqueName(name, list.map((p) => p.name));
         const id = newProjectId(projectName, list.map((p) => p.id));
-        setProjects([...list, { id, name: projectName, updated: Date.now() }]);
+        setProjects([...list, { id, name: projectName, updated: Date.now(), language }]);
         setName(projectName);
         setProjectId(id);
         localStorage.setItem(PROJECT_KEY, id);

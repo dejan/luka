@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronDown, Code2, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Blocks, BookOpen, Check, ChevronDown, Code2, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
@@ -69,6 +69,12 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           {sorted.map((p) => (
             <DropdownMenuItem key={p.id} onSelect={() => onOpen(p.id)} aria-current={p.id === currentId || undefined}>
               <Check className={cn('size-3.5 shrink-0', p.id !== currentId && 'invisible')} />
+              {/* Blocks or C++: the same icons as the views down the left edge. */}
+              {(p.id === currentId ? language : p.language) === 'cpp' ? (
+                <Code2 className="size-3.5 shrink-0 text-muted-foreground" aria-label="C++" />
+              ) : (
+                <Blocks className="size-3.5 shrink-0 text-muted-foreground" aria-label="Blocks" />
+              )}
               <span className="truncate">{p.id === currentId ? name : p.name}</span>
             </DropdownMenuItem>
           ))}
