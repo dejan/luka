@@ -89,7 +89,7 @@ pub fn check_folder(path: &Path) -> Result<(), String> {
         return Err(format!("\"{}\" is not a full path to a folder.", path.display()));
     }
     fs::create_dir_all(path).map_err(|e| format!("Could not use {}: {e}", path.display()))?;
-    let probe = path.join(".diagrammatic-check");
+    let probe = path.join(".luka-check");
     fs::write(&probe, b"").map_err(|e| format!("Could not write to {}: {e}", path.display()))?;
     let _ = fs::remove_file(&probe);
     Ok(())
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn a_projects_folder_is_a_full_path_that_can_be_written() {
         assert!(check_folder(Path::new("projects")).is_err());
-        let dir = std::env::temp_dir().join(format!("diagrammatic-test-{}", std::process::id())).join("nested");
+        let dir = std::env::temp_dir().join(format!("luka-test-{}", std::process::id())).join("nested");
         assert!(check_folder(&dir).is_ok());
         assert!(dir.is_dir());
         assert!(fs::read_dir(&dir).unwrap().next().is_none(), "the check leaves nothing behind");

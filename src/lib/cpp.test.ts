@@ -44,8 +44,8 @@ describe('parts from C++', () => {
 
 describe('compiler output', () => {
   const output = [
-    '/Users/x/Library/Caches/com.dejan.diagrammatic/sim/sim.ino: In function \'void loop()\':',
-    "/Users/x/Library/Caches/com.dejan.diagrammatic/sim/sim.ino:7:3: error: 'ledd' was not declared in this scope",
+    '/Users/x/Library/Caches/io.github.dejan.luka/sim/sim.ino: In function \'void loop()\':',
+    "/Users/x/Library/Caches/io.github.dejan.luka/sim/sim.ino:7:3: error: 'ledd' was not declared in this scope",
     '   ledd = 1;',
     '   ^~~~',
     'C:\\Users\\x\\sim\\sim.ino:9:10: warning: unused variable \'n\' [-Wunused-variable]',
