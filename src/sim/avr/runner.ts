@@ -46,6 +46,8 @@ const PIN_COUNT = 20;
 const MAX_FRAME_MS = 50;
 /** A pin that has not flipped for this long is steady again. */
 const STEADY_MS = 60;
+/** A change in pitch smaller than this is the pin wobbling, not a new note: a semitone is 6%. */
+const PITCH_WOBBLE = 0.02;
 
 /** Which port and bit each Uno pin is: 0–7 on port D, 8–13 on port B, A0–A5 (14–19) on port C. */
 const PIN_PORT: ['B' | 'C' | 'D', number][] = Array.from({ length: PIN_COUNT }, (_, pin) =>
@@ -206,6 +208,18 @@ export class AvrRunner {
     }
   }
 
+  /**
+   * The pitch a flipping pin plays, kept the same while it only wobbles. The interrupt that flips
+   * the pin for tone() now and then waits for another one (millis, Serial) to finish, so a
+   * single period can come out a few cycles long; high notes would then seem to change pitch
+   * many times a second, and the sound would start again each time.
+   */
+  private steadyPitch(pin: number, hz: number) {
+    const now = this.board.snapshot().tone;
+    if (now && now.pin === pin && Math.abs(hz - now.hz) / now.hz < PITCH_WOBBLE) return now.hz;
+    return Math.round(hz);
+  }
+
   private strobeLcd() {
     const p = this.lcdPins!;
     const bit = (pin: number) => (this.pinHigh(pin) ? 1 : 0);
@@ -252,7 +266,7 @@ export class AvrRunner {
       const duty = Math.max(0, Math.min(1, t.width / t.period));
       this.board.drivePin(pin, 'pwm', Math.round(duty * 255));
       const hz = CLOCK_HZ / t.period;
-      if (!tone && hz >= 20 && hz <= 20000) tone = { pin, hz: Math.round(hz) };
+      if (!tone && hz >= 20 && hz <= 20000) tone = { pin, hz: this.steadyPitch(pin, hz) };
     }
     this.board.driveTone(tone);
 
