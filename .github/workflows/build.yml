@@ -78,6 +78,9 @@ jobs:
       # Bundles arduino-cli, the AVR core and libraries, then compiles every example.
       - run: bun run setup:arduino --target ${{ matrix.target }} --verify
       - run: bun tauri build --target ${{ matrix.target }}
+      # The AppImage is made apart, so linuxdeploy leaves the Arduino tools alone.
+      - if: runner.os == 'Linux'
+        run: bun run build:appimage --target ${{ matrix.target }}
       # On main, installers go straight to the "latest" release. Release assets
       # don't count toward the Actions storage quota; workflow artifacts do.
       - name: Upload to the latest release
