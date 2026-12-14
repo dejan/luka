@@ -23,6 +23,7 @@ import {
   digitalPinX,
   type Hole,
   holeExists,
+  type PartKind,
   holeRef,
   legHoles,
   PADS,
@@ -847,6 +848,29 @@ function disposeTree(root: THREE.Object3D) {
   });
 }
 
+/** One of every kind of part, plain and as a see-through ghost, to compile their shaders ahead of time. */
+function warmParts(): THREE.Object3D[] {
+  const kinds: PartKind[] = ['led', 'resistor', 'button', 'pot', 'ldr', 'tmp36', 'buzzer', 'ir', 'servo', 'lcd'];
+  const at = { c: 10, r: 3 };
+  const groups: THREE.Object3D[] = [];
+  for (const kind of kinds) {
+    const part: CircuitPart = { id: `warm-${kind}`, kind, at, to: { c: 14, r: 3 }, pos: { x: 0, z: -6 }, color: 'red' };
+    for (const ghost of [false, true]) {
+      const { group } = buildPart(part);
+      if (ghost) forEachMaterial(group, (m) => Object.assign(m, { transparent: true, opacity: 0.55, depthWrite: false }));
+      groups.push(group);
+    }
+  }
+  const wire = wireMesh(holePos(at), holePos({ c: 14, r: 5 }), 0x2a7bff);
+  const ghostWire = wireMesh(holePos(at), holePos({ c: 14, r: 5 }), 0x888888);
+  forEachMaterial(ghostWire, (m) => Object.assign(m, { transparent: true, opacity: 0.55, depthWrite: false }));
+  groups.push(wire, ghostWire);
+  return groups;
+}
+
+/** Waits for the browser to get on with other things (paint, input) before going on. */
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 // ── The whole scene ───────────────────────────────────────────────────
 /** Half the height of the camera's view, in cm, at zoom 1. */
 const VIEW_HALF = 10;
@@ -889,6 +913,13 @@ export class SimScene {
   private hoverEnd: string | null = null;
   private hoverDesk: THREE.Vector3 | null = null;
   private marker: THREE.Mesh;
+  /** Nothing is drawn until every shader is ready: compiling one mid-draw holds the whole app up. */
+  private started = false;
+  private disposed = false;
+  /** One of every part, never shown: their materials keep the shaders parts need compiled, so building a circuit never waits on a compile. */
+  private warm = new THREE.Group();
+  /** Settles once the scene has been drawn for the first time. */
+  readonly ready: Promise<void>;
 
   constructor(
     private host: HTMLElement,
@@ -927,6 +958,7 @@ export class SimScene {
     const uno = buildUno();
     this.boardLeds = uno.leds;
     this.scene.add(uno.group, buildBreadboard(), this.circuitGroup, this.overlay);
+    this.warm.add(...warmParts());
 
     this.marker = new THREE.Mesh(
       new THREE.TorusGeometry(0.13, 0.035, 8, 24),
@@ -964,6 +996,25 @@ export class SimScene {
     this.setCircuit(this.circuit);
     this.fitSize();
     this.resetView();
+    this.ready = this.start();
+  }
+
+  /**
+   * Compiles the shaders a piece at a time, letting the app breathe in between, then
+   * starts drawing. Done all at once, in the first draw, it can stall the window for
+   * seconds on some machines.
+   */
+  private async start() {
+    const pieces = [...this.scene.children.filter((o) => o !== this.circuitGroup && o !== this.overlay), ...this.warm.children];
+    for (const piece of pieces) {
+      if (this.disposed) return;
+      await this.renderer.compileAsync(piece, this.camera, this.scene);
+      await nextTask();
+    }
+    if (this.disposed) return;
+    // What was built before the shaders were ready: its parts' shaders are compiled by now.
+    this.started = true;
+    this.fitSize();
     this.loop();
   }
 
@@ -1053,11 +1104,16 @@ export class SimScene {
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();
     this.controls.dispose();
     disposeTree(this.scene);
+    disposeTree(this.warm);
     this.renderer.dispose();
+    // Give the WebGL context back now: the webview only allows a few, and turning 3D
+    // on and off again would otherwise pile them up until old ones are lost.
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 
@@ -1392,6 +1448,7 @@ export class SimScene {
   }
 
   private draw() {
+    if (!this.started) return;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
