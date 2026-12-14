@@ -68,6 +68,21 @@ export type Example = { id: string; name: string; description: string; workspace
 
 export const examples: Example[] = [
   {
+    // What a first start opens: one LED, and a hello on the Serial tab.
+    id: 'hello-world',
+    name: 'Hello World',
+    description: 'Say hello on the Serial tab and blink one LED on pin 13.',
+    workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
+          [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
+        ),
+      },
+    },
+  },
+  {
     id: 'blink',
     name: 'Blink',
     description: 'Make the LED on the board blink on and off.',
@@ -331,5 +346,7 @@ export const examples: Example[] = [
   },
 ];
 
-export const defaultWorkspace = examples[0].workspace;
+/** The program on screen the first time the app starts. */
+export const firstProject = examples[0];
+export const defaultWorkspace = firstProject.workspace;
 export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };

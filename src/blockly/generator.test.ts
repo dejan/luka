@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Blockly, arduinoGenerator, examples } from './index';
+import { Blockly, arduinoGenerator, examples, firstProject } from './index';
 
 function sketchFor(json: object) {
   const ws = new Blockly.Workspace();
@@ -18,6 +18,14 @@ describe('arduino generator', () => {
       expect(code).not.toContain('undefined');
     });
   }
+
+  test('hello world: the first start says hello and blinks one LED', () => {
+    expect(firstProject.name).toBe('Hello World');
+    const code = sketchFor(firstProject.workspace);
+    expect(code).toContain('Serial.begin(9600);');
+    expect(code).toContain('Serial.println("Hello, world!");');
+    expect(code).toContain('digitalWrite(13, HIGH);');
+  });
 
   test('blink', () => {
     const code = sketchFor(examples.find((e) => e.id === 'blink')!.workspace);

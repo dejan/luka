@@ -30,5 +30,5 @@ if (!Blockly.ContextMenuRegistry.registry.getItem('blockHelpPopup')) {
 export { Blockly, arduinoGenerator };
 export { toolbox } from './toolbox';
 export { blockHelp, onBlockHelp, type BlockHelp, type HelpRequest } from './help';
-export { examples, defaultWorkspace, emptyWorkspace } from './examples';
+export { examples, firstProject, defaultWorkspace, emptyWorkspace } from './examples';
 export { lightTheme, darkTheme } from './theme';
