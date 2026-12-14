@@ -30,3 +30,4 @@ serialport = "4"
 dunce = "1"
 tokio = { version = "1", features = ["time"] }
 tiny_http = "0.12"
+tauri-plugin-snap-layout = "1.0.9"

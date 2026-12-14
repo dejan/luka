@@ -1307,8 +1307,9 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* Windows: no title bar, so its buttons end this bar, just right of the switches. */}
-          {isWindowsDesktop && <WindowControls />}
+          {/* Windows: no title bar, so its buttons end this bar. Only one set is on the page at a
+              time (Settings has its own in the top bar), so the snap plugin finds the right one. */}
+          {isWindowsDesktop && view !== 'settings' && <WindowControls />}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
