@@ -107,14 +107,20 @@ function matches(text: string, words: string[]) {
 /**
  * The Variables section: "set", "change" and one block per variable. No "Create
  * variable…" button: a new variable is made from the name dropdown on these blocks
- * (see variables.ts). With no variables yet, "set" and "change" show the default name.
+ * (see variables.ts). With no variables yet, the blocks show one called "count",
+ * made when a block is dragged out.
  */
 function variableItems(workspace: Blockly.WorkspaceSvg): Item[] {
+  const hint: Item[] = [
+    { kind: 'label', text: 'A variable remembers a number, like a score.', 'web-class': 'sidebarHint' },
+  ];
   const items = (Blockly.Variables.flyoutCategory(workspace) as unknown as Item[]).filter((it) => it.kind !== 'button');
-  if (items.length > 0) return items;
+  if (items.length > 0) return [...hint, ...items];
   return [
+    ...hint,
     { kind: 'block', type: 'variables_set' },
     { kind: 'block', type: 'math_change', inputs: { DELTA: { shadow: { type: 'math_number', fields: { NUM: 1 } } } } },
+    { kind: 'block', type: 'variables_get' },
   ] as unknown as Item[];
 }
 

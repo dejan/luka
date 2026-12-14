@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 /**
  * The app's own prompt / confirm / alert box. Blockly asks with the browser's
  * window.prompt by default, which in the desktop app is a bare white box with
- * no styling. Blockly's questions (new variable, rename, delete) come here instead.
+ * no styling. Blockly's questions (such as "delete this variable?") come here instead.
+ * Variables are named on the block itself: see blockly/variables.ts.
  */
 
 type Ask = {
@@ -32,30 +33,10 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-/** Blockly's own wording, turned into a title and a line that explains it. */
-function describePrompt(message: string): Pick<Ask, 'title' | 'hint' | 'placeholder' | 'okLabel'> {
-  const Msg = Blockly.Msg;
-  if (message === Msg.NEW_VARIABLE_TITLE)
-    return {
-      title: 'New variable',
-      hint: 'A variable is a named box that remembers a number, like a score or a counter. Give it a short name, then use the "set" and "change" blocks to put numbers in it.',
-      placeholder: 'e.g. score',
-      okLabel: 'Create',
-    };
-  const rename = Msg.RENAME_VARIABLE_TITLE?.split('%1');
-  if (rename && rename.length === 2 && message.startsWith(rename[0]) && message.endsWith(rename[1]))
-    return {
-      title: 'Rename variable',
-      hint: `Every block that uses "${message.slice(rename[0].length, message.length - rename[1].length)}" will use the new name.`,
-      okLabel: 'Rename',
-    };
-  return { title: message.replace(/:\s*$/, '') };
-}
-
 /** Send Blockly's questions to the dialog below. Call once at start-up. */
 export function registerBlocklyDialogs() {
   Blockly.dialog.setPrompt((message, defaultValue, callback) =>
-    show({ kind: 'prompt', ...describePrompt(message), defaultValue, done: (v) => callback(v as string | null) }),
+    show({ kind: 'prompt', title: message.replace(/:\s*$/, ''), defaultValue, done: (v) => callback(v as string | null) }),
   );
   Blockly.dialog.setConfirm((message, callback) =>
     show({ kind: 'confirm', title: message, okLabel: 'OK', done: (v) => callback(v === true) }),
