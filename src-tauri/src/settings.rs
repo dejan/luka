@@ -1,5 +1,5 @@
-//! The app's own settings: where projects are kept and whether AI agents may
-//! drive the app. They live in `<app data>/settings.json`, are read once at
+//! The app's own settings: where projects are kept, whether AI agents may
+//! drive the app, and which project was open last. They live in `<app data>/settings.json`, are read once at
 //! the start and written whenever one changes. The Settings page shows them.
 
 use crate::mcp::McpState;
@@ -18,11 +18,13 @@ pub struct Saved {
     pub projects_dir: Option<String>,
     /// AI agents such as Claude may drive the app over MCP.
     pub mcp_enabled: bool,
+    /// The project that was open when the app was last used, so it opens again.
+    pub last_project: Option<String>,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { projects_dir: None, mcp_enabled: true }
+        Saved { projects_dir: None, mcp_enabled: true, last_project: None }
     }
 }
 
@@ -108,6 +110,8 @@ pub struct Settings {
     /// This program's own path: what a stdio MCP client runs with `--mcp`.
     mcp_command: String,
     version: String,
+    /// The project that was open last. None before any was.
+    last_project: Option<String>,
 }
 
 fn describe(app: &AppHandle) -> Result<Settings, String> {
@@ -124,6 +128,7 @@ fn describe(app: &AppHandle) -> Result<Settings, String> {
         mcp_url: format!("http://127.0.0.1:{}/mcp", crate::mcp::port()),
         mcp_command: crate::mcp::program_path().map(|p| p.display().to_string()).unwrap_or_default(),
         version: env!("CARGO_PKG_VERSION").to_string(),
+        last_project: saved.last_project,
     })
 }
 
@@ -157,6 +162,16 @@ pub fn set_mcp_enabled(app: AppHandle, enabled: bool) -> Result<Settings, String
     describe(&app)
 }
 
+/// Remembers the project on screen, so the next start opens it again.
+#[tauri::command]
+pub fn set_last_project(app: AppHandle, id: String) -> Result<(), String> {
+    let unchanged = app.state::<SettingsState>().0.lock().unwrap().last_project.as_deref() == Some(id.as_str());
+    if unchanged {
+        return Ok(());
+    }
+    update(&app, |s| s.last_project = Some(id))
+}
+
 /// Opens the projects folder in Finder, Explorer or the desktop's file manager.
 #[tauri::command]
 pub fn show_projects_folder(app: AppHandle) -> Result<(), String> {
@@ -182,18 +197,19 @@ mod tests {
 
     #[test]
     fn missing_keys_are_defaults() {
-        assert_eq!(parse("{}"), Saved { projects_dir: None, mcp_enabled: true });
+        assert_eq!(parse("{}"), Saved::default());
         assert_eq!(parse("not json"), Saved::default());
-        assert_eq!(parse(r#"{"mcpEnabled":false}"#), Saved { projects_dir: None, mcp_enabled: false });
+        assert_eq!(parse(r#"{"mcpEnabled":false}"#), Saved { mcp_enabled: false, ..Saved::default() });
         assert_eq!(
             parse(r#"{"projectsDir":"/home/kid/Arduino","somethingNewer":1}"#),
-            Saved { projects_dir: Some("/home/kid/Arduino".into()), mcp_enabled: true }
+            Saved { projects_dir: Some("/home/kid/Arduino".into()), ..Saved::default() }
         );
+        assert_eq!(parse(r#"{"lastProject":"blink"}"#), Saved { last_project: Some("blink".into()), ..Saved::default() });
     }
 
     #[test]
     fn written_settings_read_back() {
-        let saved = Saved { projects_dir: Some("/tmp/projects".into()), mcp_enabled: false };
+        let saved = Saved { projects_dir: Some("/tmp/projects".into()), mcp_enabled: false, last_project: Some("blink".into()) };
         assert_eq!(parse(&serde_json::to_string_pretty(&saved).unwrap()), saved);
     }
 

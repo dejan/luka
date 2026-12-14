@@ -62,7 +62,7 @@ import { explainFailure } from '@/lib/messages';
 import { type Diagnostic, firstError, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
-import { setProjectsDir, showProjectsFolder } from '@/lib/settings';
+import { getSettings, setLastProject, setProjectsDir, showProjectsFolder } from '@/lib/settings';
 import { appMenu, shortPort } from '@/lib/appMenu';
 import { useNativeMenu } from '@/lib/nativeMenu';
 import { SimBoard } from '@/sim/board';
@@ -97,6 +97,15 @@ const OFF = 'text-muted-foreground/50 hover:text-muted-foreground';
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
 const isMacDesktop = isDesktop && navigator.userAgent.includes('Mac');
 
+
+/**
+ * Remembers which project is on screen. The desktop app keeps it in its settings file
+ * too: the window's own storage can be lost, and `bun tauri dev` has storage of its own.
+ */
+function rememberProject(id: string) {
+  localStorage.setItem(PROJECT_KEY, id);
+  if (isDesktop) setLastProject(id).catch(() => {});
+}
 
 function loadAutosave() {
   try {
@@ -329,7 +338,7 @@ export default function App() {
     setBoard(fqbn);
     setProjectId(id);
     setRenaming(false);
-    localStorage.setItem(PROJECT_KEY, id);
+    rememberProject(id);
   }
 
   async function openProject(id: string) {
@@ -482,7 +491,7 @@ export default function App() {
       setProjects([...list, { id, name: projectName, updated: Date.now(), language: open.language }]);
       setName(projectName);
       setProjectId(id);
-      localStorage.setItem(PROJECT_KEY, id);
+      rememberProject(id);
     }
     return settings;
   }
@@ -497,12 +506,19 @@ export default function App() {
       } catch (e) {
         setStatus({ kind: 'error', message: `Could not read the projects folder: ${e instanceof Error ? e.message : e}` });
       }
+      const here = localStorage.getItem(PROJECT_KEY);
+      const saved = isDesktop ? await getSettings().then((s) => s.lastProject, () => null) : null;
       if (cancelled) return;
-      const last = localStorage.getItem(PROJECT_KEY);
-      if (last && autosave) {
+      const last = saved ?? here;
+      if (last && autosave && last === here) {
         // The window starts from the project as it was left. If its file is gone, the first save writes it again.
         setProjects(list.some((p) => p.id === last) ? list : [...list, { id: last, name, updated: Date.now(), language }]);
         setProjectId(last);
+        rememberProject(last);
+      } else if (last && list.some((p) => p.id === last)) {
+        // The window forgot what it had on screen, but the app remembers: open that project from its file.
+        setProjects(list);
+        await openProject(last);
       } else if (autosave || list.length === 0) {
         // Nothing to go back to: what is on screen becomes a project of its own.
         const projectName = uniqueName(name, list.map((p) => p.name));
@@ -510,7 +526,7 @@ export default function App() {
         setProjects([...list, { id, name: projectName, updated: Date.now(), language }]);
         setName(projectName);
         setProjectId(id);
-        localStorage.setItem(PROJECT_KEY, id);
+        rememberProject(id);
         // A first start shows the starter program: its circuit comes ready-made, like an example's.
         if (!autosave) wireForMe();
       } else {
