@@ -427,6 +427,8 @@ type Built = {
   group: THREE.Group;
   pads?: Record<string, THREE.Vector3>;
   update?: (s: SimSnapshot, t: number) => void;
+  /** An LED's light on its surroundings: where it shines from, its colour and how bright (0–1) it is now. */
+  glow?: { at: THREE.Vector3; color: number; level: { v: number } };
 };
 
 function buildLed(part: CircuitPart): Built {
@@ -448,20 +450,19 @@ function buildLed(part: CircuitPart): Built {
   // the + leg is the long one, with a little kink
   g.add(bentLeg(plus, new THREE.Vector3(center.x + (plus.x - center.x) * 0.4, top, center.z + (plus.z - center.z) * 0.4)));
   g.add(bentLeg(minus, new THREE.Vector3(center.x + (minus.x - center.x) * 0.4, top, center.z + (minus.z - center.z) * 0.4)));
-  const glow = new THREE.PointLight(color, 0, 4, 2);
-  glow.position.set(center.x, BB_H + 1.3, center.z);
+  // Its light comes from the scene's fixed set of LED lights (see LED_LIGHTS), not a light of its own.
   const halo = glowSprite(color);
   halo.position.set(center.x, BB_H + 1.05, center.z);
-  g.add(body, glow, halo);
+  g.add(body, halo);
   const level = { v: 0 };
   return {
     group: g,
+    glow: { at: new THREE.Vector3(center.x, BB_H + 1.3, center.z), color, level },
     update: (s) => {
       const target = s.electrics.led.get(part.id) ?? 0;
       level.v += (target - level.v) * 0.5;
       lens.emissiveIntensity = level.v * 2.2;
       lens.opacity = 0.7 + level.v * 0.3;
-      glow.intensity = level.v * 2.5;
       (halo.material as THREE.SpriteMaterial).opacity = level.v * 0.9;
     },
   };
@@ -872,6 +873,15 @@ function warmParts(): THREE.Object3D[] {
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 // ── The whole scene ───────────────────────────────────────────────────
+/**
+ * How many LEDs light up what's around them. three.js builds every lit shader for a set
+ * number of lights, so a light per LED meant that opening a project with another number of
+ * LEDs (or adding one) recompiled every shader in the scene and froze the app for seconds.
+ * The scene has this many lights from the start instead, and the LEDs borrow them; any
+ * LEDs past these still glow, they just don't light up their neighbours.
+ */
+const LED_LIGHTS = 8;
+
 /** Half the height of the camera's view, in cm, at zoom 1. */
 const VIEW_HALF = 10;
 /** The camera looks along this: the classic isometric corner. The Uno ends up top left, the breadboard runs to the bottom right. */
@@ -913,6 +923,7 @@ export class SimScene {
   private hoverEnd: string | null = null;
   private hoverDesk: THREE.Vector3 | null = null;
   private marker: THREE.Mesh;
+  private ledLights: THREE.PointLight[] = [];
   /** Nothing is drawn until every shader is ready: compiling one mid-draw holds the whole app up. */
   private started = false;
   /** On screen: hidden, the scene stops drawing. */
@@ -948,6 +959,12 @@ export class SimScene {
 
     // The desk is unlit, so it comes out exactly the sky's colour whatever the
     // lights do. Shadows fall on a see-through plane just above it.
+    for (let i = 0; i < LED_LIGHTS; i++) {
+      const light = new THREE.PointLight(0xffffff, 0, 4, 2);
+      this.ledLights.push(light);
+      this.scene.add(light);
+    }
+
     this.desk = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshBasicMaterial({ toneMapped: false }));
     this.desk.rotation.x = -Math.PI / 2;
     this.desk.position.y = -0.002;
@@ -1152,6 +1169,8 @@ export class SimScene {
     this.updates = [];
     this.pads.clear();
     const draft = this.drag?.kind === 'move' && this.drag.moved ? this.drag.moved : null;
+    let lit = 0;
+    for (const l of this.ledLights) l.intensity = 0;
     for (const original of this.circuit.parts) {
       const part = draft && draft.id === original.id ? draft : original;
       const built = buildPart(part);
@@ -1167,6 +1186,14 @@ export class SimScene {
       }
       this.circuitGroup.add(built.group);
       if (built.update) this.updates.push(built.update);
+      const light = built.glow && this.ledLights[lit++];
+      if (built.glow && light) {
+        const { at, color, level } = built.glow;
+        light.position.copy(at);
+        light.color.set(color);
+        // After the LED's own update, which works out its level.
+        this.updates.push(() => (light.intensity = level.v * 2.5));
+      }
       for (const [name, at] of Object.entries(built.pads ?? {})) this.pads.set(padRef(part.id, name), at);
     }
     this.circuit.wires.forEach((w, i) => {
