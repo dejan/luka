@@ -99,7 +99,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         </DropdownMenuItem>
         {language === 'blocks' && (
           <DropdownMenuItem onSelect={onOpenAsCpp}>
-            <Code2 className="size-3.5 shrink-0" /> Open as C++
+            <Code2 className="size-3.5 shrink-0" /> Clone as C++ project
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

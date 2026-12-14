@@ -28,7 +28,7 @@ export function CodePanel({ code, onOpenAsCpp }: Props) {
         {onOpenAsCpp && (
           <Button variant="ghost" size="sm" onClick={onOpenAsCpp} title="Copies this code into a new C++ project that you can change by hand. This blocks project stays as it is.">
             <Code2 />
-            Open as C++
+            Clone as C++ project
           </Button>
         )}
         <Button variant="ghost" size="sm" onClick={copy}>

@@ -5,7 +5,7 @@ blocks together, see the Arduino C++ they make, and upload to the board over USB
 It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
-- **Blocks or C++**: a project starts with blocks. "Open as C++" in the project
+- **Blocks or C++**: a project starts with blocks. "Clone as C++ project" in the project
   list copies the code the blocks make, and the circuit, into a new C++ project
   to carry on by hand. That goes one way: C++ can't be turned back into blocks.
   A C++ project has an editor in place of the blocks, with colours, completions

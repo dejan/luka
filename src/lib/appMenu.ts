@@ -123,7 +123,7 @@ export function appMenu(s: MenuState, a: MenuActions): MenuBar {
           items: s.examples.map((ex) => item(`example:${ex.id}`, ex.name, () => a.newFromExample(ex.id))),
         },
         item('clone', 'Clone this project', a.cloneProject),
-        ...(blocks ? [item('cpp', 'Open as C++', a.openAsCpp)] : []),
+        ...(blocks ? [item('cpp', 'Clone as C++ project', a.openAsCpp)] : []),
         sep,
         {
           kind: 'submenu',

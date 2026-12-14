@@ -50,7 +50,7 @@ describe('the menu bar', () => {
       'New blank project',
       'New from an example',
       'Clone this project',
-      'Open as C++',
+      'Clone as C++ project',
       '-',
       'Open project',
       '-',
@@ -67,9 +67,9 @@ describe('the menu bar', () => {
     ]);
   });
 
-  test('a C++ project has no blocks, nor Open as C++', () => {
+  test('a C++ project has no blocks, nor Clone as C++ project', () => {
     const bar = appMenu({ ...state, language: 'cpp', shown: 'code' }, actions());
-    expect(texts(menu(bar, 'Project'))).not.toContain('Open as C++');
+    expect(texts(menu(bar, 'Project'))).not.toContain('Clone as C++ project');
     const view = texts(menu(bar, 'View'));
     expect(view).not.toContain('Blocks');
     expect(view).not.toContain('Zoom in');
