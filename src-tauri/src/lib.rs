@@ -23,6 +23,12 @@ pub fn run() {
         .manage(serial::SerialState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
+            // Windows: no title bar. The app draws minimise, maximise and close at the right end
+            // of its own top bar (WindowControls.tsx); the window keeps its shadow and resize edges.
+            #[cfg(target_os = "windows")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_decorations(false)?;
+            }
             let saved = settings::load(app.handle());
             let state = app.state::<Arc<mcp::McpState>>().inner().clone();
             state.enabled.store(saved.mcp_enabled, std::sync::atomic::Ordering::SeqCst);
