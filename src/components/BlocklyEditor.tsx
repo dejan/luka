@@ -33,6 +33,9 @@ export type BlocklyEditorHandle = {
   load: (json: object) => void;
   save: () => object;
   workspace: () => Blockly.WorkspaceSvg | null;
+  /** As the zoom buttons in the corner do. */
+  zoom: (step: 1 | -1) => void;
+  fit: () => void;
 };
 
 type Props = {
@@ -144,6 +147,8 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     },
     save: () => (ws.current ? Blockly.serialization.workspaces.save(ws.current) : {}),
     workspace: () => ws.current,
+    zoom: (step) => ws.current?.zoomCenter(step),
+    fit: () => ws.current && fitBlocks(ws.current),
   }));
 
   useEffect(() => {

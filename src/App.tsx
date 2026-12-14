@@ -49,6 +49,7 @@ import {
   isDesktop,
   listPorts,
   measureSketch,
+  openUrl,
   type Port,
   serialClose,
   serialOpen,
@@ -61,7 +62,9 @@ import { explainFailure } from '@/lib/messages';
 import { type Diagnostic, firstError, fromBlocksHeader, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
-import { setProjectsDir } from '@/lib/settings';
+import { setProjectsDir, showProjectsFolder } from '@/lib/settings';
+import { appMenu, shortPort } from '@/lib/appMenu';
+import { useNativeMenu } from '@/lib/nativeMenu';
 import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { AvrRunner } from '@/sim/avr/runner';
@@ -369,6 +372,20 @@ export default function App() {
     // Without the line that says the code can't be changed: now it can.
     const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws).replace(/^\/\/ Read-only: .*\n+/, '');
     createProject(name, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
+  }
+
+  /** An empty blocks project, with its name ready to be typed over. */
+  function newBlankProject() {
+    createProject('My project', { language: 'blocks', workspace: emptyWorkspace });
+    setRenaming(true);
+  }
+
+  function newFromExample(id: string) {
+    const ex = examples.find((e) => e.id === id);
+    if (!ex) return;
+    // An example comes with its circuit built on the virtual Arduino, so it runs as it is.
+    createProject(ex.name, { language: 'blocks', workspace: ex.workspace });
+    wireForMe();
   }
 
   /** A copy of the open project, blocks and circuit, under a new name; the copy is what's open after. */
@@ -944,6 +961,79 @@ export default function App() {
   // background, only while the Board tab is showing its memory.
   const liveMemory = useMemoryUse(code, BOARDS[0].fqbn, isDesktop && virtual && tab === 'board');
 
+  /** Picks a board on USB from the device picker or the menu bar (null: no port, waiting for its cable). */
+  function choosePort(address: string | null) {
+    chooseVirtual(false);
+    if (!address) return;
+    setPort(address);
+    const likely = likelyBoard(ports.find((p) => p.address === address), remembered);
+    if (boardAuto && likely) setBoard(likely);
+  }
+
+  // The macOS menu bar: the same things the window has, in the same words (src/lib/appMenu.ts).
+  useNativeMenu(
+    appMenu(
+      {
+        appName: 'Diagrammatic',
+        shown,
+        language,
+        projects: projects.map((p) => (p.id === projectId ? { ...p, name, language } : p)),
+        currentId: projectId,
+        examples,
+        virtual,
+        ports: ports.map((p) => ({ address: p.address, name: portName(p) })),
+        port,
+        busy,
+        power,
+        sound: simSound,
+        tabs: showMessages
+          ? [
+              ...(virtual ? [{ id: 'parts', label: 'Parts' }] : []),
+              ...(virtual && simEditor.hasControls ? [{ id: 'controls', label: 'Controls' }] : []),
+              { id: 'board', label: 'Board' },
+              { id: 'serial', label: 'Serial' },
+            ]
+          : [],
+        tab,
+        mode3d: simEditor.mode3d,
+        dark,
+        canAssemble: blockParts.length > 0,
+        hasCircuit: circuit.parts.length + circuit.wires.length > 0,
+      },
+      {
+        showSettings: () => setView('settings'),
+        newProject: newBlankProject,
+        newFromExample,
+        cloneProject: duplicateProject,
+        openProject: (id) => void openProject(id),
+        openAsCpp,
+        rename: () => setRenaming(true),
+        deleteProject: () => void deleteProject(),
+        showProjectsFolder: () => void showProjectsFolder().catch((e) => setStatus({ kind: 'error', message: String(e) })),
+        show: setView,
+        zoomBlocks: (step) => editor.current?.zoom(step),
+        fitBlocks: () => editor.current?.fit(),
+        fitBoard: () => simEditor.view.current?.fit(),
+        set3d: simEditor.setMode3d,
+        setDark: (on) => on !== dark && toggleTheme(),
+        chooseVirtual: () => chooseVirtual(true),
+        choosePort,
+        lookForBoards: () => void refreshPorts(),
+        upload: () => void runRef.current(),
+        setPower: powerVirtual,
+        setSound: setSimSound,
+        showTab: (id) => {
+          if (view === 'settings') setView(language === 'cpp' ? 'code' : 'blocks');
+          setBottomTab(id as typeof bottomTab);
+        },
+        assemble: () => void simEditor.wireForMe(),
+        clearBoard: () => void simEditor.clearAll(),
+        arduinoReference: () => void openUrl('https://docs.arduino.cc/language-reference/'),
+      },
+    ),
+    isMacDesktop,
+  );
+
   const bottomTabs = (
     <PanelTabs
       value={tab}
@@ -1003,12 +1093,7 @@ export default function App() {
                     <MenuChoice
                       key={p.address}
                       checked={!virtual && p.address === port}
-                      onSelect={() => {
-                        chooseVirtual(false);
-                        setPort(p.address);
-                        const likely = likelyBoard(p, remembered);
-                        if (boardAuto && likely) setBoard(likely);
-                      }}
+                      onSelect={() => choosePort(p.address)}
                     >
                       {portName(p)} <span className="text-muted-foreground">· {shortPort(p.address)}</span>
                     </MenuChoice>
@@ -1060,18 +1145,9 @@ export default function App() {
               setRenaming={setRenaming}
               onOpen={openProject}
               language={language}
-              onNew={() => {
-                createProject('My project', { language: 'blocks', workspace: emptyWorkspace });
-                setRenaming(true);
-              }}
+              onNew={newBlankProject}
               onOpenAsCpp={openAsCpp}
-              onExample={(id) => {
-                const ex = examples.find((e) => e.id === id);
-                if (!ex) return;
-                // An example comes with its circuit built on the virtual Arduino, so it runs as it is.
-                createProject(ex.name, { language: 'blocks', workspace: ex.workspace });
-                wireForMe();
-              }}
+              onExample={newFromExample}
               onRename={renameProject}
               onDuplicate={duplicateProject}
               onDelete={deleteProject}
@@ -1338,9 +1414,4 @@ function MenuChoice({
       <span className="truncate">{children}</span>
     </DropdownMenuItem>
   );
-}
-
-/** "/dev/cu.usbmodem14101" → "usbmodem14101"; "COM3" stays "COM3". */
-function shortPort(address: string) {
-  return address.replace(/^\/dev\/(cu\.|tty\.?)?/, '');
 }
