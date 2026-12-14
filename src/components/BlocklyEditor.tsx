@@ -12,6 +12,7 @@ import {
   SIDEBAR_TOOLBAR,
   SidebarFlyout,
 } from '@/blockly/sidebar';
+import { BlockHelpPopup } from '@/components/BlockHelpPopup';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { alertDialog, confirmDialog } from '@/lib/backend';
 import { cn } from '@/lib/utils';
@@ -308,6 +309,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           <LocateFixed />
         </ZoomButton>
       </div>
+      <BlockHelpPopup />
     </>
   );
 });
