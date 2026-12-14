@@ -14,7 +14,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         // The window opens where it was left, at the size it was left. Only those: the
-        // title bar's look and whether the window shows stay as tauri.conf.json has them.
+        // title bar's look stays as tauri.conf.json has it. The window starts hidden and is
+        // shown in setup, once it has been moved, so it doesn't appear elsewhere and jump.
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN)
@@ -28,6 +29,10 @@ pub fn run() {
             state.enabled.store(saved.mcp_enabled, std::sync::atomic::Ordering::SeqCst);
             app.manage(settings::SettingsState(std::sync::Mutex::new(saved)));
             mcp::start(app.handle().clone(), state);
+            // The window plugin has put it back where it was left by now: show it there.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
