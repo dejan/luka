@@ -247,13 +247,13 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
   }, [query, collapsed, varsVersion, fontVersion]);
 
-  // The sidebar's own toolbar, above the blocks: one flat row with the expand all /
-  // collapse all button and then the search field. The button's icon sits right
-  // above the sections' icons; the bottom edge is the only line between the row
+  // The sidebar's own toolbar, below the blocks: one flat row with the expand all /
+  // collapse all button and then the search field. The button's icon lines up
+  // with the sections' icons; the top edge is the only line between the row
   // and the blocks.
   const toolbar = (
     <div
-      className="absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-b-ring has-[input:focus]:text-foreground"
+      className="absolute bottom-0 left-0 z-20 flex items-center gap-0.5 border-t bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-t-ring has-[input:focus]:text-foreground"
       style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING - TOGGLE_INSET }}
     >
       <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
