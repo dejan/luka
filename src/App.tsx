@@ -1307,34 +1307,8 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs while
-              it's on) at the end, before the window's buttons on Windows. On is the usual text colour, off a faint one. */}
-          {virtual && (
-            <>
-              <IconButton
-                label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
-                side="bottom"
-                aria-label={simSound ? 'Mute' : 'Sound on'}
-                className={cn('size-7', simSound ? 'text-foreground' : OFF)}
-                onClick={() => setSimSound(!simSound)}
-              >
-                {simSound ? <Volume2 /> : <VolumeX />}
-              </IconButton>
-              <IconButton
-                label={power ? 'Switch off' : 'Switch on'}
-                side="bottom"
-                role="switch"
-                aria-checked={power}
-                aria-label="Power"
-                className={cn('size-7', power ? 'text-foreground' : OFF)}
-                onClick={() => powerVirtual(!power)}
-              >
-                {power ? <Power /> : <PowerOff />}
-              </IconButton>
-            </>
-          )}
           {/* Windows: no title bar, so its buttons end this bar, just right of the switches. */}
-          {isWindowsDesktop && <WindowControls className={virtual ? 'ml-1' : undefined} />}
+          {isWindowsDesktop && <WindowControls />}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
@@ -1366,6 +1340,30 @@ export default function App() {
                 {bottomTabs}
                 <div className="flex-1" />
                 {tab === 'parts' && <PartsActions ed={simEditor} />}
+                {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs
+                    while it's on). On is the usual text colour, off a faint one. */}
+                {tab === 'board' && virtual && (
+                  <>
+                    <IconButton
+                      label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
+                      aria-label={simSound ? 'Mute' : 'Sound on'}
+                      className={cn('size-7', simSound ? 'text-foreground' : OFF)}
+                      onClick={() => setSimSound(!simSound)}
+                    >
+                      {simSound ? <Volume2 /> : <VolumeX />}
+                    </IconButton>
+                    <IconButton
+                      label={power ? 'Switch off' : 'Switch on'}
+                      role="switch"
+                      aria-checked={power}
+                      aria-label="Power"
+                      className={cn('size-7', power ? 'text-foreground' : OFF)}
+                      onClick={() => powerVirtual(!power)}
+                    >
+                      {power ? <Power /> : <PowerOff />}
+                    </IconButton>
+                  </>
+                )}
               </PanelBar>
               <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
                 {tab === 'parts' ? (
