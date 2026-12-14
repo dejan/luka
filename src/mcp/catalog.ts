@@ -3,7 +3,7 @@
  * shape, its fields and inputs, and a ready-to-use JSON example. Built by
  * making each block off-screen, so it always matches what the app really has.
  */
-import { Blockly, toolbox } from '@/blockly';
+import { Blockly, blockHelp, toolbox, type BlockHelp } from '@/blockly';
 
 type ToolboxItem = { kind: string; type?: string; inputs?: object; fields?: object; extraState?: object };
 type Category = { kind: string; name: string; contents?: ToolboxItem[]; custom?: string };
@@ -14,6 +14,8 @@ export type BlockInfo = {
   /** What the block says, with its default field values. */
   text: string;
   tooltip?: string;
+  /** What the block is for and how to use it: the same text as its Help popup. */
+  help?: BlockHelp;
   /** statement: stacks with others; value: plugs into an input; hat: a top-level program block. */
   shape: 'hat' | 'statement' | 'value';
   /** For value blocks: what they give (Number, Boolean, String), if the block says. */
@@ -86,6 +88,7 @@ export function blockCatalog(): BlockInfo[] {
           category: category.name,
           text: block.toString().replace(/\s+/g, ' ').trim(),
           ...(typeof tooltip === 'string' && tooltip ? { tooltip } : {}),
+          ...(blockHelp(block.type) ? { help: blockHelp(block.type) } : {}),
           shape: block.outputConnection ? 'value' : block.previousConnection ? 'statement' : 'hat',
           ...(block.outputConnection ? { output: block.outputConnection.getCheck() } : {}),
           fields,
