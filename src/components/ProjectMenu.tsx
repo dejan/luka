@@ -82,6 +82,11 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
         <DropdownMenuItem onSelect={onDuplicate}>
           <Copy className="size-3.5 shrink-0" /> Clone this project
         </DropdownMenuItem>
+        {language === 'blocks' && (
+          <DropdownMenuItem onSelect={onOpenAsCpp}>
+            <Code2 className="size-3.5 shrink-0" /> Open as C++
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <BookOpen className="size-3.5 shrink-0" /> New from an example
@@ -98,11 +103,6 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
-        {language === 'blocks' && (
-          <DropdownMenuItem onSelect={onOpenAsCpp}>
-            <Code2 className="size-3.5 shrink-0" /> Open as C++
-          </DropdownMenuItem>
-        )}
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <Pencil className="size-3.5 shrink-0" /> Rename
         </DropdownMenuItem>
