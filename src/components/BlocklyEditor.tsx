@@ -247,19 +247,16 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
   }, [query, collapsed, varsVersion, fontVersion]);
 
-  // The sidebar's own toolbar, below the blocks: one flat row with the expand all /
-  // collapse all button and then the search field. The button's icon lines up
-  // with the sections' icons; the top edge is the only line between the row
-  // and the blocks.
+  // The sidebar's own toolbar, above the blocks: one flat row with the search
+  // field and, on the right, the expand all / collapse all button. The search
+  // icon starts where the sections' icons do and its text where their names and
+  // blocks do; its bottom edge is the only line between it and the blocks.
   const toolbar = (
     <div
-      className="absolute bottom-0 left-0 z-20 flex items-center gap-0.5 border-t bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:border-t-ring has-[input:focus]:text-foreground"
-      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING - TOGGLE_INSET }}
+      className="absolute top-0 left-0 z-20 flex items-center gap-0.5 border-b bg-background pr-1.5 text-muted-foreground transition-colors has-[input:focus]:text-foreground"
+      style={{ width: sidebarWidth, height: SIDEBAR_TOOLBAR, paddingLeft: SIDEBAR_PADDING }}
     >
-      <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
-        {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
-      </SidebarButton>
-      <label className="flex h-full min-w-0 flex-1 cursor-text items-center pl-1" style={{ gap: SIDEBAR_INDENT - 14 }}>
+      <label className="flex h-full min-w-0 flex-1 cursor-text items-center" style={{ gap: SIDEBAR_INDENT - 14 }}>
         <Search className="size-3.5 shrink-0 transition-colors" />
         <input
           ref={search}
@@ -276,6 +273,9 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           <X />
         </SidebarButton>
       )}
+      <SidebarButton label={allCollapsed ? 'Expand all' : 'Collapse all'} onClick={toggleAll} disabled={!!query}>
+        {allCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+      </SidebarButton>
     </div>
   );
 
@@ -313,12 +313,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     </>
   );
 });
-
-/**
- * A sidebar button is 28 pixels wide around a 16 pixel icon, so it starts this
- * far left of the sections' icons for its own icon to line up with theirs.
- */
-const TOGGLE_INSET = (28 - 16) / 2;
 
 function SidebarButton({
   label,
