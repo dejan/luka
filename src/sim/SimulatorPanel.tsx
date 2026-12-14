@@ -199,27 +199,34 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 
 export function SimulatorView({ ed, dark }: ViewProps) {
   const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending, mode3d, setMode3d } = ed;
+  const [made3d, setMade3d] = useState(mode3d);
+  useEffect(() => {
+    if (mode3d) setMade3d(true);
+  }, [mode3d]);
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       {/* Double-clicking the empty desk brings the whole board back into view. */}
       <div className="relative min-h-0 flex-1 overflow-hidden" data-testid="sim-view" onDoubleClick={() => !hover && view.current?.fit()}>
-        {mode3d ? (
-          <Suspense fallback={<Loading label="Loading 3D…" className="bg-canvas" />}>
-          <View3D
-            ref={view}
-            board={board}
-            snap={snap}
-            circuit={circuit}
-            dark={dark}
-            tool={tool}
-            selected={selected}
-            onChange={setCircuit}
-            onSelect={setSelected}
-            onHover={setHover}
-            onPending={setPending}
-          />
+        {/* Once 3D has been shown it stays, hidden under the 2D view, so turning it back on is instant. */}
+        {(mode3d || made3d) && (
+          <Suspense fallback={mode3d ? <Loading label="Loading 3D…" className="bg-canvas" /> : null}>
+            <View3D
+              ref={mode3d ? view : undefined}
+              active={mode3d}
+              board={board}
+              snap={snap}
+              circuit={circuit}
+              dark={dark}
+              tool={tool}
+              selected={selected}
+              onChange={setCircuit}
+              onSelect={setSelected}
+              onHover={setHover}
+              onPending={setPending}
+            />
           </Suspense>
-        ) : (
+        )}
+        {!mode3d && (
           <Board2D
             ref={view}
             board={board}
