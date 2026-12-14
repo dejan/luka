@@ -90,14 +90,10 @@ const BOARD_AUTO_KEY = 'diagrammatic.board.auto';
 const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 /** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
 const DEVICE_SPLIT = 0.8;
-/** The ribbon down the left edge (w-11) and the line between the canvas and the device panel. */
+/** The ribbon down the left edge (w-11): the device panel starts as wide as it and the block list together. */
 const RIBBON = 44;
-const DIVIDER = 1;
-/**
- * A third of the window beside the ribbon: the block list, the canvas and the device panel
- * all start this wide. Never narrower than the device panel can be dragged to.
- */
-const thirdOf = (width: number) => Math.max(Math.round((width - RIBBON - DIVIDER) / 3), 320);
+/** The device panel can be dragged this narrow, or to where it started if that was narrower. */
+const PANEL_MIN = 320;
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
@@ -213,21 +209,13 @@ export default function App() {
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
   const [serialConnected, setSerialConnected] = useState(false);
-  // The app starts with three panels as wide as each other: the block list, the canvas and the
-  // device panel. They stay that way as the window changes size, each until the person drags its edge.
-  // Measured on the app itself, not taken from window.innerWidth: a webview can report the
-  // window's size before it has its final one (Windows), and only the layout knows for sure.
-  const [third, setThird] = useState(() => thirdOf(window.innerWidth));
-  const appRoot = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const root = appRoot.current;
-    if (!root) return;
-    const measure = new ResizeObserver(() => setThird(thirdOf(root.clientWidth)));
-    measure.observe(root);
-    return () => measure.disconnect();
-  }, []);
+  // The app starts with the block list as narrow as it goes and the device panel as wide as the
+  // ribbon and the block list together, so the two sides match and the canvas gets the rest.
+  // The device panel follows the block list until the person drags the panel's own edge.
+  const [sidebarWidth, setSidebarWidth] = useState(0);
   const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
-  const panelWidth = draggedPanelWidth ?? third;
+  const startPanelWidth = sidebarWidth ? RIBBON + sidebarWidth : PANEL_MIN;
+  const panelWidth = draggedPanelWidth ?? startPanelWidth;
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
@@ -836,7 +824,7 @@ export default function App() {
     const startX = e.clientX;
     const startWidth = panelWidth;
     const move = (ev: PointerEvent) =>
-      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), 320), window.innerWidth * 0.65));
+      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), Math.min(PANEL_MIN, startPanelWidth)), window.innerWidth * 0.65));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -1181,7 +1169,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div ref={appRoot} className="flex h-full">
+      <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
             switcher in its middle (the Settings view has its own name there instead). On macOS the window controls sit in its left end (titleBarStyle
@@ -1264,7 +1252,7 @@ export default function App() {
                   ref={editor}
                   initial={autosave ? (autosave.language === 'cpp' ? emptyWorkspace : autosave.workspace) : defaultWorkspace}
                   dark={dark}
-                  sidebarWidth={third}
+                  onSidebarWidth={setSidebarWidth}
                   onChange={handleChange}
                 />
               </div>

@@ -3,9 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { Blockly, darkTheme, lightTheme } from '@/blockly';
 import {
   buildSidebar,
-  loadCollapsed,
   registerSectionHeaders,
-  saveCollapsed,
   sectionNames,
   SIDEBAR_INDENT,
   SIDEBAR_PADDING,
@@ -40,11 +38,8 @@ export type BlocklyEditorHandle = {
 type Props = {
   initial: object;
   dark: boolean;
-  /**
-   * The block list's width until the person drags its edge: the app starts with the
-   * block list, the canvas and the device panel all as wide as each other.
-   */
-  sidebarWidth: number;
+  /** The block list's width on screen, whenever it changes: the device panel starts as wide. */
+  onSidebarWidth?: (width: number) => void;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
 };
@@ -104,7 +99,7 @@ const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) =>
   !fitting.get(workspace) && centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, sidebarWidth: startWidth, onChange },
+  { initial, dark, onSidebarWidth, onChange },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -115,34 +110,37 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   // Sidebar: search query, collapsed sections, and a counter bumped whenever
   // variables change so the Variables section is rebuilt.
   const [query, setQuery] = useState('');
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  // Every section starts collapsed, so the block list starts as just their names.
+  const [collapsed, setCollapsed] = useState(() => new Set(sectionNames));
   const [varsVersion, setVarsVersion] = useState(0);
   const [fontVersion, setFontVersion] = useState(0);
   const [sidebarWidth, setSidebarWidth] = useState(0);
-  /** The width asked for: the app's until the person drags the edge, then theirs (null fits the blocks). */
-  const [prefs, setPrefs] = useState<{ width: number | null }>({ width: startWidth });
-  const dragged = useRef(false);
+  /**
+   * The width asked for: 0 (as narrow as the blocks allow, the list starts so) until the person
+   * drags the edge, then theirs; null fits the blocks at their usual size.
+   */
+  const [prefs, setPrefs] = useState<{ width: number | null }>({ width: 0 });
   /** The person has scrolled, zoomed or changed the blocks since they were put on screen. */
   const touched = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const flyout = () => (ws.current?.getFlyout() as SidebarFlyout | null) ?? null;
 
+  const onSidebarWidthRef = useRef(onSidebarWidth);
+  onSidebarWidthRef.current = onSidebarWidth;
   useEffect(() => {
-    if (!dragged.current) setPrefs({ width: startWidth });
-  }, [startWidth]);
+    if (sidebarWidth) onSidebarWidthRef.current?.(sidebarWidth);
+  }, [sidebarWidth]);
   useEffect(() => flyout()?.setFixedWidth(prefs.width), [prefs.width]);
 
   const allCollapsed = sectionNames.every((n) => collapsed.has(n));
   function toggleAll() {
     const next = new Set(allCollapsed ? [] : sectionNames);
-    saveCollapsed(next);
     setCollapsed(next);
   }
 
   /** Drag the sidebar's right edge: wider leaves room to spare, narrower shrinks the blocks. Double-click to fit. */
   function startResize(e: React.PointerEvent) {
     e.preventDefault();
-    dragged.current = true;
     const startX = e.clientX;
     const from = sidebarWidth;
     const move = (ev: PointerEvent) =>
@@ -208,7 +206,6 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
       setCollapsed((prev) => {
         const next = new Set(prev);
         if (!next.delete(name)) next.add(name);
-        saveCollapsed(next);
         return next;
       }),
     );
@@ -314,7 +311,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
           handle to drag it wider. */}
       <div
         onPointerDown={startResize}
-        onDoubleClick={() => ((dragged.current = true), setPrefs((p) => ({ ...p, width: null })))}
+        onDoubleClick={() => setPrefs((p) => ({ ...p, width: null }))}
         title="Drag to resize. Double-click to fit the blocks."
         className="group absolute top-0 bottom-0 z-30 w-[7px] cursor-col-resize"
         style={{ left: sidebarWidth - 4 }}
