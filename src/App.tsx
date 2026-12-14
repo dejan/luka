@@ -12,8 +12,6 @@ import {
   Settings,
   Sun,
   Usb,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -27,6 +25,7 @@ import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
+import { VolumeControl } from '@/components/VolumeControl';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -91,6 +90,8 @@ const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 const DEVICE_SPLIT = 0.8;
 const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
+const SIM_VOLUME_KEY = 'diagrammatic.sim.volume';
+const SIM_VOLUME = 60;
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
 const OFF = 'text-muted-foreground/50 hover:text-muted-foreground';
@@ -180,9 +181,20 @@ export default function App() {
   useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
   const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
-  const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
-  useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
-  useSimSound(simBoard, virtual && simSound);
+  /** The buzzer's volume, 0–100; 0 is muted. Muting from the menu remembers the volume to go back to. */
+  const [simVolume, setSimVolume] = useState(() => {
+    const saved = localStorage.getItem(SIM_VOLUME_KEY);
+    if (saved !== null && Number.isFinite(Number(saved))) return Math.max(0, Math.min(100, Number(saved)));
+    return localStorage.getItem(SIM_SOUND_KEY) === 'off' ? 0 : SIM_VOLUME;
+  });
+  const lastVolume = useRef(simVolume || SIM_VOLUME);
+  useEffect(() => {
+    localStorage.setItem(SIM_VOLUME_KEY, String(simVolume));
+    if (simVolume > 0) lastVolume.current = simVolume;
+  }, [simVolume]);
+  const simSound = simVolume > 0;
+  const setSimSound = useCallback((on: boolean) => setSimVolume(on ? lastVolume.current : 0), []);
+  useSimSound(simBoard, virtual && simSound, simVolume);
   const splitHost = useRef<HTMLDivElement>(null);
   /** The tab under the device view. Parts (virtual Arduino only) comes first. */
   const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial' | 'board'>(() => (virtual ? 'parts' : 'board'));
@@ -1255,19 +1267,11 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs while
+          {/* The virtual Arduino's switches: the buzzer's volume (a slider opens to its left), then power (the program runs while
               it's on) at the very end. On is the usual text colour, off a faint one. */}
           {virtual && (
             <>
-              <IconButton
-                label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
-                side="bottom"
-                aria-label={simSound ? 'Mute' : 'Sound on'}
-                className={cn('size-7', simSound ? 'text-foreground' : OFF)}
-                onClick={() => setSimSound(!simSound)}
-              >
-                {simSound ? <Volume2 /> : <VolumeX />}
-              </IconButton>
+              <VolumeControl volume={simVolume} onChange={setSimVolume} className="size-7 text-foreground" offClassName={OFF} />
               <IconButton
                 label={power ? 'Switch off' : 'Switch on'}
                 side="bottom"
