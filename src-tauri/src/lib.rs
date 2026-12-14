@@ -6,12 +6,20 @@ mod settings;
 
 use std::sync::Arc;
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        // The window opens where it was left, at the size it was left. Only those: the
+        // title bar's look and whether the window shows stay as tauri.conf.json has them.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN)
+                .build(),
+        )
         .manage(serial::SerialState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
@@ -40,6 +48,7 @@ pub fn run() {
             settings::get_settings,
             settings::set_projects_dir,
             settings::set_mcp_enabled,
+            settings::set_last_project,
             settings::show_projects_folder,
         ])
         .run(tauri::generate_context!())
