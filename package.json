@@ -11,7 +11,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "setup:arduino": "bun scripts/setup-arduino.ts"
+    "setup:arduino": "bun scripts/setup-arduino.ts",
+    "build:appimage": "bun scripts/build-appimage.ts"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

@@ -119,7 +119,7 @@ bun tauri dev           # runs the app
 ```
 
 `bun test` runs the tests and `bun tauri build` makes an installer for your
-computer.
+computer (the `.deb` on Linux; `bun run build:appimage` makes the AppImage).
 
 ## Credits
 
