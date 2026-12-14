@@ -5,6 +5,13 @@ blocks together, see the Arduino C++ they make, and upload to the board over USB
 It works fully offline, because arduino-cli, the AVR core and the libraries are
 bundled with the app.
 
+- **Blocks or C++**: a project starts with blocks. "Open as C++" in the project
+  list copies the code the blocks make, and the circuit, into a new C++ project
+  to carry on by hand. That goes one way: C++ can't be turned back into blocks.
+  A C++ project has an editor in place of the blocks, with colours, completions
+  for the Arduino functions (and what goes after `Serial.`, a `Servo` or a
+  `LiquidCrystal`), and the compiler's mistakes underlined where they are, with
+  the first one said under the code.
 - **Blocks** (Google Blockly) and the **real Arduino code** they make: the
   icons down the left edge switch between them. The third icon opens the
   **Settings**.
@@ -35,6 +42,18 @@ bundled with the app.
   switches between them. The buzzer's sound and the power switch are at the
   top right of the device panel.
   Double-click the empty desk to bring the whole board back into view.
+- **C++ on the virtual Arduino** runs for real. The sketch is compiled exactly as
+  for an Uno, and the machine code runs on an emulated ATmega328P
+  ([avr8js](https://github.com/wokwi/avr8js)), so anything that compiles runs:
+  your own classes, interrupts, timers, the bundled libraries. The parts read the
+  chip's pins the way real ones do. An LED looks at its pin (and at the PWM
+  timers for `analogWrite`), a servo measures its pulses, the buzzer plays at
+  the rate its pin flips, the LCD decodes the HD44780 signals on whatever pins
+  it is wired to, the remote sends NEC pulses to the IR receiver's pin, and
+  Serial goes through the chip's UART. It starts again a moment after you stop
+  typing. Blocks projects keep their own runner, which acts the blocks out one
+  by one. (`src/sim/avr`; under `bun run dev` the dev server compiles with the
+  arduino-cli from `bun run setup:arduino`, or the one named by `$ARDUINO_CLI`.)
 - The **block list** on the left shows every category with its blocks under
   its name. Each category has an icon in the colour of its blocks; click a
   name to fold its blocks away. The search box above filters the blocks. The
@@ -108,6 +127,9 @@ on Windows use the installed `.exe` (by default under
 | `get_project`, `get_code` | The project, its blocks (Blockly JSON) and the Arduino C++ |
 | `list_blocks` | Every block type: fields, dropdown values, inputs, a JSON example, and the format |
 | `set_blocks` | Replace the program with new blocks (checked first; returns the C++) |
+| `set_code` | Replace a C++ project's sketch (compiled first; returns the errors by line) |
+| `compile` | Check the program without uploading: the compiler's errors and warnings by line |
+| `open_as_cpp` | The blocks project's code as a new C++ project |
 | `list_examples`, `load_example` | The starter examples |
 | `list_devices`, `select_device` | The virtual Arduino or a USB board, board type and port |
 | `upload` | Press Upload: run on the virtual Arduino, or compile and upload to the board |

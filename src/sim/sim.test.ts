@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, examples } from '@/blockly';
 import { BlockRunner } from './interpreter';
-import { autoCircuit } from './autowire';
+import { autoCircuit, autoCircuitReport } from './autowire';
 import { SimBoard } from './board';
 import { type Circuit, type CircuitPart, holeRef, legHoles } from './circuit';
-import { partsFromWorkspace, SENSOR_DEFAULTS } from './parts';
+import { type Part, partsFromWorkspace, SENSOR_DEFAULTS } from './parts';
 
 function exampleWorkspace(id: string) {
   const ws = new Blockly.Workspace();
@@ -380,5 +380,31 @@ describe('play melody on the virtual Arduino', () => {
     await done;
     expect(rec.played).toEqual([{ pin: 8, hz: 440, ms: 450, at: rec.played[0].at }]);
     ws.dispose();
+  });
+});
+
+describe('wire it for me, with many parts', () => {
+  const inBounds = (c: Circuit) => {
+    for (const p of c.parts) for (const l of legHoles(p)) expect(l.hole.c).toBeLessThan(46);
+    for (const w of c.wires) for (const end of [w.a, w.b]) if (end.startsWith('bb:')) expect(Number(end.split(':')[1])).toBeLessThan(46);
+  };
+  const leds = (n: number): Part[] => Array.from({ length: n }, (_, i) => ({ kind: 'led', pin: 2 + i, color: 'red' }));
+  const knobs = (n: number): Part[] => Array.from({ length: n }, (_, i) => ({ kind: 'sensor', pin: 14 + i, sensor: 'POT', label: `A${i}` }));
+
+  test('packs the two halves side by side when one row runs out', () => {
+    const parts = [...leds(8), ...knobs(4)];
+    const { circuit, leftOut } = autoCircuitReport(parts);
+    expect(leftOut).toEqual([]);
+    inBounds(circuit);
+    const board = new SimBoard();
+    board.setCircuit(circuit);
+    expect(board.electrics().issues).toEqual([]);
+  });
+
+  test('leaves out what cannot fit, and says so', () => {
+    const { circuit, leftOut } = autoCircuitReport(leds(12));
+    expect(leftOut.length).toBe(4);
+    expect(circuit.parts.filter((p) => p.kind === 'led').length).toBe(8);
+    inBounds(circuit);
   });
 });

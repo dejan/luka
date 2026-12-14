@@ -4,6 +4,7 @@
  * (`bun run dev`), and the open one is written as it changes.
  */
 import { isDesktop } from './backend';
+import type { Language } from './project';
 
 export type ProjectMeta = {
   /** The file's name without `.diagram`: lowercase letters, digits and dashes. */
@@ -11,6 +12,8 @@ export type ProjectMeta = {
   name: string;
   /** When it last changed, in milliseconds since 1970. */
   updated: number;
+  /** How its program is written. Blocks when not said. */
+  language?: Language;
 };
 
 export type ProjectStore = {
@@ -57,12 +60,15 @@ export function storageStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'rem
         const e = entry(id);
         if (!e) continue;
         let name = id;
+        let language: Language = 'blocks';
         try {
-          name = String(JSON.parse(e.contents).name ?? id);
+          const file = JSON.parse(e.contents);
+          name = String(file.name ?? id);
+          if (file.language === 'cpp') language = 'cpp';
         } catch {
           /* keep the id as the name */
         }
-        found.push({ id, name, updated: e.updated });
+        found.push({ id, name, updated: e.updated, language });
       }
       return found;
     },

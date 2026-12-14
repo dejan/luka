@@ -1,4 +1,4 @@
-import { BookOpen, Check, ChevronDown, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Code2, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
@@ -11,6 +11,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { Language } from '@/lib/project';
 import { byName, type ProjectMeta } from '@/lib/projects';
 import { cn } from '@/lib/utils';
 
@@ -26,7 +27,11 @@ type Props = {
   renaming: boolean;
   setRenaming: (on: boolean) => void;
   onOpen: (id: string) => void;
+  /** How the open project is written. */
+  language: Language;
   onNew: () => void;
+  /** The open blocks project's code as a new C++ project. */
+  onOpenAsCpp: () => void;
   onExample: (id: string) => void;
   onRename: (name: string) => void;
   /** A copy of the open project, opened next to it. */
@@ -41,7 +46,7 @@ const BOX = 'h-7 max-w-72 min-w-0 shrink rounded-md text-[13px] font-medium';
  * The project switcher at the top: the open project's name, and under it every
  * project there is. There is no Save or Open; projects save themselves.
  */
-export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, onOpen, onNew, onExample, onRename, onDuplicate, onDelete }: Props) {
+export function ProjectMenu({ name, currentId, projects, examples, renaming, setRenaming, language, onOpen, onNew, onOpenAsCpp, onExample, onRename, onDuplicate, onDelete }: Props) {
   if (renaming) return <NameBox name={name} onDone={(next) => (next === null ? setRenaming(false) : onRename(next))} />;
   const sorted = [...projects].sort(byName);
   return (
@@ -53,6 +58,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           className={cn(BOX, 'flex items-center gap-1.5 pr-1.5 pl-2.5 hover:bg-muted data-[state=open]:bg-muted')}
         >
           <span className="truncate">{name}</span>
+          {language === 'cpp' && <CppTag />}
           {/* The same arrow as the device picker's. */}
           <ChevronDown className="size-3 shrink-0 text-muted-foreground opacity-60" />
         </button>
@@ -65,6 +71,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
             <DropdownMenuItem key={p.id} onSelect={() => onOpen(p.id)} aria-current={p.id === currentId || undefined}>
               <Check className={cn('size-3.5 shrink-0', p.id !== currentId && 'invisible')} />
               <span className="truncate">{p.id === currentId ? name : p.name}</span>
+              {(p.id === currentId ? language : p.language) === 'cpp' && <CppTag />}
             </DropdownMenuItem>
           ))}
         </div>
@@ -91,6 +98,11 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
+        {language === 'blocks' && (
+          <DropdownMenuItem onSelect={onOpenAsCpp}>
+            <Code2 className="size-3.5 shrink-0" /> Open as C++
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => setRenaming(true)}>
           <Pencil className="size-3.5 shrink-0" /> Rename
         </DropdownMenuItem>
@@ -100,6 +112,11 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** After a C++ project's name, in place of "C++" in the name itself: quieter than the name. */
+function CppTag() {
+  return <span className="shrink-0 font-normal text-muted-foreground">C++</span>;
 }
 
 /** The name as a text box: Enter or clicking away keeps it, Escape puts the old one back. */

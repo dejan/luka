@@ -4,11 +4,13 @@
  * `tools/call` here; `AppControl` is the app's side, filled in by App.tsx.
  */
 import { arduinoGenerator, Blockly, examples } from '@/blockly';
-import { BOARDS, type Port } from '@/lib/backend';
+import { BOARDS, type CompileResult, type Port } from '@/lib/backend';
+import { parseDiagnostics } from '@/lib/cpp';
+import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
 import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
-import { REMOTES } from '@/sim/parts';
+import { type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
 export type UploadOutcome = { ok: boolean; message: string; log?: string[] };
@@ -22,7 +24,17 @@ export type AppControl = {
     virtual: boolean;
     port: string | null;
     running: boolean;
+    /** Written with blocks, or as C++ by hand. */
+    language: Language;
   };
+  /** A C++ project's sketch; null for a blocks project. */
+  code(): string | null;
+  /** Replaces a C++ project's sketch. */
+  setCode(code: string): void;
+  /** The open blocks project's code as a new C++ project. Returns the new project's name. */
+  openAsCpp(): string;
+  /** Compiles the open project's sketch without uploading it. */
+  check(): Promise<CompileResult>;
   workspace(): Blockly.Workspace | null;
   /** Replaces the open project's blocks (and its name, when given). With asNew, they become a new project next to it. */
   loadBlocks(workspace: object, name?: string, circuit?: Circuit, asNew?: boolean): void;
@@ -32,8 +44,10 @@ export type AppControl = {
   stopVirtual(): void;
   circuit(): Circuit;
   setCircuit(circuit: Circuit): void;
-  /** Builds the circuit the blocks need on the breadboard and returns it. */
+  /** Builds the circuit the program needs on the breadboard and returns it. */
   wireForMe(): Circuit;
+  /** The parts the last wireForMe had no room for on the breadboard. */
+  leftOut?(): Part[];
   simBoard: SimBoard;
   serial: SerialAccess;
 };
@@ -77,6 +91,22 @@ const clampMs = (v: unknown, fallback: number, max: number) =>
 
 function codeOf(ws: Blockly.Workspace | null) {
   return ws ? arduinoGenerator.generateSketch(ws) : '';
+}
+
+/** The sketch that is uploaded: a C++ project's own text, or what the blocks make. */
+const sketchOf = (app: AppControl) => app.code() ?? codeOf(app.workspace());
+const isCpp = (app: AppControl) => app.project().language === 'cpp';
+
+/** What the compiler said, cut down to what an agent needs to fix the sketch. */
+function checkResult(result: CompileResult) {
+  const problems = parseDiagnostics(result.output);
+  return {
+    ok: result.success,
+    errors: problems.filter((d) => d.severity === 'error'),
+    warnings: problems.filter((d) => d.severity === 'warning'),
+    // The compiler's own words, when it failed for a reason that has no line in the sketch.
+    ...(result.success || problems.some((d) => d.severity === 'error') ? {} : { output: result.output.split('\n').slice(-30) }),
+  };
 }
 
 /** Accepts a whole Blockly workspace, {blocks: [...]}, or just the list of top-level blocks. */
@@ -247,7 +277,7 @@ export const TOOLS: Tool[] = [
     name: 'get_project',
     title: 'Get the project',
     description:
-      'The open project: its name, the device it uploads to, the blocks (Blockly JSON), the Arduino C++ made from them, and the virtual Arduino circuit.',
+      'The open project: its name, its language ("blocks" or "cpp"), the device it uploads to, its program (the blocks as Blockly JSON and the Arduino C++ made from them, or a C++ project\'s own sketch), and the virtual Arduino circuit.',
     inputSchema: obj({
       include_blocks: { type: 'boolean', description: 'Include the Blockly JSON (default true).' },
     }),
@@ -257,9 +287,10 @@ export const TOOLS: Tool[] = [
       const ws = app.workspace();
       return {
         name: p.name,
+        language: p.language,
         ...deviceInfo(app),
-        code: codeOf(ws),
-        ...(args.include_blocks === false || !ws ? {} : { blocks: Blockly.serialization.workspaces.save(ws) }),
+        code: sketchOf(app),
+        ...(args.include_blocks === false || !ws || isCpp(app) ? {} : { blocks: Blockly.serialization.workspaces.save(ws) }),
         circuit: { parts: app.circuit().parts.length, wires: app.circuit().wires.length },
       };
     },
@@ -267,10 +298,52 @@ export const TOOLS: Tool[] = [
   {
     name: 'get_code',
     title: 'Get the Arduino code',
-    description: 'The Arduino C++ sketch made from the blocks, exactly as it is uploaded.',
+    description: 'The Arduino C++ sketch exactly as it is uploaded: made from the blocks, or a C++ project\'s own text.',
     inputSchema: obj(),
     annotations: readOnly,
-    run: (_args, app) => codeOf(app.workspace()),
+    run: (_args, app) => sketchOf(app),
+  },
+  {
+    name: 'set_code',
+    title: 'Replace the C++ code',
+    description:
+      'Replaces a C++ project\'s whole sketch and shows it in the editor. Only for C++ projects (get_project says "language": "cpp"); start one with open_as_cpp. Any Arduino C++ works, with the bundled libraries Servo, LiquidCrystal and IRremote. On the virtual Arduino the sketch is compiled and run on an emulated ATmega328P a moment later. Returns what the compiler says unless check is false.',
+    inputSchema: obj(
+      {
+        code: { type: 'string', description: 'The whole sketch, with setup() and loop().' },
+        check: { type: 'boolean', description: 'Compile it and return the errors (default true).' },
+      },
+      ['code'],
+    ),
+    annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    run: async (args, app) => {
+      if (!isCpp(app)) fail('This is a blocks project, so its code comes from its blocks: use set_blocks, or open_as_cpp to carry on in C++ (a new project; the blocks one is kept).');
+      if (typeof args.code !== 'string') fail('code must be the sketch as text.');
+      app.setCode(args.code as string);
+      if (args.check === false) return { ok: true };
+      return checkResult(await app.check());
+    },
+  },
+  {
+    name: 'compile',
+    title: 'Check the program',
+    description:
+      'Compiles the open project\'s sketch without uploading it and returns the compiler\'s errors and warnings, each with its line and column in the sketch. For a C++ project the errors are also underlined in the editor.',
+    inputSchema: obj(),
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    run: async (_args, app) => checkResult(await app.check()),
+  },
+  {
+    name: 'open_as_cpp',
+    title: 'Open the blocks as C++',
+    description:
+      'Copies the code the open blocks project makes, and its circuit, into a new C++ project and opens it, to carry on by hand. One way: the blocks project is kept as it is, and C++ cannot be turned back into blocks.',
+    inputSchema: obj(),
+    annotations: { destructiveHint: false, openWorldHint: false },
+    run: (_args, app) => {
+      if (isCpp(app)) fail('This project is already C++.');
+      return { ok: true, name: app.openAsCpp() };
+    },
   },
   {
     name: 'list_blocks',
@@ -304,6 +377,7 @@ export const TOOLS: Tool[] = [
     ),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: (args, app) => {
+      if (isCpp(app)) fail('This is a C++ project, which has no blocks: use set_code.');
       const ws = normalizeWorkspace(args.workspace);
       const { warnings } = checkWorkspace(ws);
       app.loadBlocks(ws, typeof args.name === 'string' && args.name.trim() ? args.name.trim() : undefined, app.circuit());
@@ -380,7 +454,7 @@ export const TOOLS: Tool[] = [
     name: 'upload',
     title: 'Upload',
     description:
-      'Presses Upload. On the virtual Arduino the program starts running right away. On a USB board it is compiled and uploaded (this can take a minute); with no board plugged in it is only checked. Returns what happened and, if it failed, the compiler output.',
+      'Presses Upload. On the virtual Arduino the program starts running right away (a C++ project is compiled first, and runs on an emulated chip). On a USB board it is compiled and uploaded (this can take a minute); with no board plugged in it is only checked. Returns what happened and, if it failed, the compiler output.',
     inputSchema: obj(),
     annotations: { destructiveHint: false, openWorldHint: true },
     run: async (_args, app) => {
@@ -468,13 +542,19 @@ export const TOOLS: Tool[] = [
   {
     name: 'wire_for_me',
     title: 'Assemble it for me',
-    description: 'Builds the breadboard circuit the blocks need on the virtual Arduino (like the "Assemble it for me" button), replacing the circuit there.',
+    description: 'Builds the breadboard circuit the program needs on the virtual Arduino (like the "Assemble it for me" button), replacing the circuit there. For a C++ project the parts are read off its calls (pinMode, analogRead, tone, Servo attach, LiquidCrystal, IrReceiver.begin).',
     inputSchema: obj(),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: async (_args, app) => {
       app.wireForMe();
       await sleep(0);
-      return circuitInfo(app);
+      const leftOut = app.leftOut?.() ?? [];
+      return {
+        ...circuitInfo(app),
+        ...(leftOut.length
+          ? { left_out: leftOut, note: `The breadboard is full: ${leftOut.length} part(s) the program uses were left out. Use fewer parts, or place them yourself with set_circuit.` }
+          : {}),
+      };
     },
   },
   {

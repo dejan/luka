@@ -1,0 +1,128 @@
+/**
+ * C++ projects: the kit parts a sketch seems to
+ * use (for "Wire it for me"), and the compiler's complaints as places in the text.
+ */
+import type { LcdPins, Part } from '@/sim/parts';
+
+/** Blocks' generated code, turned into the start of a C++ project. */
+export const fromBlocksHeader = (name: string) => `// ${name}: started from blocks, now yours to change.\n\n`;
+
+const LED_COLORS = ['red', 'yellow', 'green', 'blue', 'white'] as const;
+
+/** The text without comments and string contents, so they are not read as code. */
+function stripped(code: string) {
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/\/\/.*$/gm, '')
+    .replace(/"(?:\\.|[^"\\\n])*"/g, '""');
+}
+
+/**
+ * The parts a sketch uses, read off its calls: pinMode, digitalWrite, analogRead, tone,
+ * Servo attach, LiquidCrystal and IrReceiver. A guess from the text, good enough to build
+ * a starting circuit; pins worked out while the program runs can't be seen here.
+ */
+export function partsFromCode(source: string, analogOffset = 14): Part[] {
+  const code = stripped(source);
+  // Names for pins: `const int LED = 9;`, `#define LED 9`, `int knob = A0;`
+  const names = new Map<string, number>([['LED_BUILTIN', 13]]);
+  const literal = (text: string): number | null => {
+    const t = text.trim();
+    if (/^\d+$/.test(t)) return Number(t);
+    const a = /^A(\d)$/.exec(t);
+    if (a) return analogOffset + Number(a[1]);
+    return names.get(t) ?? null;
+  };
+  for (const m of code.matchAll(/(?:^|[;{}\n])\s*(?:static\s+)?(?:const\s+)?(?:constexpr\s+)?(?:unsigned\s+)?(?:int|byte|uint8_t|char|short|long|auto)\s+(?:const\s+)?([A-Za-z_]\w*)\s*=\s*([A-Za-z_]?\w*)\s*;/g)) {
+    const v = literal(m[2]);
+    if (v !== null) names.set(m[1], v);
+  }
+  for (const m of code.matchAll(/^\s*#define\s+([A-Za-z_]\w*)\s+(\w+)\s*$/gm)) {
+    const v = literal(m[2]);
+    if (v !== null) names.set(m[1], v);
+  }
+  const ok = (pin: number | null): pin is number => pin !== null && pin >= 2 && pin < analogOffset + 6;
+  const pinsOf = (re: RegExp) => [...code.matchAll(re)].map((m) => literal(m[1])).filter(ok);
+
+  const servos = new Set(pinsOf(/\.\s*attach\s*\(\s*(\w+)/g));
+  const buzzers = new Set(pinsOf(/\btone\s*\(\s*(\w+)/g));
+  let lcd: LcdPins | null = null;
+  const lcdMatch = /\bLiquidCrystal\s+\w+\s*\(([^)]*)\)/.exec(code);
+  if (lcdMatch) {
+    const p = lcdMatch[1].split(',').map(literal);
+    // (rs, en, d4, d5, d6, d7), or with rw after rs.
+    const six = p.length === 7 ? [p[0], ...p.slice(2)] : p;
+    if (six.length === 6 && six.every(ok)) {
+      const [RS, EN, D4, D5, D6, D7] = six as number[];
+      lcd = { RS, EN, D4, D5, D6, D7 };
+    }
+  }
+  const irPin = pinsOf(/\bIrReceiver\s*\.\s*begin\s*\(\s*(\w+)/g)[0] ?? pinsOf(/\bIRrecv\s+\w+\s*\(\s*(\w+)/g)[0] ?? null;
+  const taken = new Set<number>([...servos, ...buzzers, ...(lcd ? Object.values(lcd) : []), ...(irPin !== null ? [irPin] : [])]);
+
+  const buttons = new Map<number, boolean>();
+  for (const pin of pinsOf(/\bpinMode\s*\(\s*(\w+)\s*,\s*INPUT_PULLUP\b/g)) buttons.set(pin, true);
+  for (const pin of [...pinsOf(/\bpinMode\s*\(\s*(\w+)\s*,\s*INPUT\s*\)/g), ...pinsOf(/\bdigitalRead\s*\(\s*(\w+)/g)]) {
+    if (!buttons.has(pin)) buttons.set(pin, false);
+  }
+  const sensors = new Set(pinsOf(/\banalogRead\s*\(\s*(\w+)/g).map((p) => (p < 6 ? p + analogOffset : p)));
+  const leds = new Set([
+    ...pinsOf(/\bpinMode\s*\(\s*(\w+)\s*,\s*OUTPUT\b/g),
+    ...pinsOf(/\bdigitalWrite\s*\(\s*(\w+)/g),
+    ...pinsOf(/\banalogWrite\s*\(\s*(\w+)/g),
+  ]);
+
+  const parts: Part[] = [];
+  [...leds]
+    .filter((pin) => !taken.has(pin) && !buttons.has(pin))
+    .sort((a, b) => b - a)
+    .forEach((pin, i) => parts.push({ kind: 'led', pin, color: LED_COLORS[i % LED_COLORS.length] }));
+  for (const [pin, pullup] of [...buttons].sort((a, b) => a[0] - b[0])) if (!taken.has(pin)) parts.push({ kind: 'button', pin, pullup });
+  for (const pin of [...sensors].sort((a, b) => a - b)) {
+    if (pin >= analogOffset && !taken.has(pin)) parts.push({ kind: 'sensor', pin, sensor: 'POT', label: `A${pin - analogOffset}` });
+  }
+  for (const pin of [...servos].sort((a, b) => a - b)) parts.push({ kind: 'servo', pin });
+  for (const pin of [...buzzers].sort((a, b) => a - b)) parts.push({ kind: 'buzzer', pin });
+  if (lcd) parts.push({ kind: 'lcd', pins: lcd });
+  if (irPin !== null) parts.push({ kind: 'ir', pin: irPin, remote: 'mini' });
+  return parts;
+}
+
+export type Diagnostic = {
+  /** 1 is the first line, and the first column. */
+  line: number;
+  column: number;
+  severity: 'error' | 'warning';
+  message: string;
+};
+
+/**
+ * The compiler's errors and warnings about the sketch itself, from arduino-cli's output:
+ * lines such as `/tmp/sketch/sketch.ino:7:3: error: 'x' was not declared in this scope`.
+ * Complaints about other files (a library's) have no place in the editor and are left out.
+ */
+export function parseDiagnostics(output: string): Diagnostic[] {
+  const found: Diagnostic[] = [];
+  const seen = new Set<string>();
+  for (const raw of output.split('\n')) {
+    const m = /\.ino:(\d+):(?:(\d+):)?\s*(fatal error|error|warning):\s*(.*)$/.exec(raw.trimEnd());
+    if (!m) continue;
+    const d: Diagnostic = {
+      line: Number(m[1]),
+      column: Number(m[2] ?? 1),
+      severity: m[3] === 'warning' ? 'warning' : 'error',
+      message: m[4],
+    };
+    const key = `${d.line}:${d.column}:${d.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    found.push(d);
+  }
+  return found;
+}
+
+/** The first error as one line, for the message over the editor. */
+export function firstError(output: string): string | null {
+  const d = parseDiagnostics(output).find((x) => x.severity === 'error');
+  return d ? `Line ${d.line}: ${d.message}` : null;
+}

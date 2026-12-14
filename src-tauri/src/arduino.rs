@@ -166,6 +166,29 @@ pub async fn measure_sketch(app: AppHandle, code: String, fqbn: String) -> Resul
     run_compile(&app, "measure", &code, fqbn, None, false).await
 }
 
+#[derive(Serialize)]
+pub struct BuildResult {
+    success: bool,
+    output: String,
+    /// The compiled program in Intel HEX, for the virtual Arduino to run.
+    hex: Option<String>,
+}
+
+/// Compiles the sketch for the virtual Arduino and hands back the machine code (a .hex file)
+/// instead of uploading it. Builds in a folder of its own, like `measure_sketch`.
+#[tauri::command]
+pub async fn build_sketch(app: AppHandle, code: String, fqbn: String) -> Result<BuildResult, String> {
+    let out_dir = cache_dir(&app)?.join("sim-out");
+    let _ = std::fs::remove_dir_all(&out_dir);
+    let result = run_compile_with(&app, "sim", &code, fqbn, None, false, Some(&out_dir)).await?;
+    let hex = if result.success {
+        std::fs::read_to_string(out_dir.join("sim.ino.hex")).ok()
+    } else {
+        None
+    };
+    Ok(BuildResult { success: result.success && hex.is_some(), output: result.output, hex })
+}
+
 /// `name` is the sketch's folder in the cache; arduino-cli wants the file inside named the same.
 async fn run_compile(
     app: &AppHandle,
@@ -175,6 +198,19 @@ async fn run_compile(
     port: Option<String>,
     announce: bool,
 ) -> Result<CompileResult, String> {
+    run_compile_with(app, name, code, fqbn, port, announce, None).await
+}
+
+/// `run_compile`, also writing the compiled files (the .hex among them) to `output_dir`.
+async fn run_compile_with(
+    app: &AppHandle,
+    name: &str,
+    code: &str,
+    fqbn: String,
+    port: Option<String>,
+    announce: bool,
+    output_dir: Option<&std::path::Path>,
+) -> Result<CompileResult, String> {
     let sketch_dir = cache_dir(app)?.join(name);
     std::fs::create_dir_all(&sketch_dir).map_err(|e| e.to_string())?;
     std::fs::write(sketch_dir.join(format!("{name}.ino")), code).map_err(|e| e.to_string())?;
@@ -182,6 +218,9 @@ async fn run_compile(
     let mut args: Vec<String> = vec!["compile".into(), "--fqbn".into(), fqbn, "--no-color".into()];
     if let Some(port) = port {
         args.extend(["--upload".into(), "--port".into(), port]);
+    }
+    if let Some(dir) = output_dir {
+        args.extend(["--output-dir".into(), dir.to_string_lossy().into_owned()]);
     }
     args.push(sketch_dir.to_string_lossy().into_owned());
 

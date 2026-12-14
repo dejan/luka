@@ -104,7 +104,7 @@ export class ArduinoGenerator extends Blockly.CodeGenerator {
       else if (block.type === 'arduino_loop') loopBodies.push(this.statementToCode(block, 'DO'));
     }
 
-    const header = '// Generated from your blocks. Read-only: change the blocks to change this code.\n';
+    const header = '// Read-only: change the blocks to change this code.\n';
     const includes = [...this.includes.values()].join('\n');
     const globals = [...this.globals.values()].join('\n');
     const setupLines = [...this.setups.values()].map((l) => this.INDENT + l + '\n').join('');

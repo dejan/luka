@@ -25,8 +25,8 @@ describe('projects', () => {
     storage.setItem('diagrammatic.theme', 'dark'); // someone else's key
     const store = storageStore(storage);
     expect(await store.list()).toEqual([]);
-    await store.write('b', serializeProject('Blink 10', 'arduino:avr:uno', { blocks: {} }));
-    await store.write('a', serializeProject('blink 2', 'arduino:avr:uno', { blocks: {} }));
+    await store.write('b', serializeProject('Blink 10', 'arduino:avr:uno', { language: 'blocks', workspace: { blocks: {} } }));
+    await store.write('a', serializeProject('blink 2', 'arduino:avr:uno', { language: 'blocks', workspace: { blocks: {} } }));
     const list = (await store.list()).sort(byName);
     expect(list.map((p) => [p.id, p.name])).toEqual([
       ['a', 'blink 2'],

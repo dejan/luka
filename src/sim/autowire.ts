@@ -33,7 +33,23 @@ const BOTTOM_GND = 12;
 const BOTTOM_PLUS = 13;
 
 export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
+  return autoCircuitReport(parts, analogOffset).circuit;
+}
+
+/**
+ * The circuit, and the parts there was no room for. Parts go along the breadboard one
+ * after the other. When that runs past its end, they are packed closer instead: the ones
+ * for the top half (LEDs, buzzers) and the ones for the bottom half (knobs, sensors, the
+ * IR receiver) side by side. What still doesn't fit is left out, never put past the end.
+ */
+export function autoCircuitReport(parts: Part[], analogOffset = 14): { circuit: Circuit; leftOut: Part[] } {
+  const roomy = build(parts, analogOffset, false);
+  return roomy.leftOut.length ? build(parts, analogOffset, true) : roomy;
+}
+
+function build(parts: Part[], analogOffset: number, packed: boolean): { circuit: Circuit; leftOut: Part[] } {
   const circuit: Circuit = { parts: [], wires: [] };
+  const leftOut: Part[] = [];
   const used = new Set<string>();
   let signalColor = 0;
   const nextColor = () => WIRE.signal[signalColor++ % WIRE.signal.length];
@@ -73,11 +89,31 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
     for (const h of legHolesOf(p)) take(h);
   };
 
-  let col = 2;
+  // Where the next part goes, in each half of the breadboard. Unless packed, both move together.
+  let top = 2;
+  let bottom = 2;
   let topRails = { plus: false, gnd: false };
+  /** How many columns each part's legs, resistor and wires take, and which half they are in. */
+  const SPACE = {
+    led: { half: 'top', used: 5, step: packed ? 5 : 6 },
+    buzzer: { half: 'top', used: 4, step: packed ? 5 : 6 },
+    button: { half: 'both', used: 3, step: packed ? 4 : 5 },
+    sensor: { half: 'bottom', used: 3, step: packed ? 4 : 5 },
+    ir: { half: 'bottom', used: 3, step: packed ? 4 : 5 },
+  } as const;
 
   for (const p of parts) {
-    const c = col;
+    if (p.kind === 'servo' || p.kind === 'lcd') continue;
+    const space = SPACE[p.kind];
+    const half = packed ? space.half : 'both';
+    const c = half === 'top' ? top : half === 'bottom' ? bottom : Math.max(top, bottom);
+    // The last two columns are kept for the wires that join the rails.
+    if (c + space.used > BB_COLS - 2) {
+      leftOut.push(p);
+      continue;
+    }
+    if (half !== 'bottom') top = c + space.step;
+    if (half !== 'top') bottom = c + space.step;
     switch (p.kind) {
       case 'led': {
         // pin → + leg (long); − leg (short) → 220 Ω → a wire to the top GND rail
@@ -86,7 +122,6 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
         resistor(220, { c: c + 1, r: 3 }, { c: c + 4, r: 3 });
         toRail({ c: c + 4, r: 2 }, TOP_GND);
         topRails.gnd = true;
-        col += 6;
         break;
       }
       case 'buzzer': {
@@ -94,7 +129,6 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
         toPin(p.pin, { c, r: 2 });
         toRail({ c: c + 3, r: 2 }, TOP_GND);
         topRails.gnd = true;
-        col += 6;
         break;
       }
       case 'button': {
@@ -111,7 +145,6 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
           topRails.plus = true;
           resistor(10000, { c: c + 2, r: 10 }, railHole(BOTTOM_GND, c + 2));
         }
-        col += 5;
         break;
       }
       case 'sensor': {
@@ -128,7 +161,6 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
           toPin(p.pin, { c: c + 1, r: 7 });
           toRail({ c: c + 2, r: 10 }, BOTTOM_GND);
         }
-        col += 5;
         break;
       }
       case 'ir': {
@@ -136,7 +168,6 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
         toPin(p.pin, { c, r: 7 });
         toRail({ c: c + 1, r: 10 }, BOTTOM_PLUS);
         toRail({ c: c + 2, r: 10 }, BOTTOM_GND);
-        col += 5;
         break;
       }
       default:
@@ -171,11 +202,11 @@ export function autoCircuit(parts: Part[], analogOffset = 14): Circuit {
     wire('uno:GND1', holeRef(railHole(BOTTOM_GND, 0)), WIRE.black);
     wire('uno:5V', holeRef(railHole(BOTTOM_PLUS, 0)), WIRE.red);
     // Bridges from the bottom rails to the top ones, at the far right end.
-    const end = Math.min(BB_COLS - 2, col + 1);
+    const end = Math.min(BB_COLS - 2, Math.max(top, bottom) + 1);
     if (topRails.gnd) wire(holeRef(railHole(BOTTOM_GND, end)), holeRef(railHole(TOP_GND, end)), WIRE.black);
     if (topRails.plus) wire(holeRef(railHole(BOTTOM_PLUS, end - 1)), holeRef(railHole(TOP_PLUS, end - 1)), WIRE.red);
   }
-  return circuit;
+  return { circuit, leftOut };
 }
 
 const legHolesOf = (p: CircuitPart) => legHoles(p).map((l) => l.hole);

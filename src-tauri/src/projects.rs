@@ -19,6 +19,8 @@ pub struct ProjectEntry {
     name: String,
     /// When the file last changed, in milliseconds since 1970.
     updated: u64,
+    /// How its program is written: "cpp" for a C++ project, otherwise "blocks".
+    language: String,
 }
 
 /// The projects folder (the app's own, or the one chosen in Settings), made on first use.
@@ -60,11 +62,15 @@ pub fn list_projects(app: AppHandle) -> Result<Vec<ProjectEntry>, String> {
         if !valid_id(&id) {
             continue;
         }
-        let name = fs::read_to_string(&path)
+        let json = fs::read_to_string(&path)
             .ok()
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+        let name = json
+            .as_ref()
             .and_then(|json| json.get("name").and_then(|n| n.as_str()).map(str::to_string))
             .unwrap_or_else(|| id.clone());
+        let cpp = json.as_ref().and_then(|json| json.get("language").and_then(|l| l.as_str())) == Some("cpp");
+        let language = if cpp { "cpp" } else { "blocks" }.to_string();
         let updated = entry
             .metadata()
             .and_then(|m| m.modified())
@@ -72,7 +78,7 @@ pub fn list_projects(app: AppHandle) -> Result<Vec<ProjectEntry>, String> {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        found.push(ProjectEntry { id, name, updated });
+        found.push(ProjectEntry { id, name, updated, language });
     }
     Ok(found)
 }
