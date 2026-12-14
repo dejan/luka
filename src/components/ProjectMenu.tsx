@@ -1,4 +1,4 @@
-import { Blocks, BookOpen, Check, ChevronDown, Code2, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, Code2, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   DropdownMenu,
@@ -58,6 +58,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           className={cn(BOX, 'flex items-center gap-1.5 pr-1.5 pl-2.5 hover:bg-muted data-[state=open]:bg-muted')}
         >
           <span className="truncate">{name}</span>
+          {language === 'cpp' && <CppTag />}
           {/* The same arrow as the device picker's. */}
           <ChevronDown className="size-3 shrink-0 text-muted-foreground opacity-60" />
         </button>
@@ -69,13 +70,8 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
           {sorted.map((p) => (
             <DropdownMenuItem key={p.id} onSelect={() => onOpen(p.id)} aria-current={p.id === currentId || undefined}>
               <Check className={cn('size-3.5 shrink-0', p.id !== currentId && 'invisible')} />
-              {/* Blocks or C++: the same icons as the views down the left edge. */}
-              {(p.id === currentId ? language : p.language) === 'cpp' ? (
-                <Code2 className="size-3.5 shrink-0 text-muted-foreground" aria-label="C++" />
-              ) : (
-                <Blocks className="size-3.5 shrink-0 text-muted-foreground" aria-label="Blocks" />
-              )}
               <span className="truncate">{p.id === currentId ? name : p.name}</span>
+              {(p.id === currentId ? language : p.language) === 'cpp' && <CppTag />}
             </DropdownMenuItem>
           ))}
         </div>
@@ -116,6 +112,11 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** After a C++ project's name, in place of "C++" in the name itself: quieter than the name. */
+function CppTag() {
+  return <span className="shrink-0 font-normal text-muted-foreground">C++</span>;
 }
 
 /** The name as a text box: Enter or clicking away keeps it, Escape puts the old one back. */

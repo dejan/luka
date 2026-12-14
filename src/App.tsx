@@ -344,7 +344,8 @@ export default function App() {
   /** A new project next to the others. The open one is saved first; nothing is replaced. */
   function createProject(baseName: string, program: Program, nextCircuit?: Circuit) {
     void saveNow();
-    const projectName = uniqueName(baseName, projects.map((p) => p.name));
+    // A blocks project and a C++ one may share a name: the list marks the C++ one.
+    const projectName = uniqueName(baseName, projects.filter((p) => (p.language ?? 'blocks') === program.language).map((p) => p.name));
     const id = newProjectId(projectName, projects.map((p) => p.id));
     setProjects((list) => [...list, { id, name: projectName, updated: Date.now(), language: program.language }]);
     showProject(id, projectName, program, projectNow.current.board, nextCircuit);
@@ -367,7 +368,7 @@ export default function App() {
     if (projectNow.current.language === 'cpp' || !ws) return;
     // Without the line that says the code can't be changed: now it can.
     const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws).replace(/^\/\/ Read-only: .*\n+/, '');
-    createProject(`${name} C++`, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
+    createProject(name, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
   }
 
   /** A copy of the open project, blocks and circuit, under a new name; the copy is what's open after. */
@@ -381,7 +382,7 @@ export default function App() {
     setRenaming(false);
     const wanted = next.trim();
     if (!wanted || wanted === name) return;
-    setName(uniqueName(wanted, projects.filter((p) => p.id !== projectId).map((p) => p.name)));
+    setName(uniqueName(wanted, projects.filter((p) => p.id !== projectId && (p.language ?? 'blocks') === language).map((p) => p.name)));
   }
 
   async function deleteProject() {
