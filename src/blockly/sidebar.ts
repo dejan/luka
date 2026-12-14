@@ -62,22 +62,8 @@ export const SIDEBAR_INDENT = ICON.size + ICON.gap;
 /** Pixels from the sidebar's left edge to its blocks. */
 const BLOCK_INDENT = SIDEBAR_PADDING + SIDEBAR_INDENT;
 
-const COLLAPSED_KEY = 'diagrammatic.sidebar.collapsed';
-
 /** Names of every sidebar section, for "collapse all". */
 export const sectionNames = categories.map((c) => c.name);
-
-export function loadCollapsed(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]'));
-  } catch {
-    return new Set();
-  }
-}
-
-export function saveCollapsed(collapsed: Set<string>) {
-  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
-}
 
 // What each toolbox block says, plus its tooltip, so "delay" or "potentiometer"
 // find blocks whose label doesn't use that word. Built once, off-screen.
