@@ -145,6 +145,8 @@ Each is used under its own license.
 
 ## License
 
+Copyright © 2026 [Dejan Simic](https://github.com/dejan).
+
 Luka is free software, licensed under the
 [GNU Affero General Public License v3.0 or later](LICENSE). You may use,
 study, share and change it, but if you distribute Luka or anything built from
