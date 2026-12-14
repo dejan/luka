@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { confirmDialog } from '@/lib/backend';
 import { cn } from '@/lib/utils';
-import { autoCircuit, WIRE } from './autowire';
+import { autoCircuitReport, WIRE } from './autowire';
 import { Board2D, type Board2DHandle, type Tool } from './Board2D';
 import type { SimBoard } from './board';
 import { type Circuit, type CircuitPart, describeEnd, PART_NAMES, padRef, TURNABLE } from './circuit';
@@ -160,7 +160,8 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   async function wireForMe() {
     if (blockParts.length === 0) return;
     if (circuit.parts.length + circuit.wires.length > 0 && !(await confirmDialog('Replace your circuit with one built from your program?'))) return;
-    setCircuit(autoCircuit(blockParts, board.analogOffset));
+    // Parts there is no room for are left out; the hints under the board name their pins.
+    setCircuit(autoCircuitReport(blockParts, board.analogOffset).circuit);
     setSelected(null);
     setTimeout(() => view.current?.fit());
   }

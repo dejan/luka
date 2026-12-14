@@ -68,7 +68,7 @@ import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
 import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
-import { autoCircuit } from '@/sim/autowire';
+import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
 import type { UploadOutcome } from '@/mcp/tools';
 import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
@@ -366,7 +366,7 @@ export default function App() {
     const ws = editor.current?.workspace();
     if (projectNow.current.language === 'cpp' || !ws) return;
     // Without the line that says the code can't be changed: now it can.
-    const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws).replace(/^\/\/ Generated from your blocks\..*\n+/, '');
+    const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws).replace(/^\/\/ Read-only: .*\n+/, '');
     createProject(`${name} C++`, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
   }
 
@@ -830,11 +830,14 @@ export default function App() {
     setCircuit(c);
   };
   /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Assemble it for me" does. */
+  /** The parts the last "Wire it for me" had no room for. */
+  const leftOutNow = useRef<Part[]>([]);
   const wireForMe = () => {
     const ws = editor.current?.workspace();
     const now = projectNow.current;
     const parts = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
-    const c = autoCircuit(parts, simBoard.analogOffset);
+    const { circuit: c, leftOut } = autoCircuitReport(parts, simBoard.analogOffset);
+    leftOutNow.current = leftOut;
     agentSetCircuit(c);
     return c;
   };
@@ -910,6 +913,7 @@ export default function App() {
     circuit: () => circuitNow.current,
     setCircuit: agentSetCircuit,
     wireForMe,
+    leftOut: () => leftOutNow.current,
     simBoard,
     serial: {
       read: serialLog.read,

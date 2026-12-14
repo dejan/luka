@@ -10,7 +10,7 @@ import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
 import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
-import { REMOTES } from '@/sim/parts';
+import { type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
 export type UploadOutcome = { ok: boolean; message: string; log?: string[] };
@@ -44,8 +44,10 @@ export type AppControl = {
   stopVirtual(): void;
   circuit(): Circuit;
   setCircuit(circuit: Circuit): void;
-  /** Builds the circuit the blocks need on the breadboard and returns it. */
+  /** Builds the circuit the program needs on the breadboard and returns it. */
   wireForMe(): Circuit;
+  /** The parts the last wireForMe had no room for on the breadboard. */
+  leftOut?(): Part[];
   simBoard: SimBoard;
   serial: SerialAccess;
 };
@@ -546,7 +548,13 @@ export const TOOLS: Tool[] = [
     run: async (_args, app) => {
       app.wireForMe();
       await sleep(0);
-      return circuitInfo(app);
+      const leftOut = app.leftOut?.() ?? [];
+      return {
+        ...circuitInfo(app),
+        ...(leftOut.length
+          ? { left_out: leftOut, note: `The breadboard is full: ${leftOut.length} part(s) the program uses were left out. Use fewer parts, or place them yourself with set_circuit.` }
+          : {}),
+      };
     },
   },
   {
