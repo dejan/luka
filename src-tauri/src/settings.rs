@@ -122,7 +122,7 @@ fn describe(app: &AppHandle) -> Result<Settings, String> {
         mcp_enabled: saved.mcp_enabled,
         mcp_listening: mcp.listening.load(Ordering::SeqCst),
         mcp_url: format!("http://127.0.0.1:{}/mcp", crate::mcp::port()),
-        mcp_command: std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default(),
+        mcp_command: crate::mcp::program_path().map(|p| p.display().to_string()).unwrap_or_default(),
         version: env!("CARGO_PKG_VERSION").to_string(),
     })
 }

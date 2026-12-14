@@ -6,7 +6,7 @@
 
 <p align="center">
   Program an Arduino with blocks. Made for kids, and for anyone starting out.<br>
-  <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS or Windows</b></a>
+  <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS, Windows or Linux</b></a>
 </p>
 
 ![Luka with the Traffic light example running on the virtual Arduino](docs/screenshots/readme/blocks-and-virtual-arduino.png)
@@ -51,13 +51,20 @@ nothing else to install.
 ## Get started
 
 1. Download Luka from the [latest release](https://github.com/dejan/luka/releases/tag/latest)
-   (`.dmg` for Apple Silicon or Intel Macs, `.exe` for Windows) and install it.
+   (`.dmg` for Apple Silicon or Intel Macs, `.exe` for Windows, `.AppImage`
+   or `.deb` for 64-bit Linux) and install it.
 
    The installers aren't signed yet, so the first launch needs one extra step.
    On a Mac, if it says Apple could not verify Luka, open **System Settings →
    Privacy & Security**, scroll down and click **Open Anyway**. On Windows, if
    SmartScreen says it protected your PC, click **More info**, then **Run
    anyway**.
+
+   On Linux, either make the AppImage runnable (`chmod +x Luka_*.AppImage`)
+   and open it, or install the `.deb` on Ubuntu or Debian with
+   `sudo apt install ./Luka_*.deb`. To upload to a real board, your user has
+   to be in the `dialout` group: run `sudo usermod -aG dialout $USER` once,
+   then log out and back in.
 2. Open it and pick an example from the project menu at the top:
    **New from an example**.
 3. Change a block and watch the virtual Arduino follow along.
@@ -80,8 +87,9 @@ claude mcp add --transport http luka http://127.0.0.1:7457/mcp
 ```
 
 **Claude Desktop:** in Claude, open Settings → Developer → Edit Config, add the
-lines below, then restart Claude. On Windows, use the path to `Luka.exe`
-instead; Settings in Luka shows the right one for your computer.
+lines below, then restart Claude. On Windows or Linux, use the path to
+`Luka.exe` or to the Luka AppImage instead (`/usr/bin/Luka` for the `.deb`);
+Settings in Luka shows the right one for your computer.
 
 ```json
 {
@@ -98,8 +106,9 @@ Only programs on your own computer can connect.
 
 ## Build it yourself
 
-You'll need [Bun](https://bun.sh) and [Rust](https://rustup.rs) (on Windows,
-also the [Tauri prerequisites](https://tauri.app/start/prerequisites/)).
+You'll need [Bun](https://bun.sh) and [Rust](https://rustup.rs) (on Windows
+and Linux, also the [Tauri prerequisites](https://tauri.app/start/prerequisites/);
+on Linux, add `libudev-dev` for the USB ports).
 
 ```bash
 git clone https://github.com/dejan/luka.git

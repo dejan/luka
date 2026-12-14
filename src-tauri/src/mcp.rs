@@ -296,9 +296,18 @@ fn write_line(out: &mut std::io::Stdout, value: &Value) {
     let _ = out.flush();
 }
 
+/// The path that starts this program. An AppImage runs from a folder it mounts
+/// anew on each start, so its own file is the one to name and launch.
+pub fn program_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("APPIMAGE")
+        .filter(|p| !p.is_empty())
+        .map(Into::into)
+        .or_else(|| std::env::current_exe().ok())
+}
+
 /// Opens the app itself: this same program, without `--mcp`.
 fn launch_app() {
-    if let Ok(exe) = std::env::current_exe() {
+    if let Some(exe) = program_path() {
         let _ = std::process::Command::new(exe)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
