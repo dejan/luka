@@ -40,6 +40,8 @@ type Props = {
   dark: boolean;
   /** The block list's width on screen, whenever it changes: the device panel starts as wide. */
   onSidebarWidth?: (width: number) => void;
+  /** Once, when the block list has its width and the program is fitted in the canvas: ready to be seen. */
+  onReady?: () => void;
   /** Called after any change that affects the program. */
   onChange: (workspace: Blockly.WorkspaceSvg) => void;
 };
@@ -72,10 +74,10 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
  * the program is first shown, when another project is opened, and by the Fit
  * and center button.
  */
-function fitBlocks(workspace: Blockly.WorkspaceSvg) {
+function fitBlocks(workspace: Blockly.WorkspaceSvg): Promise<unknown> {
   fitting.set(workspace, (fitting.get(workspace) ?? 0) + 1);
-  const done = () => fitting.set(workspace, (fitting.get(workspace) ?? 1) - 1);
-  Blockly.renderManagement.finishQueuedRenders().then(() => {
+  const done = () => void fitting.set(workspace, (fitting.get(workspace) ?? 1) - 1);
+  return Blockly.renderManagement.finishQueuedRenders().then(() => {
     if (!workspace.getParentSvg()?.isConnected) return done();
     const metrics = workspace.getMetricsManager();
     const view = metrics.getViewMetrics();
@@ -88,7 +90,7 @@ function fitBlocks(workspace: Blockly.WorkspaceSvg) {
     const room = (size: number) => Math.max(size - 2 * CANVAS_PADDING, 1);
     const fit = Math.min(room(view.width) / content.width, room(view.height) / content.height);
     workspace.setScale(Math.max(MIN_SCALE, Math.min(START_SCALE, fit)));
-    centerBlocks(workspace).then(done);
+    return centerBlocks(workspace).then(done);
   });
 }
 /** Where centerBlocks left each canvas, to tell its scrolling from the person's. */
@@ -99,7 +101,7 @@ const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) =>
   !fitting.get(workspace) && centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
-  { initial, dark, onSidebarWidth, onChange },
+  { initial, dark, onSidebarWidth, onReady, onChange },
   ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
@@ -252,8 +254,16 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
 
   // Until the person moves or zooms the canvas, the program stays fitted and centred in it as
   // the canvas gets its size: the window and the panels beside it settle as the app starts.
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+  const readyTold = useRef(false);
   useEffect(() => {
-    if (ws.current && !touched.current) fitBlocks(ws.current);
+    const workspace = ws.current;
+    if (!workspace || !sidebarWidth) return;
+    const fitted = touched.current ? Promise.resolve() : fitBlocks(workspace);
+    if (readyTold.current) return;
+    readyTold.current = true;
+    void fitted.then(() => onReadyRef.current?.());
   }, [sidebarWidth]);
 
   useEffect(() => {
