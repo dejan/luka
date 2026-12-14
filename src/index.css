@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Two looks. Light has white chrome (top bar, sidebars, panels) around a
-   light grey canvas, as in the state machine mockup. Dark is omniradio's Graphite.
+   light grey canvas. Dark is a graphite grey.
    Colour is kept for the blocks and for status (success / error) only. */
 :root {
   --radius: 0.625rem;
@@ -33,7 +33,7 @@
 }
 
 .dark {
-  /* omniradio's Graphite (background, panel, ink, accent). As in Obsidian the
+  /* Graphite (background, panel, ink, accent). As in Obsidian the
      chrome (top bar, ribbon, sidebars) is the lighter panel grey around a darker canvas. */
   --background: #262626;
   --foreground: rgb(242 242 242);

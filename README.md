@@ -50,6 +50,12 @@ nothing else to install.
 
 1. Download Luka from the [latest release](https://github.com/dejan/luka/releases/tag/latest)
    (`.dmg` for Apple Silicon or Intel Macs, `.exe` for Windows) and install it.
+
+   The installers aren't signed yet, so the first launch needs one extra step.
+   On a Mac, if it says Apple could not verify Luka, open **System Settings →
+   Privacy & Security**, scroll down and click **Open Anyway**. On Windows, if
+   SmartScreen says it protected your PC, click **More info**, then **Run
+   anyway**.
 2. Open it and pick an example from the project menu at the top:
    **New from an example**.
 3. Change a block and watch the virtual Arduino follow along.
@@ -115,6 +121,27 @@ bun tauri dev           # runs the app
 
 `bun test` runs the tests and `bun tauri build` makes an installer for your
 computer.
+
+## Credits
+
+Luka stands on the shoulders of these projects:
+
+- [Blockly](https://github.com/google/blockly) for the blocks (Apache-2.0),
+  including the images and sounds in `public/blockly-media`.
+- [arduino-cli](https://github.com/arduino/arduino-cli) (GPL-3.0), which the
+  installers bundle along with the
+  [Arduino AVR core](https://github.com/arduino/ArduinoCore-avr) and its
+  avr-gcc toolchain (GPL / LGPL), and the
+  [Servo](https://github.com/arduino-libraries/Servo),
+  [LiquidCrystal](https://github.com/arduino-libraries/LiquidCrystal) and
+  [IRremote](https://github.com/Arduino-IRremote/Arduino-IRremote) libraries.
+- [avr8js](https://github.com/wokwi/avr8js) (MIT), the chip emulator behind
+  the virtual Arduino.
+- [three.js](https://threejs.org) (MIT) for the 3D view,
+  [CodeMirror](https://codemirror.net) (MIT) for the C++ editor and
+  [Tauri](https://tauri.app) (MIT / Apache-2.0) for the desktop app.
+
+Each is used under its own license.
 
 ## License
 
