@@ -232,6 +232,11 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     this.widestBlock = 0;
   }
 
+  /** Whether the widest block is known yet (see BlocklyEditor: every section is measured once, open). */
+  get measured() {
+    return this.widestBlock > 0;
+  }
+
   /** Everything in the sidebar besides the widest block: padding, the gap before the scrollbar, the scrollbar. */
   private get chrome() {
     return BLOCK_INDENT + RIGHT_GAP + Blockly.Scrollbar.scrollbarThickness;
@@ -381,7 +386,9 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
       else blocks = Math.max(blocks, width);
     }
     // Remember the widest block, so the sidebar doesn't jump narrower (or its
-    // blocks jump bigger) when a section is collapsed or a search narrows it.
+    // blocks jump bigger) when a section is collapsed or a search narrows it. Every
+    // section is shown open once before the first real layout, so this is the
+    // widest block of all and opening a section doesn't make the sidebar wider.
     this.widestBlock = Math.max(this.widestBlock, blocks);
     // Wide enough that no block is cut off or slid under the scrollbar, and a
     // whole number of pixels so the border lines around the sidebar stay crisp.

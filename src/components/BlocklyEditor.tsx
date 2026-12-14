@@ -244,6 +244,11 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   useEffect(() => {
     const workspace = ws.current;
     if (!workspace) return;
+    // Before the first layout (and after the font arrives), lay every section out
+    // open, so the sidebar is sized for its widest block, collapsed or not, and
+    // doesn't grow when a section is expanded. Both happen before the next paint.
+    const sidebar = workspace.getFlyout() as SidebarFlyout | null;
+    if (sidebar && !sidebar.measured) workspace.updateToolbox(buildSidebar(workspace, '', new Set()));
     workspace.updateToolbox(buildSidebar(workspace, query, collapsed));
   }, [query, collapsed, varsVersion, fontVersion]);
 
