@@ -62,7 +62,7 @@ export function boardDidNotAnswer(output: string): boolean {
   return /not in sync|programmer is not responding|stk500v2_(receivemessage|getsync)\(\): timeout|timeout communicating with programmer/.test(text);
 }
 
-const KEY = 'diagrammatic.boards';
+const KEY = 'luka.boards';
 
 export function loadRemembered(storage: Pick<Storage, 'getItem'> = localStorage): Remembered {
   try {

@@ -19,8 +19,8 @@ const surfaces = {
   scrollbarColour: 'var(--input)',
 };
 
-export const lightTheme = Blockly.Theme.defineTheme('diagrammatic-light', {
-  name: 'diagrammatic-light',
+export const lightTheme = Blockly.Theme.defineTheme('luka-light', {
+  name: 'luka-light',
   base: Blockly.Themes.Classic,
   ...base,
   componentStyles: {
@@ -31,8 +31,8 @@ export const lightTheme = Blockly.Theme.defineTheme('diagrammatic-light', {
   },
 });
 
-export const darkTheme = Blockly.Theme.defineTheme('diagrammatic-dark', {
-  name: 'diagrammatic-dark',
+export const darkTheme = Blockly.Theme.defineTheme('luka-dark', {
+  name: 'luka-dark',
   base: Blockly.Themes.Classic,
   ...base,
   componentStyles: {

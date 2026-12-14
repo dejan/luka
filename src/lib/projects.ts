@@ -7,7 +7,7 @@ import { isDesktop } from './backend';
 import type { Language } from './project';
 
 export type ProjectMeta = {
-  /** The file's name without `.diagram`: lowercase letters, digits and dashes. */
+  /** The file's name without `.luka`: lowercase letters, digits and dashes. */
   id: string;
   name: string;
   /** When it last changed, in milliseconds since 1970. */
@@ -29,7 +29,7 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
   return invoke<T>(cmd, args);
 }
 
-/** `<app data>/projects/<id>.diagram`, through the Rust side. */
+/** `<app data>/projects/<id>.luka`, through the Rust side. */
 const desktopStore: ProjectStore = {
   list: () => invoke<ProjectMeta[]>('list_projects'),
   read: (id) => invoke<string>('read_project', { id }).catch(() => null),
@@ -37,7 +37,7 @@ const desktopStore: ProjectStore = {
   remove: (id) => invoke('delete_project', { id }),
 };
 
-const PREFIX = 'diagrammatic.project.';
+const PREFIX = 'luka.project.';
 
 /** Projects in a Storage (the browser's localStorage), one entry each. */
 export function storageStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>): ProjectStore {
