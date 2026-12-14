@@ -64,6 +64,9 @@ const BLOCK_INDENT = SIDEBAR_PADDING + SIDEBAR_INDENT;
 
 const COLLAPSED_KEY = 'diagrammatic.sidebar.collapsed';
 
+/** Names of every sidebar section, for "collapse all". */
+export const sectionNames = categories.map((c) => c.name);
+
 export function loadCollapsed(): Set<string> {
   try {
     return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]'));
