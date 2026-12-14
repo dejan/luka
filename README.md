@@ -115,3 +115,10 @@ bun tauri dev           # runs the app
 
 `bun test` runs the tests and `bun tauri build` makes an installer for your
 computer.
+
+## License
+
+Luka is free software, licensed under the
+[GNU General Public License v3.0 or later](LICENSE). You may use, study, share
+and change it, but if you distribute Luka or anything built from it, you must
+release the full source code under the same license.
