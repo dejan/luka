@@ -1,8 +1,22 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { SimBoard } from './board';
 
-/** Plays the simulator's buzzer through the computer speakers. */
-export function useSimSound(board: SimBoard, enabled: boolean) {
+/** The loudest the buzzer gets, at 100%. A square wave is harsh, so this stays well under 1. */
+const MAX_GAIN = 0.15;
+
+/** 0–100 to a gain, on a curve so the slider's low end isn't all bunched up. */
+const gainFor = (volume: number) => MAX_GAIN * (Math.max(0, Math.min(100, volume)) / 100) ** 2;
+
+/** Plays the simulator's buzzer through the computer speakers, at `volume` (0–100). */
+export function useSimSound(board: SimBoard, enabled: boolean, volume = 60) {
+  const level = useRef(gainFor(volume));
+  /** Sets the playing note's volume; replaced while the sound is on. */
+  const apply = useRef<() => void>(() => {});
+  useEffect(() => {
+    level.current = gainFor(volume);
+    apply.current();
+  }, [volume]);
+
   useEffect(() => {
     if (!enabled) return;
     let ctx: AudioContext | null = null;
@@ -28,7 +42,7 @@ export function useSimSound(board: SimBoard, enabled: boolean) {
       ctx ??= new AudioContext();
       void ctx.resume();
       gain = ctx.createGain();
-      gain.gain.value = 0.06; // a piezo is loud; keep it gentle
+      gain.gain.value = level.current;
       gain.connect(ctx.destination);
       osc = ctx.createOscillator();
       osc.type = 'square';
@@ -36,8 +50,12 @@ export function useSimSound(board: SimBoard, enabled: boolean) {
       osc.connect(gain);
       osc.start();
     };
+    apply.current = () => {
+      if (osc && ctx && gain) gain.gain.setTargetAtTime(level.current, ctx.currentTime, 0.02);
+    };
     const unsubscribe = board.subscribe(sync);
     return () => {
+      apply.current = () => {};
       unsubscribe();
       stop();
       void ctx?.close();
