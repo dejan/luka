@@ -133,3 +133,13 @@ export async function confirmDialog(message: string): Promise<boolean> {
   const { ask } = await import('@tauri-apps/plugin-dialog');
   return ask(message, { title: 'Diagrammatic', kind: 'warning' });
 }
+
+/** Opens a web page in the person's browser, not in the app's window. */
+export async function openUrl(url: string) {
+  if (!isDesktop) {
+    window.open(url, '_blank', 'noopener');
+    return;
+  }
+  const { open } = await import('@tauri-apps/plugin-shell');
+  await open(url);
+}

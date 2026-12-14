@@ -110,6 +110,9 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  /** The board is shown in isometric 3D, not flat from above. */
+  const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
+  useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
   const circuitRef = useRef(circuit);
   circuitRef.current = circuit;
 
@@ -188,16 +191,13 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 
   return {
     board, circuit, setCircuit, blockParts, view, snap, tool, setTool, wireColor, setWireColor,
-    selected, hover, setHover, setSelected, setPending, remove, turn, wireForMe, clearAll,
+    selected, hover, setHover, setSelected, setPending, remove, turn, wireForMe, clearAll, mode3d, setMode3d,
     parts, buttons, sensors, ir, hasControls, remote, issues, selectedPart, selectedWire, numbered,
   };
 }
 
 export function SimulatorView({ ed, dark }: ViewProps) {
-  /** Shown in isometric 3D, not flat from above. */
-  const [mode3d, setMode3d] = useState(() => localStorage.getItem(VIEW_KEY) === '3d');
-  useEffect(() => localStorage.setItem(VIEW_KEY, mode3d ? '3d' : '2d'), [mode3d]);
-  const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending } = ed;
+  const { board, circuit, setCircuit, view, snap, tool, selected, hover, setHover, setSelected, setPending, mode3d, setMode3d } = ed;
   return (
     <div className="flex h-full min-h-0 flex-col bg-canvas">
       {/* Double-clicking the empty desk brings the whole board back into view. */}
