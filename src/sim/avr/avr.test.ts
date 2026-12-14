@@ -110,6 +110,19 @@ describe('C++ on the emulated chip', () => {
     expect(board.snapshot().levels[13]).toBe(255);
   });
 
+  test('a high note keeps one pitch while its interrupt runs a little late now and then', () => {
+    const { board, runner } = boot('wobble', [{ kind: 'buzzer', pin: 8 }]);
+    const pitches: number[] = [];
+    board.subscribe(() => {
+      const tone = board.snapshot().tone;
+      if (tone && tone.hz !== pitches.at(-1)) pitches.push(tone.hz);
+    });
+    run(runner, 2000);
+    // Each new pitch would start the sound again, with a click.
+    expect(pitches.length).toBe(1);
+    expect(Math.abs(pitches[0] - 2101)).toBeLessThan(5);
+  });
+
   test('the LCD reads its letters off the pins', () => {
     const { board, runner } = boot('lcd', [{ kind: 'lcd', pins: { RS: 12, EN: 11, D4: 5, D5: 4, D6: 3, D7: 2 } }]);
     run(runner, 300);

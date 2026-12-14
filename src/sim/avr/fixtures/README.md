@@ -12,3 +12,10 @@ cp /tmp/out/lcd.ino.hex src/sim/avr/fixtures/lcd/lcd.hex
 
 The ones here were built with avr-gcc 7.3.0, Arduino AVR core 1.8.6, Servo 1.2.2,
 LiquidCrystal 1.0.7 and IRremote 4.4.1.
+
+`wobble` is plain C rather than a sketch, compiled with avr-gcc alone:
+
+```sh
+avr-gcc -mmcu=atmega328p -Os -o /tmp/wobble.elf src/sim/avr/fixtures/wobble/wobble.c
+avr-objcopy -O ihex /tmp/wobble.elf src/sim/avr/fixtures/wobble/wobble.hex
+```
