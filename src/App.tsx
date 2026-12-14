@@ -76,7 +76,7 @@ import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
 import type { UploadOutcome } from '@/mcp/tools';
 import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } from '@/sim/SimulatorPanel';
-import { useSimSound, type Wave, WAVES } from '@/sim/sound';
+import { useSimSound } from '@/sim/sound';
 
 /** The open project as it was a moment ago: what the window starts from. */
 const AUTOSAVE_KEY = 'diagrammatic.autosave';
@@ -92,9 +92,6 @@ const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
 const DEVICE_SPLIT = 0.8;
 const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
 const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
-const SIM_VOLUME_KEY = 'diagrammatic.sim.buzzer-volume';
-const SIM_VOLUME = 50;
-const SIM_WAVE_KEY = 'diagrammatic.sim.wave';
 const SIM_POWER_KEY = 'diagrammatic.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
 const OFF = 'text-muted-foreground/50 hover:text-muted-foreground';
@@ -187,21 +184,9 @@ export default function App() {
   useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
   const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
-  /** The buzzer's mute switch, in the device panel's top bar. */
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
-  /** The buzzer's volume, 0–100, and how it sounds: both set in Settings, Virtual device. */
-  const [simVolume, setSimVolume] = useState(() => {
-    const saved = Number(localStorage.getItem(SIM_VOLUME_KEY) ?? SIM_VOLUME);
-    return Number.isFinite(saved) ? Math.max(0, Math.min(100, saved)) : SIM_VOLUME;
-  });
-  useEffect(() => localStorage.setItem(SIM_VOLUME_KEY, String(simVolume)), [simVolume]);
-  const [simWave, setSimWave] = useState<Wave>(() => {
-    const saved = localStorage.getItem(SIM_WAVE_KEY) as Wave;
-    return WAVES.includes(saved) ? saved : 'square';
-  });
-  useEffect(() => localStorage.setItem(SIM_WAVE_KEY, simWave), [simWave]);
-  useSimSound(simBoard, virtual && simSound, simVolume, simWave);
+  useSimSound(simBoard, virtual && simSound);
   const splitHost = useRef<HTMLDivElement>(null);
   /** The tab under the device view. Parts (virtual Arduino only) comes first. */
   const [bottomTab, setBottomTab] = useState<'parts' | 'controls' | 'serial' | 'board'>(() => (virtual ? 'parts' : 'board'));
@@ -1276,16 +1261,6 @@ export default function App() {
                       if (next) setBoard(next);
                     }}
                     onProjectsDir={changeProjectsDir}
-                    sim={{
-                      sound: simSound,
-                      setSound: setSimSound,
-                      volume: simVolume,
-                      setVolume: setSimVolume,
-                      wave: simWave,
-                      setWave: setSimWave,
-                      mode3d: simEditor.mode3d,
-                      setMode3d: simEditor.setMode3d,
-                    }}
                   />
                 </div>
               )}
@@ -1312,8 +1287,8 @@ export default function App() {
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* The virtual Arduino's switches: the buzzer's sound (its volume is in Settings), then power
-              (the program runs while it's on) at the very end. On is the usual text colour, off a faint one. */}
+          {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs while
+              it's on) at the very end. On is the usual text colour, off a faint one. */}
           {virtual && (
             <>
               <IconButton
