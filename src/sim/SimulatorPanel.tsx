@@ -24,7 +24,7 @@ type ViewProps = {
   dark: boolean;
 };
 
-const VIEW_KEY = 'diagrammatic.sim.view';
+const VIEW_KEY = 'luka.sim.view';
 
 // three.js is big: load the 3D view only when it's first shown.
 import { Loading } from '@/components/Loading';

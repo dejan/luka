@@ -47,9 +47,9 @@ test('remembered boards are kept between runs', () => {
   expect(remember('COM4', UNO, storage)).toEqual({ COM4: UNO, COM9: MEGA });
   // A Leonardo is never a guess, so there is nothing to remember.
   expect(remember('COM5', LEONARDO, storage)).toEqual({ COM4: UNO, COM9: MEGA });
-  storage.setItem('diagrammatic.boards', 'not json');
+  storage.setItem('luka.boards', 'not json');
   expect(loadRemembered(storage)).toEqual({});
-  storage.setItem('diagrammatic.boards', '["x"]');
+  storage.setItem('luka.boards', '["x"]');
   expect(loadRemembered(storage)).toEqual({});
 });
 

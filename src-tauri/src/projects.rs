@@ -1,5 +1,5 @@
 //! Projects live in one folder (the app's own unless another is chosen in
-//! Settings), one `.diagram` file each. There is
+//! Settings), one `.luka` file each. There is
 //! no Save or Open: the app writes the open project as it changes and lists
 //! what is in the folder.
 
@@ -9,11 +9,11 @@ use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 use tauri::AppHandle;
 
-const EXT: &str = "diagram";
+const EXT: &str = "luka";
 
 #[derive(Serialize)]
 pub struct ProjectEntry {
-    /// The file's name without `.diagram`.
+    /// The file's name without `.luka`.
     id: String,
     /// The project's name, as written inside the file.
     name: String,

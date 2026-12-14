@@ -45,9 +45,7 @@ const TURNED_OFF: &str = "Luka is not taking requests from AI agents: \
 \"Let AI agents control Luka\" is turned off in the app's Settings.";
 
 pub fn port() -> u16 {
-    // DIAGRAMMATIC_MCP_PORT is the app's old name for the same setting.
     std::env::var("LUKA_MCP_PORT")
-        .or_else(|_| std::env::var("DIAGRAMMATIC_MCP_PORT"))
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(DEFAULT_PORT)

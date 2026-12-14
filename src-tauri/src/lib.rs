@@ -1,7 +1,6 @@
 mod arduino;
 pub mod mcp;
 mod projects;
-mod rename;
 mod serial;
 mod settings;
 #[cfg(target_os = "windows")]
@@ -13,9 +12,6 @@ use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let context = tauri::generate_context!();
-    // Before anything opens the app's folders: move them from the app's old identifier.
-    rename::migrate(&context.config().identifier);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -70,6 +66,6 @@ pub fn run() {
             settings::set_last_project,
             settings::show_projects_folder,
         ])
-        .run(context)
+        .run(tauri::generate_context!())
         .expect("error while running Luka");
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { byName, memoryStorage, newProjectId, storageStore, uniqueName } from './projects';
-import { serializeProject } from './project';
+import { parseProject, serializeProject } from './project';
 
 describe('projects', () => {
   test('a new project gets a name nobody has', () => {
@@ -22,7 +22,7 @@ describe('projects', () => {
 
   test('the store keeps projects apart and lists them by name', async () => {
     const storage = memoryStorage();
-    storage.setItem('diagrammatic.theme', 'dark'); // someone else's key
+    storage.setItem('luka.theme', 'dark'); // someone else's key
     const store = storageStore(storage);
     expect(await store.list()).toEqual([]);
     await store.write('b', serializeProject('Blink 10', 'arduino:avr:uno', { language: 'blocks', workspace: { blocks: {} } }));
@@ -36,6 +36,19 @@ describe('projects', () => {
     expect(await store.read('nope')).toBeNull();
     await store.remove('a');
     expect((await store.list()).map((p) => p.id)).toEqual(['b']);
-    expect(storage.getItem('diagrammatic.theme')).toBe('dark');
+    expect(storage.getItem('luka.theme')).toBe('dark');
+  });
+});
+
+describe('project files', () => {
+  test('are written as Luka projects', () => {
+    const text = serializeProject('Blink', 'arduino:avr:uno', { language: 'blocks', workspace: { blocks: {} } });
+    expect(JSON.parse(text).app).toBe('luka');
+    expect(parseProject(text).name).toBe('Blink');
+  });
+
+
+  test('from another app are refused', () => {
+    expect(() => parseProject(JSON.stringify({ app: 'other', workspace: {} }))).toThrow('not a Luka project');
   });
 });

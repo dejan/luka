@@ -79,15 +79,15 @@ import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } 
 import { useSimSound } from '@/sim/sound';
 
 /** The open project as it was a moment ago: what the window starts from. */
-const AUTOSAVE_KEY = 'diagrammatic.autosave';
+const AUTOSAVE_KEY = 'luka.autosave';
 /** Which project that is. */
-const PROJECT_KEY = 'diagrammatic.project';
-const VIEW_KEY = 'diagrammatic.view';
-const DEVICE_KEY = 'diagrammatic.device';
+const PROJECT_KEY = 'luka.project';
+const VIEW_KEY = 'luka.view';
+const DEVICE_KEY = 'luka.device';
 /** "0" once a board type was chosen by hand in Settings; unset while the app finds it itself. */
-const BOARD_AUTO_KEY = 'diagrammatic.board.auto';
+const BOARD_AUTO_KEY = 'luka.board.auto';
 /** Where the person dragged the divider under the device view to. Unset until they drag it. */
-const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
+const DEVICE_SPLIT_KEY = 'luka.device.divider';
 /** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
 const DEVICE_SPLIT = 0.8;
 /** The ribbon down the left edge (w-11): the device panel starts as wide as it and the block list together. */
@@ -100,8 +100,8 @@ const PANEL_MIN = 320;
  */
 const CANVAS_MIN = 100;
 const PANEL_FLOOR = 180;
-const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
-const SIM_POWER_KEY = 'diagrammatic.sim.power';
+const SIM_SOUND_KEY = 'luka.sim.sound';
+const SIM_POWER_KEY = 'luka.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
 const OFF = 'text-muted-foreground/50 hover:text-muted-foreground';
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
