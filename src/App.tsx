@@ -59,7 +59,7 @@ import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
-import { type Diagnostic, firstError, fromBlocksHeader, parseDiagnostics, partsFromCode } from '@/lib/cpp';
+import { type Diagnostic, firstError, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
 import { setProjectsDir, showProjectsFolder } from '@/lib/settings';
@@ -370,7 +370,7 @@ export default function App() {
     const ws = editor.current?.workspace();
     if (projectNow.current.language === 'cpp' || !ws) return;
     // Without the line that says the code can't be changed: now it can.
-    const sketch = fromBlocksHeader(name) + arduinoGenerator.generateSketch(ws).replace(/^\/\/ Read-only: .*\n+/, '');
+    const sketch = arduinoGenerator.generateSketch(ws).replace(/^\/\/ Read-only: .*\n+/, '');
     createProject(name, { language: 'cpp', code: sketch }, structuredClone(projectNow.current.circuit));
   }
 
