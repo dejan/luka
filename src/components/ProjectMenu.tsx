@@ -71,6 +71,7 @@ export function ProjectMenu({ name, currentId, projects, examples, renaming, set
             <DropdownMenuItem
               key={p.id}
               ref={p.id === currentId ? centerInList : undefined}
+              onPointerLeave={leaveWithoutScrolling}
               onSelect={() => onOpen(p.id)}
               aria-current={p.id === currentId || undefined}
             >
@@ -164,6 +165,20 @@ function NameBox({ name, onDone }: { name: string; onDone: (name: string | null)
 /** The open project, when the list opens: scrolled to the middle of the list, so a long list shows it. */
 function centerInList(item: HTMLElement | null) {
   const list = item?.parentElement;
-  if (!item || !list) return;
+  // Once per opening: the list is not pulled back while it's being scrolled.
+  if (!item || !list || centered.has(item)) return;
+  centered.add(item);
   list.scrollTop = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+}
+const centered = new WeakSet<HTMLElement>();
+
+/**
+ * The pointer left a project in the list. Radix then moves focus to the whole menu
+ * with a plain focus(), which in Safari's engine (the Mac app's) scrolls the list.
+ * Same thing, without the scroll.
+ */
+function leaveWithoutScrolling(e: React.PointerEvent<HTMLElement>) {
+  if (e.pointerType !== 'mouse') return;
+  e.preventDefault();
+  e.currentTarget.closest<HTMLElement>('[role="menu"]')?.focus({ preventScroll: true });
 }
