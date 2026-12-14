@@ -216,6 +216,13 @@ export default function App() {
   const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
   const startPanelWidth = sidebarWidth ? RIBBON + sidebarWidth : PANEL_MIN;
   const panelWidth = draggedPanelWidth ?? startPanelWidth;
+  // The window stays blank until the block list has its width and the program sits in the middle
+  // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const giveUp = setTimeout(() => setReady(true), 1000);
+    return () => clearTimeout(giveUp);
+  }, []);
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
@@ -1169,7 +1176,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="flex h-full">
+      <div className={cn('flex h-full transition-opacity duration-150', !ready && 'opacity-0')}>
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
             switcher in its middle (the Settings view has its own name there instead). On macOS the window controls sit in its left end (titleBarStyle
@@ -1253,6 +1260,7 @@ export default function App() {
                   initial={autosave ? (autosave.language === 'cpp' ? emptyWorkspace : autosave.workspace) : defaultWorkspace}
                   dark={dark}
                   onSidebarWidth={setSidebarWidth}
+                  onReady={() => setReady(true)}
                   onChange={handleChange}
                 />
               </div>
