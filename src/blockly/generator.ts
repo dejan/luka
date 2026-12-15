@@ -208,7 +208,7 @@ g.forBlock['servo_write'] = (block: B) => {
   return `servo_${pin}.write(constrain(${value(block, 'ANGLE', Order.NONE, '90')}, 0, 180));\n`;
 };
 
-// ── LED stick ──────────────────────────────────────────────────────────
+// ── Color LEDs (WS2812 stick or ring) ──────────────────────────────────
 /** The stick on this block's pin, set up once. Returns its name. */
 function usePixels(block: B) {
   const pin = block.getFieldValue('PIN');

@@ -342,8 +342,8 @@ export const examples: Example[] = [
   },
   {
     id: 'led-stick',
-    name: 'LED stick rainbow',
-    description: 'An 8-LED color stick on pin 6 fills up with random colors, one LED at a time.',
+    name: 'Color LEDs rainbow',
+    description: 'An 8-LED color stick or ring on pin 6 fills up with random colors, one LED at a time.',
     workspace: {
       variables: [{ name: 'i', id: 'var-i' }],
       blocks: {

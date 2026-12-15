@@ -7,9 +7,9 @@ import { cn } from '@/lib/utils';
 import { autoCircuitReport, WIRE } from './autowire';
 import { Board2D, type Board2DHandle, type Tool } from './Board2D';
 import type { SimBoard } from './board';
-import { type Circuit, type CircuitPart, describeEnd, PART_NAMES, padRef, TURNABLE } from './circuit';
+import { type Circuit, type CircuitPart, describeEnd, padRef, partName, TURNABLE } from './circuit';
 import { hex, PartShape, partBounds } from './draw';
-import { type Part, REMOTES, SENSOR_DEFAULTS } from './parts';
+import { type Part, REMOTES, SENSOR_DEFAULTS, withPixelShapes } from './parts';
 
 type EditorProps = {
   board: SimBoard;
@@ -80,7 +80,8 @@ const TRAY: { name: string; items: TrayItem[] }[] = [
       place('Buzzer', 'Buzzer', 'buzzer'),
       { label: 'Servo', short: 'Servo', tool: { kind: 'place', part: { kind: 'servo' } }, preview: { id: 'p', kind: 'servo', pos: { x: 0, z: 0 } } },
       { label: 'LCD screen', short: 'LCD', tool: { kind: 'place', part: { kind: 'lcd' } }, preview: { id: 'p', kind: 'lcd', pos: { x: 0, z: 0 } } },
-      { label: 'LED stick (WS2812)', short: 'LED stick', tool: { kind: 'place', part: { kind: 'pixels' } }, preview: { id: 'p', kind: 'pixels', pos: { x: 0, z: 0 } } },
+      { label: 'LED stick (8 WS2812 LEDs)', short: 'LED stick', tool: { kind: 'place', part: { kind: 'pixels' } }, preview: { id: 'p', kind: 'pixels', pos: { x: 0, z: 0 } } },
+      { label: 'LED ring (8 WS2812 LEDs)', short: 'LED ring', tool: { kind: 'place', part: { kind: 'pixels', shape: 'ring' } }, preview: { id: 'p', kind: 'pixels', shape: 'ring', pos: { x: 0, z: 0 } } },
     ],
   },
 ];
@@ -166,7 +167,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
     if (blockParts.length === 0) return;
     if (circuit.parts.length + circuit.wires.length > 0 && !(await confirmDialog('Replace your circuit with one built from your program?'))) return;
     // Parts there is no room for are left out; the hints under the board name their pins.
-    setCircuit(autoCircuitReport(blockParts, board.analogOffset).circuit);
+    setCircuit(autoCircuitReport(withPixelShapes(blockParts, circuit), board.analogOffset).circuit);
     setSelected(null);
     setTimeout(() => view.current?.fit());
   }
@@ -188,7 +189,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   const selectedWire = circuit.wires.find((w) => w.id === selected);
   const numbered = (p: CircuitPart) => {
     const same = parts.filter((x) => x.kind === p.kind);
-    return same.length > 1 ? `${PART_NAMES[p.kind]} ${same.indexOf(p) + 1}` : PART_NAMES[p.kind];
+    return same.length > 1 ? `${partName(p)} ${same.indexOf(p) + 1}` : partName(p);
   };
 
   return {
@@ -437,7 +438,7 @@ function Picked({ ed }: { ed: SimEditor }) {
   if (!selectedPart && !selectedWire) return null;
   let name: string;
   if (selectedPart) {
-    const kind = PART_NAMES[selectedPart.kind];
+    const kind = partName(selectedPart);
     const ohms = selectedPart.ohms ?? 0;
     name =
       selectedPart.kind === 'led'

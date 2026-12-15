@@ -56,6 +56,7 @@ export const unoPinName = (pin: number, analogOffset = 14) => (pin >= analogOffs
 // ── Parts ─────────────────────────────────────────────────────────────
 export type PartKind = 'led' | 'resistor' | 'button' | 'pot' | 'ldr' | 'tmp36' | 'buzzer' | 'ir' | 'servo' | 'lcd' | 'pixels';
 export type Hole = { c: number; r: number };
+export type PixelShape = 'stick' | 'ring';
 
 export type CircuitPart = {
   id: string;
@@ -68,8 +69,10 @@ export type CircuitPart = {
   to?: Hole;
   color?: LedColor;
   ohms?: number;
-  /** Servo, LCD and LED stick sit on the desk, with wire pads: where they are (cm). */
+  /** Servo, LCD and LED stick or ring sit on the desk, with wire pads: where they are (cm). */
   pos?: { x: number; z: number };
+  /** Color LEDs: the 8 LEDs in a row on a stick (the default), or around a ring. */
+  shape?: PixelShape;
 };
 
 export type Wire = { id: string; a: string; b: string; color: number };
@@ -108,7 +111,7 @@ export const SIGNAL_PADS: Partial<Record<PartKind, string[]>> = {
   pixels: ['DIN'],
 };
 
-/** How many colour LEDs the LED stick (a WS2812 "NeoPixel" stick) has. */
+/** How many colour LEDs the LED stick or ring (WS2812 "NeoPixels") has. */
 export const PIXEL_COUNT = 8;
 
 /** Where each leg of a breadboard part goes. */
@@ -144,7 +147,7 @@ export function describeEnd(ref: string, circuit?: Circuit): string {
   if (ref.startsWith('pad:')) {
     const [, id, pad] = ref.split(':');
     const part = circuit?.parts.find((p) => p.id === id);
-    return `${part ? PART_NAMES[part.kind] : 'part'} ${pad}`;
+    return `${part ? partName(part) : 'part'} ${pad}`;
   }
   return ref;
 }
@@ -162,6 +165,10 @@ export const PART_NAMES: Record<PartKind, string> = {
   lcd: 'LCD screen',
   pixels: 'LED stick',
 };
+
+/** A part's name: like PART_NAMES, but an LED ring is called a ring. */
+export const partName = (part: Pick<CircuitPart, 'kind' | 'shape'>) =>
+  part.kind === 'pixels' && part.shape === 'ring' ? 'LED ring' : PART_NAMES[part.kind];
 
 let counter = 0;
 export const newId = (kind: string) => `${kind}-${Date.now().toString(36)}-${(counter++).toString(36)}`;

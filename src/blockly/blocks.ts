@@ -11,7 +11,7 @@ export const COLORS = {
   program: '#CF8634',
   pins: '#5182C1',
   lights: '#B96462',
-  /** The LED stick is lights too. */
+  /** Color LEDs (a stick or ring) are lights too. */
   pixels: '#B96462',
   time: '#8572BB',
   inputs: '#009589',
@@ -59,7 +59,7 @@ const pin = (name = 'PIN', options = DIGITAL_PINS) => ({
   options,
 });
 
-/** The colours on the LED stick's colour block, as 0xRRGGBB. */
+/** The colours on the colour LEDs' colour block, as 0xRRGGBB. */
 export const PIXEL_COLORS: [name: string, rgb: number][] = [
   ['red', 0xff0000],
   ['orange', 0xff6000],
@@ -269,45 +269,45 @@ const definitions = [
     tooltip: 'Moves a servo motor to an angle from 0 to 180 degrees.',
   },
 
-  // ── LED stick ─────────────────────────────────────────────────────
+  // ── Color LEDs (WS2812 stick or ring) ─────────────────────────────────────────────────────
   {
     type: 'pixels_set',
-    message0: 'LED stick on pin %1 set LED %2 to %3',
+    message0: 'color LEDs on pin %1 set LED %2 to %3',
     args0: [pin(), { type: 'input_value', name: 'INDEX', check: 'Number' }, { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] }],
     inputsInline: true,
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'Lights one LED of an 8-LED stick (WS2812, NeoPixel) in a color. The LEDs are numbered 1 to 8.',
+    tooltip: 'Lights one LED of an 8-LED stick or ring (WS2812, NeoPixel) in a color. The LEDs are numbered 1 to 8.',
   },
   {
     type: 'pixels_fill',
-    message0: 'LED stick on pin %1 set all LEDs to %2',
+    message0: 'color LEDs on pin %1 set all to %2',
     args0: [pin(), { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] }],
     inputsInline: true,
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'Lights every LED of the LED stick in the same color.',
+    tooltip: 'Lights all 8 LEDs of the stick or ring in the same color.',
   },
   {
     type: 'pixels_clear',
-    message0: 'LED stick on pin %1 all off',
+    message0: 'color LEDs on pin %1 all off',
     args0: [pin()],
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'Turns every LED of the LED stick off.',
+    tooltip: 'Turns all 8 LEDs of the stick or ring off.',
   },
   {
     type: 'pixels_brightness',
-    message0: 'LED stick on pin %1 brightness %2 %%',
+    message0: 'color LEDs on pin %1 brightness %2 %%',
     args0: [pin(), { type: 'input_value', name: 'VALUE', check: 'Number' }],
     inputsInline: true,
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'How bright the LED stick is, from 0 to 100 %. These LEDs are very bright: 20 % is plenty indoors.',
+    tooltip: 'How bright the stick or ring is, from 0 to 100 %. These LEDs are very bright: 20 % is plenty indoors.',
   },
   {
     type: 'pixels_color',
@@ -315,7 +315,7 @@ const definitions = [
     args0: [{ type: 'field_dropdown', name: 'COLOR', options: PIXEL_COLORS.map(swatch) }],
     output: 'Colour',
     colour: COLORS.pixels,
-    tooltip: 'A color for the LED stick.',
+    tooltip: 'A color for the color LEDs.',
   },
   {
     type: 'pixels_rgb',

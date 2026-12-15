@@ -64,7 +64,7 @@ export function blockCatalog(): BlockInfo[] {
           for (const field of input.fieldRow) {
             if (!field.name) continue;
             if (field instanceof Blockly.FieldDropdown) {
-              // Picture options (the LED stick's color swatches) are named by their alt text.
+              // Picture options (the color LEDs' swatches) are named by their alt text.
               const options = field
                 .getOptions(false)
                 .map((o) => [typeof o[0] === 'object' && o[0] && 'alt' in o[0] ? o[0].alt : o[0], o[1]])
