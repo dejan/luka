@@ -148,6 +148,10 @@ html.linux-window body::after {
 html.linux-window.dark body::after {
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
+/* Laid out but not drawn while the app starts: the window is already shown (App.tsx). */
+html.linux-starting {
+  visibility: hidden;
+}
 html.linux-window.window-filled #root {
   border-radius: 0;
 }

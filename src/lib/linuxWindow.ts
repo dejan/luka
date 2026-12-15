@@ -11,7 +11,8 @@ export const isLinuxDesktop = isDesktop && navigator.userAgent.includes('Linux')
 export function installLinuxWindow() {
   if (!isLinuxDesktop) return;
   const root = document.documentElement;
-  root.classList.add('linux-window');
+  // Hidden until the app has laid itself out: the window is shown before that (App.tsx).
+  root.classList.add('linux-window', 'linux-starting');
   void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
     const win = getCurrentWindow();
     const check = async () => {

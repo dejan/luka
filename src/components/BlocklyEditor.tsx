@@ -270,7 +270,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
 
     const resize = new ResizeObserver(() => {
       Blockly.svgResize(workspace);
-      if (!touched.current) fitBlocks(workspace);
+      tellReady.current(touched.current ? Promise.resolve() : fitBlocks(workspace));
     });
     resize.observe(host.current);
     return () => {
@@ -288,13 +288,20 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
   const readyTold = useRef(false);
+  /**
+   * Says the app is ready once the block list has its width and the canvas has a size of its own.
+   * On Linux the window has no size at all until it is shown (App.tsx), so the
+   * canvas only gets one, and the blocks can only be fitted to it, some time after it starts.
+   */
+  const tellReady = useRef((fitted: Promise<unknown>) => {
+    if (readyTold.current || !flyout()?.getWidth() || !host.current?.clientWidth) return;
+    readyTold.current = true;
+    void fitted.then(() => onReadyRef.current?.());
+  });
   useEffect(() => {
     const workspace = ws.current;
     if (!workspace || !sidebarWidth) return;
-    const fitted = touched.current ? Promise.resolve() : fitBlocks(workspace);
-    if (readyTold.current) return;
-    readyTold.current = true;
-    void fitted.then(() => onReadyRef.current?.());
+    tellReady.current(touched.current ? Promise.resolve() : fitBlocks(workspace));
   }, [sidebarWidth]);
 
   useEffect(() => {

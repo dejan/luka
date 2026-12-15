@@ -40,6 +40,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
 import { matchWindowBackground, showWindow } from '@/lib/appWindow';
+import { isLinuxDesktop } from '@/lib/linuxWindow';
 import {
   BOARDS,
   buildSketch,
@@ -236,7 +237,9 @@ export default function App() {
     return () => window.removeEventListener('resize', resized);
   }, []);
   /** On screen: a narrow window can shrink the panel without it forgetting the width asked for. */
-  const shownPanelWidth = Math.max(Math.min(panelWidth, windowWidth - RIBBON - sidebarWidth - CANVAS_MIN), Math.min(PANEL_FLOOR, panelWidth));
+  // A window with no width yet (on Linux, until it is shown) squeezes nothing.
+  const room = windowWidth ? windowWidth - RIBBON - sidebarWidth - CANVAS_MIN : Infinity;
+  const shownPanelWidth = Math.max(Math.min(panelWidth, room), Math.min(PANEL_FLOOR, panelWidth));
   // The page stays blank until the block list has its width and the program sits in the middle
   // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
   const [ready, setReady] = useState(false);
@@ -245,8 +248,15 @@ export default function App() {
     return () => clearTimeout(giveUp);
   }, []);
   // The desktop window stays hidden until then, instead of showing a blank (or white) window.
+  // Not on Linux: there a hidden window has no size, so nothing in it can be laid out. Its window
+  // is see-through, so it is shown at once with the page hidden in it, and the page is revealed
+  // once it is ready (index.css: html.linux-starting).
+  useEffect(() => {
+    if (isLinuxDesktop) void showWindow();
+  }, []);
   useEffect(() => {
     if (ready) void showWindow();
+    if (ready) document.documentElement.classList.remove('linux-starting');
   }, [ready]);
   // Behind the page, the window is the page's colour: light or dark.
   useEffect(() => {
