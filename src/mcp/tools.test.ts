@@ -217,7 +217,7 @@ describe('mcp tools', () => {
     const { app } = fakeApp();
     const r = await callTool('load_example', { id: 'nope' }, app);
     expect(r.isError).toBe(true);
-    expect(r.content[0].text).toContain('blink');
+    expect(r.content[0].text).toContain('traffic');
   });
 
   test('press_button needs the virtual Arduino', async () => {

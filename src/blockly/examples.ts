@@ -188,21 +188,6 @@ const jingleBells = program(
 
 export const examples: Example[] = [
   {
-    // What a first start opens: one LED, and a hello on the Serial tab.
-    id: 'hello-world',
-    name: 'Hello World',
-    description: 'Say hello on the Serial tab and blink one LED on pin 13.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
-          [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
-        ),
-      },
-    },
-  },
-  {
     id: 'jingle-bells',
     name: 'Jingle Bells',
     description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
@@ -212,17 +197,6 @@ export const examples: Example[] = [
     },
     // Red and blue baubles, a yellow star, a green and a white garland.
     ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
-  },
-  {
-    id: 'blink',
-    name: 'Blink',
-    description: 'Make the LED on the board blink on and off.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program([], [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)]),
-      },
-    },
   },
   {
     id: 'traffic',
@@ -368,10 +342,70 @@ export const examples: Example[] = [
     },
   },
   {
-    id: 'serial-led',
-    name: 'Talk to the Arduino',
-    description: 'Type "on" or "off" in the message box to switch the LED on pin 13.',
+    id: 'remote-codes',
+    name: "Find my remote's codes",
+    description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',
     workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'serial_print', inputs: { TEXT: t('Press a button on your remote...') } }],
+          [
+            {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'ir_any' } },
+                DO0: chain({
+                  type: 'serial_print',
+                  inputs: {
+                    TEXT: {
+                      ...t(''),
+                      block: {
+                        type: 'text_join',
+                        extraState: { itemCount: 2 },
+                        inputs: {
+                          ADD0: { block: { type: 'text', fields: { TEXT: 'Button code: ' } } },
+                          ADD1: { block: { type: 'ir_last_code' } },
+                        },
+                      },
+                    },
+                  },
+                })!,
+              },
+            } as BlockJson,
+          ],
+        ),
+      },
+    },
+  },
+];
+
+/**
+ * The program on screen the first time the app starts: one LED, and a hello on the
+ * Serial tab. It isn't in the examples menu.
+ */
+export const firstProject: Example = {
+  id: 'hello-world',
+  name: 'Hello World',
+  description: 'Say hello on the Serial tab and blink one LED on pin 13.',
+  workspace: {
+    blocks: {
+      languageVersion: 0,
+      blocks: program(
+        [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
+        [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
+      ),
+    },
+  },
+};
+export const defaultWorkspace = firstProject.workspace;
+export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
+
+/**
+ * Type "on" or "off" on the Serial tab to switch the LED on pin 13. Not in the examples
+ * menu any more; the tests still use it to check messages from the computer.
+ */
+export const serialChatWorkspace = {
       blocks: {
         languageVersion: 0,
         blocks: program(
@@ -436,48 +470,4 @@ export const examples: Example[] = [
           ],
         ),
       },
-    },
-  },
-  {
-    id: 'remote-codes',
-    name: "Find my remote's codes",
-    description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [{ type: 'serial_print', inputs: { TEXT: t('Press a button on your remote...') } }],
-          [
-            {
-              type: 'controls_if',
-              inputs: {
-                IF0: { block: { type: 'ir_any' } },
-                DO0: chain({
-                  type: 'serial_print',
-                  inputs: {
-                    TEXT: {
-                      ...t(''),
-                      block: {
-                        type: 'text_join',
-                        extraState: { itemCount: 2 },
-                        inputs: {
-                          ADD0: { block: { type: 'text', fields: { TEXT: 'Button code: ' } } },
-                          ADD1: { block: { type: 'ir_last_code' } },
-                        },
-                      },
-                    },
-                  },
-                })!,
-              },
-            } as BlockJson,
-          ],
-        ),
-      },
-    },
-  },
-];
-
-/** The program on screen the first time the app starts. */
-export const firstProject = examples[0];
-export const defaultWorkspace = firstProject.workspace;
-export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
+    };

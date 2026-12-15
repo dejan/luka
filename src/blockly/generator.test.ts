@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, arduinoGenerator, examples, firstProject } from './index';
+import { serialChatWorkspace } from './examples';
 
 function sketchFor(json: object) {
   const ws = new Blockly.Workspace();
@@ -38,8 +39,8 @@ describe('arduino generator', () => {
     expect(code).toContain('delay(200);');
   });
 
-  test('blink', () => {
-    const code = sketchFor(examples.find((e) => e.id === 'blink')!.workspace);
+  test('hello world blinks pin 13', () => {
+    const code = sketchFor(firstProject.workspace);
     expect(code).toContain('pinMode(13, OUTPUT);');
     expect(code).toContain('digitalWrite(13, HIGH);');
     expect(code).toContain('delay(1000);');
@@ -151,7 +152,7 @@ test('fade example drives brightness from the loop variable', () => {
 });
 
 test('messages from the computer', () => {
-  const code = sketchFor(examples.find((e) => e.id === 'serial-led')!.workspace);
+  const code = sketchFor(serialChatWorkspace);
   expect(code).toContain('Serial.begin(9600);');
   expect(code).toContain('String serialMessage = "";');
   expect(code).toContain("serialMessage = Serial.readStringUntil('\\n');");
