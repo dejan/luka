@@ -6,6 +6,7 @@ mod serial;
 mod settings;
 #[cfg(target_os = "windows")]
 mod snap;
+mod window_drag;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -75,6 +76,7 @@ pub fn run() {
             settings::set_mcp_enabled,
             settings::set_last_project,
             settings::show_projects_folder,
+            window_drag::drag_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Luka");

@@ -34,6 +34,10 @@ tiny_http = "0.12"
 # Linux: asks the kernel whether the board's USB port may be opened (src/port_access.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+# Linux: tells the web view the mouse button came up when a window drag starts (src/window_drag.rs).
+# The versions wry and tao already use.
+gtk = "0.19"
+webkit2gtk = "3.1"
 
 # Windows: the native overlay over our maximise button that opens Snap Layouts (src/snap.rs).
 # The version tao already uses, so no second copy of the bindings is built.

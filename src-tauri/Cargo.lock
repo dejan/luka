@@ -1868,6 +1868,7 @@ name = "luka"
 version = "0.1.0"
 dependencies = [
  "dunce",
+ "gtk",
  "libc",
  "serde",
  "serde_json",
@@ -1879,6 +1880,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tiny_http",
  "tokio",
+ "webkit2gtk",
  "windows-sys 0.61.2",
 ]
 
