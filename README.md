@@ -129,10 +129,12 @@ An AppImage is the whole app in one file; there's nothing to install.
    Or right-click it, open **Properties → Permissions**, and tick
    **Allow executing file as program**.
 
-To get Luka in your app menu with its icon, use
+The first time it runs, Luka adds itself to your app menu, with its icon, so
+you can start it from there afterwards. If you move the AppImage, open it once
+from its new place and the menu entry follows. If you'd rather have
 [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) or
-[AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher). They
-move the AppImage into a folder they manage and add a menu entry for you.
+[AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher) manage it,
+Luka uses their menu entry instead of adding its own.
 
 ### Linux: USB access
 

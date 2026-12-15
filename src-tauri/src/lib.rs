@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod appimage_entry;
 mod arduino;
 pub mod mcp;
 mod port_access;
@@ -14,6 +16,9 @@ use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Run as an AppImage: a menu entry, so GNOME shows Luka's icon rather than a gear.
+    #[cfg(target_os = "linux")]
+    appimage_entry::install();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
