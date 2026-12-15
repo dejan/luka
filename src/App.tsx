@@ -8,7 +8,6 @@ import {
   Moon,
   Power,
   PowerOff,
-  RefreshCw,
   Settings,
   Sun,
   Usb,
@@ -1090,7 +1089,6 @@ export default function App() {
         setDark: (on) => on !== dark && toggleTheme(),
         chooseVirtual: () => chooseVirtual(true),
         choosePort,
-        lookForBoards: () => void refreshPorts(),
         upload: () => void runRef.current(),
         setPower: powerVirtual,
         setSound: setSimSound,
@@ -1170,17 +1168,6 @@ export default function App() {
                       {portName(p)} <span className="text-muted-foreground">· {shortPort(p.address)}</span>
                     </MenuChoice>
                   ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={!isDesktop}
-                    onSelect={(e) => {
-                      e.preventDefault();
-                      refreshPorts();
-                    }}
-                  >
-                    <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
-                    Look for boards again
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
   );

@@ -79,7 +79,6 @@ export type MenuActions = {
   setDark: (on: boolean) => void;
   chooseVirtual: () => void;
   choosePort: (address: string | null) => void;
-  lookForBoards: () => void;
   upload: () => void;
   setPower: (on: boolean) => void;
   setSound: (on: boolean) => void;
@@ -177,7 +176,6 @@ export function appMenu(s: MenuState, a: MenuActions): MenuBar {
         ...(s.ports.length === 0
           ? [item('usb', 'Arduino on USB (not plugged in)', () => a.choosePort(null), { checked: !s.virtual })]
           : s.ports.map((p) => item(`port:${p.address}`, `${p.name} · ${shortPort(p.address)}`, () => a.choosePort(p.address), { checked: !s.virtual && p.address === s.port }))),
-        item('rescan', 'Look for boards again', a.lookForBoards),
         sep,
         ...(s.virtual
           ? [
