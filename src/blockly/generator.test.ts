@@ -1,6 +1,48 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, arduinoGenerator, examples, firstProject } from './index';
-import { serialChatWorkspace } from './examples';
+import { knobServoWorkspace, serialChatWorkspace } from './examples';
+
+/** Blink: the LED on pin 13 on and off every second. No longer an example, but a handy program to test with. */
+const blinkWorkspace = {
+  blocks: {
+    languageVersion: 0,
+    blocks: [
+      {
+        type: 'arduino_loop',
+        x: 0,
+        y: 0,
+        inputs: {
+          DO: {
+            block: {
+              type: 'led_set',
+              fields: { PIN: '13', STATE: 'HIGH' },
+              next: {
+                block: {
+                  type: 'time_wait',
+                  fields: { UNIT: 'S' },
+                  inputs: { AMOUNT: { shadow: { type: 'math_number', fields: { NUM: 1 } } } },
+                  next: {
+                    block: {
+                      type: 'led_set',
+                      fields: { PIN: '13', STATE: 'LOW' },
+                      next: {
+                        block: {
+                          type: 'time_wait',
+                          fields: { UNIT: 'S' },
+                          inputs: { AMOUNT: { shadow: { type: 'math_number', fields: { NUM: 1 } } } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+  },
+};
 
 function sketchFor(json: object) {
   const ws = new Blockly.Workspace();
@@ -20,12 +62,11 @@ describe('arduino generator', () => {
     });
   }
 
-  test('hello world: the first start says hello and blinks one LED', () => {
+  test('hello world: the first start says hello on the LCD and the Serial tab', () => {
     expect(firstProject.name).toBe('Hello World');
     const code = sketchFor(firstProject.workspace);
-    expect(code).toContain('Serial.begin(9600);');
+    expect(code).toContain('lcd.print("Hello, world!");');
     expect(code).toContain('Serial.println("Hello, world!");');
-    expect(code).toContain('digitalWrite(13, HIGH);');
   });
 
   test('jingle bells: the tune plays and the lights follow each note', () => {
@@ -39,15 +80,20 @@ describe('arduino generator', () => {
     expect(code).toContain('delay(200);');
   });
 
-  test('hello world blinks pin 13', () => {
-    const code = sketchFor(firstProject.workspace);
+  test('the examples menu: Hello World first, Jingle Bells fifth', () => {
+    expect(examples[0]).toBe(firstProject);
+    expect(examples[4].id).toBe('jingle-bells');
+  });
+
+  test('blink', () => {
+    const code = sketchFor(blinkWorkspace);
     expect(code).toContain('pinMode(13, OUTPUT);');
     expect(code).toContain('digitalWrite(13, HIGH);');
     expect(code).toContain('delay(1000);');
   });
 
   test('servo + map', () => {
-    const code = sketchFor(examples.find((e) => e.id === 'servo-knob')!.workspace);
+    const code = sketchFor(knobServoWorkspace);
     expect(code).toContain('#include <Servo.h>');
     expect(code).toContain('Servo servo_9;');
     expect(code).toContain('servo_9.attach(9);');

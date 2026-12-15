@@ -186,18 +186,39 @@ const jingleBells = program(
   ],
 );
 
-export const examples: Example[] = [
-  {
-    id: 'jingle-bells',
-    name: 'Jingle Bells',
-    description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
-    workspace: {
-      blocks: { languageVersion: 0, blocks: jingleBells },
-      variables: [{ name: 'jingles', id: 'var-jingles' }],
+/**
+ * The program on screen the first time the app starts: one LED, and a hello on the
+ * Serial tab. It is also the first example.
+ */
+export const firstProject: Example = {
+  id: 'hello-world',
+  name: 'Hello World',
+  description: 'Say hello on the LCD screen and on the Serial tab.',
+  workspace: {
+    blocks: {
+      languageVersion: 0,
+      // Only a forever block: the smallest program there is.
+      blocks: [
+        {
+          type: 'arduino_loop',
+          x: 40,
+          y: 40,
+          inputs: {
+            DO: chain(
+              { type: 'lcd_set_cursor', inputs: { COL: n(0), ROW: n(0) } },
+              { type: 'lcd_print', inputs: { TEXT: t('Hello, world!') } },
+              { type: 'serial_print', inputs: { TEXT: t('Hello, world!') } },
+              wait(1),
+            )!,
+          },
+        },
+      ],
     },
-    // Red and blue baubles, a yellow star, a green and a white garland.
-    ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
   },
+};
+
+export const examples: Example[] = [
+  firstProject,
   {
     id: 'traffic',
     name: 'Traffic light',
@@ -256,39 +277,15 @@ export const examples: Example[] = [
     },
   },
   {
-    id: 'servo-knob',
-    name: 'Knob turns servo',
-    description: 'Turn the knob on A0 to move the servo on pin 9.',
+    id: 'jingle-bells',
+    name: 'Jingle Bells',
+    description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
     workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [],
-          [
-            {
-              type: 'servo_write',
-              fields: { PIN: '9' },
-              inputs: {
-                ANGLE: {
-                  ...n(90),
-                  block: {
-                    type: 'math_map',
-                    inputs: {
-                      VALUE: { ...n(0), block: { type: 'sensor_read', fields: { KIND: 'POT', PIN: 'A0' } } },
-                      FROM_LOW: n(0),
-                      FROM_HIGH: n(1023),
-                      TO_LOW: n(0),
-                      TO_HIGH: n(180),
-                    },
-                  },
-                },
-              },
-            },
-            { type: 'time_wait', inputs: { AMOUNT: n(15) }, fields: { UNIT: 'MS' } },
-          ],
-        ),
-      },
+      blocks: { languageVersion: 0, blocks: jingleBells },
+      variables: [{ name: 'jingles', id: 'var-jingles' }],
     },
+    // Red and blue baubles, a yellow star, a green and a white garland.
+    ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
   },
   {
     id: 'lcd-counter',
@@ -380,24 +377,6 @@ export const examples: Example[] = [
   },
 ];
 
-/**
- * The program on screen the first time the app starts: one LED, and a hello on the
- * Serial tab. It isn't in the examples menu.
- */
-export const firstProject: Example = {
-  id: 'hello-world',
-  name: 'Hello World',
-  description: 'Say hello on the Serial tab and blink one LED on pin 13.',
-  workspace: {
-    blocks: {
-      languageVersion: 0,
-      blocks: program(
-        [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
-        [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
-      ),
-    },
-  },
-};
 export const defaultWorkspace = firstProject.workspace;
 export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
 
@@ -471,3 +450,35 @@ export const serialChatWorkspace = {
         ),
       },
     };
+
+/** Turn the knob on A0 to move the servo on pin 9. Not in the examples menu any more; the tests use it. */
+export const knobServoWorkspace = {
+  blocks: {
+    languageVersion: 0,
+    blocks: program(
+      [],
+      [
+        {
+          type: 'servo_write',
+          fields: { PIN: '9' },
+          inputs: {
+            ANGLE: {
+              ...n(90),
+              block: {
+                type: 'math_map',
+                inputs: {
+                  VALUE: { ...n(0), block: { type: 'sensor_read', fields: { KIND: 'POT', PIN: 'A0' } } },
+                  FROM_LOW: n(0),
+                  FROM_HIGH: n(1023),
+                  TO_LOW: n(0),
+                  TO_HIGH: n(180),
+                },
+              },
+            },
+          },
+        },
+        { type: 'time_wait', inputs: { AMOUNT: n(15) }, fields: { UNIT: 'MS' } },
+      ],
+    ),
+  },
+};
