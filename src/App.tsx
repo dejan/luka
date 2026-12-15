@@ -70,7 +70,7 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
-import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
+import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
 import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
@@ -456,7 +456,7 @@ export default function App() {
     if (!ex) return;
     // An example comes with its circuit built on the virtual Arduino, so it runs as it is.
     createProject(ex.name, { language: 'blocks', workspace: ex.workspace });
-    wireForMe();
+    wireForMe(ex.ledColors);
   }
 
   /** A copy of the open project, blocks and circuit, under a new name; the copy is what's open after. */
@@ -930,10 +930,11 @@ export default function App() {
   /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Assemble it for me" does. */
   /** The parts the last "Wire it for me" had no room for. */
   const leftOutNow = useRef<Part[]>([]);
-  const wireForMe = () => {
+  const wireForMe = (ledColors?: Record<number, LedColor>) => {
     const ws = editor.current?.workspace();
     const now = projectNow.current;
-    const parts = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
+    const found = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
+    const parts = withLedColors(found, ledColors);
     const { circuit: c, leftOut } = autoCircuitReport(parts, simBoard.analogOffset);
     leftOutNow.current = leftOut;
     agentSetCircuit(c);

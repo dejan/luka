@@ -10,7 +10,7 @@ import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
 import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
-import { type Part, REMOTES } from '@/sim/parts';
+import { type LedColor, type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
 export type UploadOutcome = { ok: boolean; message: string; log?: string[] };
@@ -45,7 +45,8 @@ export type AppControl = {
   circuit(): Circuit;
   setCircuit(circuit: Circuit): void;
   /** Builds the circuit the program needs on the breadboard and returns it. */
-  wireForMe(): Circuit;
+  /** Builds the circuit for the program; `ledColors` picks the colour of LEDs by pin. */
+  wireForMe(ledColors?: Record<number, LedColor>): Circuit;
   /** The parts the last wireForMe had no room for on the breadboard. */
   leftOut?(): Part[];
   simBoard: SimBoard;
@@ -402,7 +403,7 @@ export const TOOLS: Tool[] = [
       const ex = examples.find((e) => e.id === args.id) ?? fail(`No example "${args.id}". Try: ${examples.map((e) => e.id).join(', ')}.`);
       app.loadBlocks(ex.workspace, ex.name, { parts: [], wires: [] }, true);
       // Examples come wired, so they run on the virtual Arduino as they are.
-      app.wireForMe();
+      app.wireForMe(ex.ledColors);
       return { ok: true, name: ex.name, code: codeOf(app.workspace()) };
     },
   },

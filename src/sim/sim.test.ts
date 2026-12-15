@@ -408,3 +408,19 @@ describe('wire it for me, with many parts', () => {
     inBounds(circuit);
   });
 });
+
+describe('auto wiring: power', () => {
+  test('LEDs and a buzzer only need GND, so the 5V pin gets no wire', () => {
+    const circuit = autoCircuit([
+      { kind: 'led', pin: 13, color: 'red' },
+      { kind: 'buzzer', pin: 8 },
+    ]);
+    expect(circuit.wires.some((w) => w.a === 'uno:GND1' || w.b === 'uno:GND1')).toBe(true);
+    expect(circuit.wires.some((w) => w.a === 'uno:5V' || w.b === 'uno:5V')).toBe(false);
+  });
+
+  test('a knob takes 5V, so the 5V pin is wired', () => {
+    const circuit = autoCircuit([{ kind: 'sensor', pin: 14, sensor: 'POT', label: 'A0' }]);
+    expect(circuit.wires.some((w) => w.a === 'uno:5V' || w.b === 'uno:5V')).toBe(true);
+  });
+});
