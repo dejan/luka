@@ -89,7 +89,7 @@ pub fn check_folder(path: &Path) -> Result<(), String> {
         return Err(format!("\"{}\" is not a full path to a folder.", path.display()));
     }
     fs::create_dir_all(path).map_err(|e| format!("Could not use {}: {e}", path.display()))?;
-    let probe = path.join(".diagrammatic-check");
+    let probe = path.join(".luka-check");
     fs::write(&probe, b"").map_err(|e| format!("Could not write to {}: {e}", path.display()))?;
     let _ = fs::remove_file(&probe);
     Ok(())
@@ -132,14 +132,14 @@ fn describe(app: &AppHandle) -> Result<Settings, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_settings(app: AppHandle) -> Result<Settings, String> {
     describe(&app)
 }
 
 /// Keeps projects in another folder from now on, or in the app's own with no path.
 /// Projects already saved stay where they are.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_projects_dir(app: AppHandle, path: Option<String>) -> Result<Settings, String> {
     let path = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
     let default = default_projects_dir(&app)?;
@@ -155,7 +155,7 @@ pub fn set_projects_dir(app: AppHandle, path: Option<String>) -> Result<Settings
 }
 
 /// Lets AI agents drive the app over MCP, or stops them.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_mcp_enabled(app: AppHandle, enabled: bool) -> Result<Settings, String> {
     update(&app, |s| s.mcp_enabled = enabled)?;
     app.state::<Arc<McpState>>().enabled.store(enabled, Ordering::SeqCst);
@@ -163,7 +163,7 @@ pub fn set_mcp_enabled(app: AppHandle, enabled: bool) -> Result<Settings, String
 }
 
 /// Remembers the project on screen, so the next start opens it again.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_last_project(app: AppHandle, id: String) -> Result<(), String> {
     let unchanged = app.state::<SettingsState>().0.lock().unwrap().last_project.as_deref() == Some(id.as_str());
     if unchanged {
@@ -173,7 +173,7 @@ pub fn set_last_project(app: AppHandle, id: String) -> Result<(), String> {
 }
 
 /// Opens the projects folder in Finder, Explorer or the desktop's file manager.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn show_projects_folder(app: AppHandle) -> Result<(), String> {
     let dir = projects_dir(&app)?;
     fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn a_projects_folder_is_a_full_path_that_can_be_written() {
         assert!(check_folder(Path::new("projects")).is_err());
-        let dir = std::env::temp_dir().join(format!("diagrammatic-test-{}", std::process::id())).join("nested");
+        let dir = std::env::temp_dir().join(format!("luka-test-{}", std::process::id())).join("nested");
         assert!(check_folder(&dir).is_ok());
         assert!(dir.is_dir());
         assert!(fs::read_dir(&dir).unwrap().next().is_none(), "the check leaves nothing behind");

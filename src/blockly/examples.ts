@@ -64,34 +64,139 @@ const fadeLoop = (from: number, to: number): BlockJson => ({
   },
 });
 
-export type Example = { id: string; name: string; description: string; workspace: object };
+export type Example = {
+  id: string;
+  name: string;
+  description: string;
+  workspace: object;
+  /** LED colours by pin, where the usual ones (red, yellow, green… from the highest pin down) don't fit. */
+  ledColors?: Record<number, 'red' | 'yellow' | 'green' | 'blue' | 'white'>;
+};
+
+const brightness = (pin: string, value: { block?: BlockJson; shadow?: BlockJson }): BlockJson => ({
+  type: 'led_brightness',
+  fields: { PIN: pin },
+  inputs: { VALUE: { ...n(0), ...value } },
+});
+const random = (from: number, to: number) => ({ block: { type: 'math_random_int', inputs: { FROM: n(from), TO: n(to) } } });
+const waitMs = (ms: number): BlockJson => ({ type: 'time_wait', inputs: { AMOUNT: n(ms) }, fields: { UNIT: 'MS' } });
+const cursor = (col: number, row: number): BlockJson => ({ type: 'lcd_set_cursor', inputs: { COL: n(col), ROW: n(row) } });
+const lcdText = (text: string): BlockJson => ({ type: 'lcd_print', inputs: { TEXT: t(text) } });
+/** "text" joined with a variable, as one piece of text. */
+const joined = (text: string, varId: string) => ({
+  ...t(''),
+  block: {
+    type: 'text_join',
+    extraState: { itemCount: 2 },
+    inputs: { ADD0: { block: { type: 'text', fields: { TEXT: text } } }, ADD1: v(varId) },
+  },
+});
+
+/**
+ * Jingle Bells on a little Christmas tree: the buzzer plays the chorus while red and blue
+ * baubles flicker, the star follows the pitch and the green and white garland swap on
+ * every note. Between rounds the lights chase and the star twinkles.
+ */
+const jingleBells = program(
+  [
+    { type: 'lcd_clear' },
+    cursor(0, 0),
+    lcdText('Merry Christmas!'),
+    cursor(0, 1),
+    lcdText('  * Ho ho ho *  '),
+    brightness('9', n(100)),
+    { type: 'variables_set', fields: { VAR: { id: 'var-jingles' } }, inputs: { VALUE: n(0) } },
+  ],
+  [
+    { type: 'math_change', fields: { VAR: { id: 'var-jingles' } }, inputs: { DELTA: n(1) } },
+    cursor(0, 1),
+    { type: 'lcd_print', inputs: { TEXT: joined('  Jingle #', 'var-jingles') } },
+    lcdText('      '),
+    { type: 'serial_print', inputs: { TEXT: joined('Jingle bells! Round ', 'var-jingles') } },
+    {
+      type: 'tone_melody_each',
+      fields: { NOTES: 'E E E2 | E E E2 | E G C D E4 | F F F3/2 F/2 | F E E E/2 E/2 | E D D E | D2 G2', PIN: '8' },
+      inputs: {
+        TEMPO: n(200),
+        DO: chain(
+          brightness('6', random(0, 100)),
+          brightness('10', random(0, 100)),
+          // The higher the note, the brighter the star.
+          brightness('9', {
+            block: {
+              type: 'math_map',
+              inputs: {
+                VALUE: { ...n(0), block: { type: 'melody_note', fields: { WHAT: 'PITCH' } } },
+                FROM_LOW: n(260),
+                FROM_HIGH: n(400),
+                TO_LOW: n(10),
+                TO_HIGH: n(100),
+              },
+            },
+          }),
+          {
+            type: 'controls_ifelse',
+            inputs: {
+              IF0: {
+                block: {
+                  type: 'logic_compare',
+                  fields: { OP: 'EQ' },
+                  inputs: {
+                    A: {
+                      ...n(0),
+                      block: {
+                        type: 'math_modulo',
+                        inputs: { DIVIDEND: { ...n(0), block: { type: 'melody_note', fields: { WHAT: 'NUMBER' } } }, DIVISOR: n(2) },
+                      },
+                    },
+                    B: n(0),
+                  },
+                },
+              },
+              DO0: chain(led('7', 'HIGH'), led('13', 'LOW'))!,
+              ELSE: chain(led('7', 'LOW'), led('13', 'HIGH'))!,
+            },
+          },
+        )!,
+      },
+    },
+    cursor(0, 1),
+    lcdText('  * Ho ho ho *  '),
+    {
+      type: 'controls_repeat_ext',
+      inputs: {
+        TIMES: n(10),
+        DO: chain(
+          brightness('9', random(10, 100)),
+          led('7', 'HIGH'),
+          led('13', 'LOW'),
+          brightness('6', n(100)),
+          brightness('10', n(0)),
+          waitMs(200),
+          brightness('9', random(10, 100)),
+          led('7', 'LOW'),
+          led('13', 'HIGH'),
+          brightness('6', n(0)),
+          brightness('10', n(100)),
+          waitMs(200),
+        )!,
+      },
+    },
+    brightness('9', n(100)),
+  ],
+);
 
 export const examples: Example[] = [
   {
-    // What a first start opens: one LED, and a hello on the Serial tab.
-    id: 'hello-world',
-    name: 'Hello World',
-    description: 'Say hello on the Serial tab and blink one LED on pin 13.',
+    id: 'jingle-bells',
+    name: 'Jingle Bells',
+    description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
     workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
-          [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
-        ),
-      },
+      blocks: { languageVersion: 0, blocks: jingleBells },
+      variables: [{ name: 'jingles', id: 'var-jingles' }],
     },
-  },
-  {
-    id: 'blink',
-    name: 'Blink',
-    description: 'Make the LED on the board blink on and off.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program([], [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)]),
-      },
-    },
+    // Red and blue baubles, a yellow star, a green and a white garland.
+    ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
   },
   {
     id: 'traffic',
@@ -237,10 +342,70 @@ export const examples: Example[] = [
     },
   },
   {
-    id: 'serial-led',
-    name: 'Talk to the Arduino',
-    description: 'Type "on" or "off" in the message box to switch the LED on pin 13.',
+    id: 'remote-codes',
+    name: "Find my remote's codes",
+    description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',
     workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'serial_print', inputs: { TEXT: t('Press a button on your remote...') } }],
+          [
+            {
+              type: 'controls_if',
+              inputs: {
+                IF0: { block: { type: 'ir_any' } },
+                DO0: chain({
+                  type: 'serial_print',
+                  inputs: {
+                    TEXT: {
+                      ...t(''),
+                      block: {
+                        type: 'text_join',
+                        extraState: { itemCount: 2 },
+                        inputs: {
+                          ADD0: { block: { type: 'text', fields: { TEXT: 'Button code: ' } } },
+                          ADD1: { block: { type: 'ir_last_code' } },
+                        },
+                      },
+                    },
+                  },
+                })!,
+              },
+            } as BlockJson,
+          ],
+        ),
+      },
+    },
+  },
+];
+
+/**
+ * The program on screen the first time the app starts: one LED, and a hello on the
+ * Serial tab. It isn't in the examples menu.
+ */
+export const firstProject: Example = {
+  id: 'hello-world',
+  name: 'Hello World',
+  description: 'Say hello on the Serial tab and blink one LED on pin 13.',
+  workspace: {
+    blocks: {
+      languageVersion: 0,
+      blocks: program(
+        [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
+        [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
+      ),
+    },
+  },
+};
+export const defaultWorkspace = firstProject.workspace;
+export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
+
+/**
+ * Type "on" or "off" on the Serial tab to switch the LED on pin 13. Not in the examples
+ * menu any more; the tests still use it to check messages from the computer.
+ */
+export const serialChatWorkspace = {
       blocks: {
         languageVersion: 0,
         blocks: program(
@@ -305,48 +470,4 @@ export const examples: Example[] = [
           ],
         ),
       },
-    },
-  },
-  {
-    id: 'remote-codes',
-    name: "Find my remote's codes",
-    description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [{ type: 'serial_print', inputs: { TEXT: t('Press a button on your remote...') } }],
-          [
-            {
-              type: 'controls_if',
-              inputs: {
-                IF0: { block: { type: 'ir_any' } },
-                DO0: chain({
-                  type: 'serial_print',
-                  inputs: {
-                    TEXT: {
-                      ...t(''),
-                      block: {
-                        type: 'text_join',
-                        extraState: { itemCount: 2 },
-                        inputs: {
-                          ADD0: { block: { type: 'text', fields: { TEXT: 'Button code: ' } } },
-                          ADD1: { block: { type: 'ir_last_code' } },
-                        },
-                      },
-                    },
-                  },
-                })!,
-              },
-            } as BlockJson,
-          ],
-        ),
-      },
-    },
-  },
-];
-
-/** The program on screen the first time the app starts. */
-export const firstProject = examples[0];
-export const defaultWorkspace = firstProject.workspace;
-export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
+    };

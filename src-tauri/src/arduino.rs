@@ -33,10 +33,12 @@ pub struct CompileResult {
 }
 
 fn arduino_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .resource_dir()
-        .map_err(|e| e.to_string())?
+    // On Windows the resource dir comes back as a verbatim path (\\?\C:\...).
+    // arduino-cli builds tool paths from it with forward slashes
+    // (".../7.3.0-atmel3.6.1-arduino7/bin/avr-g++"), and Windows does not
+    // turn those into separators inside a verbatim path, so the compiler is
+    // never found. Hand arduino-cli the plain C:\... form instead.
+    let dir = dunce::simplified(&app.path().resource_dir().map_err(|e| e.to_string())?)
         .join("arduino-data");
     if !dir.join("data").exists() {
         return Err(format!(
@@ -48,7 +50,7 @@ fn arduino_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let dir = dunce::simplified(&app.path().app_cache_dir().map_err(|e| e.to_string())?).to_path_buf();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -96,7 +98,7 @@ fn identify(vid: u16, pid: u16) -> Option<(&'static str, &'static str, bool)> {
 
 /// Lists USB serial ports. This uses the OS directly instead of
 /// `arduino-cli board list`, so it is fast enough to poll every few seconds.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_ports() -> Result<Vec<Port>, String> {
     let ports = serialport::available_ports().map_err(|e| e.to_string())?;
     let mut out: Vec<Port> = ports

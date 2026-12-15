@@ -8,7 +8,6 @@ import {
   Moon,
   Power,
   PowerOff,
-  RefreshCw,
   Settings,
   Sun,
   Usb,
@@ -27,6 +26,7 @@ import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
+import { isWindowsDesktop, WindowControls } from '@/components/WindowControls';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -39,6 +39,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
+import { matchWindowBackground, showWindow } from '@/lib/appWindow';
 import {
   BOARDS,
   buildSketch,
@@ -69,7 +70,7 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
-import { type Part, partsFromWorkspace, partsKey } from '@/sim/parts';
+import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
 import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
@@ -78,20 +79,34 @@ import { ControlsPanel, PartsActions, PartsPanel, SimulatorView, useSimEditor } 
 import { useSimSound } from '@/sim/sound';
 
 /** The open project as it was a moment ago: what the window starts from. */
-const AUTOSAVE_KEY = 'diagrammatic.autosave';
+const AUTOSAVE_KEY = 'luka.autosave';
 /** Which project that is. */
-const PROJECT_KEY = 'diagrammatic.project';
-const VIEW_KEY = 'diagrammatic.view';
-const DEVICE_KEY = 'diagrammatic.device';
+const PROJECT_KEY = 'luka.project';
+const VIEW_KEY = 'luka.view';
+const DEVICE_KEY = 'luka.device';
 /** "0" once a board type was chosen by hand in Settings; unset while the app finds it itself. */
-const BOARD_AUTO_KEY = 'diagrammatic.board.auto';
+const BOARD_AUTO_KEY = 'luka.board.auto';
 /** Where the person dragged the divider under the device view to. Unset until they drag it. */
-const DEVICE_SPLIT_KEY = 'diagrammatic.device.divider';
-/** The device view gets this share of the panel's height by default: the tabs under it start at a fifth. */
-const DEVICE_SPLIT = 0.8;
-const PANEL_WIDTH_KEY = 'diagrammatic.device.width';
-const SIM_SOUND_KEY = 'diagrammatic.sim.sound';
-const SIM_POWER_KEY = 'diagrammatic.sim.power';
+const DEVICE_SPLIT_KEY = 'luka.device.divider';
+/** The bar at the top of the device panel (h-10): the rest of the panel's height is split. */
+const DEVICE_BAR = 40;
+/**
+ * The device view's share of the panel's height until the divider is dragged: the tabs under
+ * it (Parts, Board, Serial) start a third of the window's height tall.
+ */
+const deviceSplitFor = (windowHeight: number) => Math.min(Math.max(1 - windowHeight / 3 / (windowHeight - DEVICE_BAR), 0.2), 0.8);
+/** The ribbon down the left edge (w-11): the device panel starts as wide as it and the block list together. */
+const RIBBON = 44;
+/** The device panel can be dragged this narrow, or to where it started if that was narrower. */
+const PANEL_MIN = 320;
+/**
+ * In a narrow window (snapped into half a screen) the canvas keeps at least this much and the
+ * device panel gives way, down to PANEL_FLOOR; below that the canvas gives way instead.
+ */
+const CANVAS_MIN = 100;
+const PANEL_FLOOR = 180;
+const SIM_SOUND_KEY = 'luka.sim.sound';
+const SIM_POWER_KEY = 'luka.sim.power';
 /** A switch in the device bar that is off: fainter than one that is on. */
 const OFF = 'text-muted-foreground/50 hover:text-muted-foreground';
 /** On macOS the window's title bar is hidden and its controls sit over our window bar. */
@@ -190,7 +205,7 @@ export default function App() {
   const [power, setPower] = useState(() => localStorage.getItem(SIM_POWER_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
-  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || DEVICE_SPLIT);
+  const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || deviceSplitFor(window.innerHeight));
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_SOUND_KEY, simSound ? 'on' : 'off'), [simSound]);
   useSimSound(simBoard, virtual && simSound);
@@ -205,8 +220,36 @@ export default function App() {
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
   const [serialConnected, setSerialConnected] = useState(false);
-  const [panelWidth, setPanelWidth] = useState(() => Number(localStorage.getItem(PANEL_WIDTH_KEY)) || 520);
-  useEffect(() => localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth)), [panelWidth]);
+  // The app starts with the block list as narrow as it goes and the device panel as wide as the
+  // ribbon and the block list together, so the two sides match and the canvas gets the rest.
+  // The device panel follows the block list until the person drags the panel's own edge.
+  const [sidebarWidth, setSidebarWidth] = useState(0);
+  const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
+  const startPanelWidth = sidebarWidth ? RIBBON + sidebarWidth : PANEL_MIN;
+  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resized = () => setWindowWidth(window.innerWidth);
+    window.addEventListener('resize', resized);
+    return () => window.removeEventListener('resize', resized);
+  }, []);
+  /** The width asked for, which a narrow window can shrink on screen without forgetting it. */
+  const panelWidth = draggedPanelWidth ?? startPanelWidth;
+  const shownPanelWidth = Math.max(Math.min(panelWidth, windowWidth - RIBBON - sidebarWidth - CANVAS_MIN), Math.min(PANEL_FLOOR, panelWidth));
+  // The page stays blank until the block list has its width and the program sits in the middle
+  // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const giveUp = setTimeout(() => setReady(true), 1000);
+    return () => clearTimeout(giveUp);
+  }, []);
+  // The desktop window stays hidden until then, instead of showing a blank (or white) window.
+  useEffect(() => {
+    if (ready) void showWindow();
+  }, [ready]);
+  // Behind the page, the window is the page's colour: light or dark.
+  useEffect(() => {
+    void matchWindowBackground();
+  }, [dark]);
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
@@ -413,7 +456,7 @@ export default function App() {
     if (!ex) return;
     // An example comes with its circuit built on the virtual Arduino, so it runs as it is.
     createProject(ex.name, { language: 'blocks', workspace: ex.workspace });
-    wireForMe();
+    wireForMe(ex.ledColors);
   }
 
   /** A copy of the open project, blocks and circuit, under a new name; the copy is what's open after. */
@@ -813,9 +856,9 @@ export default function App() {
     e.preventDefault();
     holdSelection();
     const startX = e.clientX;
-    const startWidth = panelWidth;
+    const startWidth = shownPanelWidth;
     const move = (ev: PointerEvent) =>
-      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), 320), window.innerWidth * 0.65));
+      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), Math.min(PANEL_MIN, startPanelWidth)), window.innerWidth * 0.65));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -887,10 +930,11 @@ export default function App() {
   /** Builds the circuit for the blocks on screen on the virtual Arduino, as "Assemble it for me" does. */
   /** The parts the last "Wire it for me" had no room for. */
   const leftOutNow = useRef<Part[]>([]);
-  const wireForMe = () => {
+  const wireForMe = (ledColors?: Record<number, LedColor>) => {
     const ws = editor.current?.workspace();
     const now = projectNow.current;
-    const parts = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
+    const found = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
+    const parts = withLedColors(found, ledColors);
     const { circuit: c, leftOut } = autoCircuitReport(parts, simBoard.analogOffset);
     leftOutNow.current = leftOut;
     agentSetCircuit(c);
@@ -1055,7 +1099,6 @@ export default function App() {
         setDark: (on) => on !== dark && toggleTheme(),
         chooseVirtual: () => chooseVirtual(true),
         choosePort,
-        lookForBoards: () => void refreshPorts(),
         upload: () => void runRef.current(),
         setPower: powerVirtual,
         setSound: setSimSound,
@@ -1135,17 +1178,6 @@ export default function App() {
                       {portName(p)} <span className="text-muted-foreground">· {shortPort(p.address)}</span>
                     </MenuChoice>
                   ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={!isDesktop}
-                    onSelect={(e) => {
-                      e.preventDefault();
-                      refreshPorts();
-                    }}
-                  >
-                    <RefreshCw className={cn('size-3.5', scanning && 'animate-spin')} />
-                    Look for boards again
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
   );
@@ -1160,7 +1192,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="flex h-full">
+      <div className={cn('flex h-full', !isDesktop && 'transition-opacity duration-150', !ready && !isDesktop && 'opacity-0')}>
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
             switcher in its middle (the Settings view has its own name there instead). On macOS the window controls sit in its left end (titleBarStyle
@@ -1168,7 +1200,10 @@ export default function App() {
             sits under its drawing in the device panel and the virtual one runs live. */}
         <header
           data-tauri-drag-region
-          className={cn('relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background', isMacDesktop ? 'px-20' : 'px-1.5')}
+          className={cn(
+            'relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background',
+            isMacDesktop ? 'px-20' : isWindowsDesktop && view === 'settings' ? 'px-36' : 'px-1.5',
+          )}
         >
           {view === 'settings' ? (
             <h1 className="text-[13px] font-medium">Settings</h1>
@@ -1190,12 +1225,14 @@ export default function App() {
               onDelete={deleteProject}
             />
           )}
+          {/* Settings hides the device panel, so on Windows the window's buttons move up here. */}
+          {isWindowsDesktop && view === 'settings' && <WindowControls className="absolute inset-y-0 right-0" />}
         </header>
 
         <div className="flex min-h-0 flex-1">
           {/* ── Ribbon: what the middle of the window shows, down the left edge:
               the program as blocks or as code, then the settings. */}
-          <nav className="flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="View">
+          <nav className="sidebarInk flex w-11 shrink-0 flex-col items-center gap-0.5 border-r bg-background py-1.5" aria-label="View">
             <div role="radiogroup" aria-label="Show" className="flex flex-col gap-0.5">
               {(
                 [
@@ -1238,6 +1275,8 @@ export default function App() {
                   ref={editor}
                   initial={autosave ? (autosave.language === 'cpp' ? emptyWorkspace : autosave.workspace) : defaultWorkspace}
                   dark={dark}
+                  onSidebarWidth={setSidebarWidth}
+                  onReady={() => setReady(true)}
                   onChange={handleChange}
                 />
               </div>
@@ -1287,37 +1326,13 @@ export default function App() {
         onPointerDown={startResize}
         className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
       />
-      <aside hidden={view === 'settings'} style={{ width: panelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
-        <div data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-1 border-b px-1.5">
+      <aside hidden={view === 'settings'} style={{ width: shownPanelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
+        <div data-tauri-drag-region className={cn('flex h-10 shrink-0 items-center gap-1 border-b px-1.5', isWindowsDesktop && 'pr-0')}>
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs while
-              it's on) at the very end. On is the usual text colour, off a faint one. */}
-          {virtual && (
-            <>
-              <IconButton
-                label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
-                side="bottom"
-                aria-label={simSound ? 'Mute' : 'Sound on'}
-                className={cn('size-7', simSound ? 'text-foreground' : OFF)}
-                onClick={() => setSimSound(!simSound)}
-              >
-                {simSound ? <Volume2 /> : <VolumeX />}
-              </IconButton>
-              <IconButton
-                label={power ? 'Switch off' : 'Switch on'}
-                side="bottom"
-                role="switch"
-                aria-checked={power}
-                aria-label="Power"
-                className={cn('size-7', power ? 'text-foreground' : OFF)}
-                onClick={() => powerVirtual(!power)}
-              >
-                {power ? <Power /> : <PowerOff />}
-              </IconButton>
-            </>
-          )}
+          {/* Windows: no title bar, so its buttons end this bar (Settings has them in the top bar). */}
+          {isWindowsDesktop && view !== 'settings' && <WindowControls />}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
@@ -1349,8 +1364,32 @@ export default function App() {
                 {bottomTabs}
                 <div className="flex-1" />
                 {tab === 'parts' && <PartsActions ed={simEditor} />}
+                {/* The virtual Arduino's switches: the buzzer's sound, then power (the program runs
+                    while it's on). On is the usual text colour, off a faint one. */}
+                {tab === 'board' && virtual && (
+                  <>
+                    <IconButton
+                      label={simSound ? 'Mute the buzzer' : 'Turn the buzzer sound on'}
+                      aria-label={simSound ? 'Mute' : 'Sound on'}
+                      className={cn('size-7', simSound ? 'text-foreground' : OFF)}
+                      onClick={() => setSimSound(!simSound)}
+                    >
+                      {simSound ? <Volume2 /> : <VolumeX />}
+                    </IconButton>
+                    <IconButton
+                      label={power ? 'Switch off' : 'Switch on'}
+                      role="switch"
+                      aria-checked={power}
+                      aria-label="Power"
+                      className={cn('size-7', power ? 'text-foreground' : OFF)}
+                      onClick={() => powerVirtual(!power)}
+                    >
+                      {power ? <Power /> : <PowerOff />}
+                    </IconButton>
+                  </>
+                )}
               </PanelBar>
-              <div className="min-h-0 flex-1 overflow-y-auto" role="tabpanel">
+              <div className="blocks-scrollbar min-h-0 flex-1 overflow-y-auto" role="tabpanel">
                 {tab === 'parts' ? (
                   <PartsPanel ed={simEditor} />
                 ) : tab === 'controls' ? (

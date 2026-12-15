@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const THEME_KEY = 'diagrammatic.theme';
+const THEME_KEY = 'luka.theme';
 const query = '(prefers-color-scheme: dark)';
 
 /**

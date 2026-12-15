@@ -102,7 +102,7 @@ export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
               <div className="py-3">
                 <div className="font-medium">Projects folder</div>
                 <p className="mt-0.5 text-muted-foreground">
-                  Every project is one <code className="font-mono text-xs">.diagram</code> file in this folder, saved as you work.
+                  Every project is one <code className="font-mono text-xs">.luka</code> file in this folder, saved as you work.
                 </p>
                 <div aria-label="Projects folder" className="mt-2.5 rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-xs break-all select-text">
                   {settings?.projectsDir ?? '\u00a0'}

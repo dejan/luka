@@ -21,6 +21,9 @@
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: #7a7a7a;
+  /* Ink of the left sidebar (ribbon icons, section names, search): darker than
+     muted so the names read at a glance, softer than the foreground. */
+  --sidebar-foreground: #3d3d3d;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -47,6 +50,7 @@
   --secondary-foreground: var(--foreground);
   --muted: rgb(242 242 242 / 0.08);
   --muted-foreground: color-mix(in srgb, rgb(242 242 242) 58%, #1f1f1f);
+  --sidebar-foreground: color-mix(in srgb, rgb(242 242 242) 85%, #1f1f1f);
   --accent: rgb(242 242 242 / 0.08);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.704 0.191 22.216);
@@ -127,6 +131,37 @@ pattern[id^='blocklyGridPattern'] line {
   -webkit-user-select: none !important;
 }
 
+/* Scrollbars drawn like the block sidebar's (Blockly's, see blockly/theme.ts):
+   a 15px lane with no track or arrows, and a 10px round-ended thumb in the
+   --input colour, the same on Windows, macOS and Linux. The desktop app's web
+   views (WebView2, WebKit) take the ::-webkit-scrollbar rules; Firefox, which
+   has none, gets the nearest standard ones. scrollbar-color is left unset
+   where the pseudo-elements work, because Chromium ignores them once it is. */
+.blocks-scrollbar::-webkit-scrollbar {
+  width: 15px;
+  height: 15px;
+  background: transparent;
+}
+.blocks-scrollbar::-webkit-scrollbar-track,
+.blocks-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.blocks-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--input);
+  background-clip: padding-box;
+  border: 2.5px solid transparent;
+  border-radius: 7.5px;
+}
+.blocks-scrollbar::-webkit-scrollbar-button {
+  display: none;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .blocks-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+}
+
 /* Tailwind's preflight makes every <svg> display:block, which beats SVG's
    display="none" attribute. Blockly hides scrollbars and other parts with that
    attribute, so without this the drawer's scrollbar stays on screen. */
@@ -155,7 +190,7 @@ pattern[id^='blocklyGridPattern'] line {
 }
 .sidebarHeader .blocklyText,
 .sidebarEmpty .blocklyFlyoutLabelText {
-  fill: var(--muted-foreground) !important;
+  fill: var(--sidebar-foreground) !important;
   font-family: var(--font-sans) !important;
   /* 13px on screen: the sidebar is drawn at --sidebar-scale (set from SIDEBAR_SCALE). */
   font-size: calc(13px / var(--sidebar-scale, 0.7)) !important;
@@ -172,14 +207,15 @@ pattern[id^='blocklyGridPattern'] line {
 }
 .sidebarIcon {
   fill: none;
-  stroke: var(--muted-foreground);
+  stroke: var(--sidebar-foreground);
   stroke-width: 2px;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* A folded section's icon is dimmed, the only sign that its blocks are tucked away. */
-.sidebarHeader:not(.sidebarOpen) .sidebarIcon {
-  opacity: 0.55;
+/* The ribbon and the sidebar's search row draw their muted ink (icons,
+   placeholder) in the sidebar's darker ink. */
+.sidebarInk {
+  --muted-foreground: var(--sidebar-foreground);
 }
 /* Other buttons in the sidebar ("Create variable…") look like the app's outline buttons. */
 .blocklyFlyoutButton:not(.sidebarHeader) {

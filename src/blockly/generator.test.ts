@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, arduinoGenerator, examples, firstProject } from './index';
+import { serialChatWorkspace } from './examples';
 
 function sketchFor(json: object) {
   const ws = new Blockly.Workspace();
@@ -27,8 +28,19 @@ describe('arduino generator', () => {
     expect(code).toContain('digitalWrite(13, HIGH);');
   });
 
-  test('blink', () => {
-    const code = sketchFor(examples.find((e) => e.id === 'blink')!.workspace);
+  test('jingle bells: the tune plays and the lights follow each note', () => {
+    const code = sketchFor(examples.find((e) => e.id === 'jingle-bells')!.workspace);
+    expect(code).toContain('lcd.print("Merry Christmas!");');
+    expect(code).toContain('Serial.println(String("Jingle bells! Round ") + String(jingles));');
+    expect(code).toContain('const int melody1Pitches[] PROGMEM = {330, 330, 330, 330, 330, 330, 330, 392, 262, 294, 330,');
+    expect(code).toContain('tone(8, melodyPitch,');
+    expect(code).toContain('map(melodyPitch, 260, 400, 10, 100)');
+    expect(code).toContain('if (melodyNote % 2 == 0) {');
+    expect(code).toContain('delay(200);');
+  });
+
+  test('hello world blinks pin 13', () => {
+    const code = sketchFor(firstProject.workspace);
     expect(code).toContain('pinMode(13, OUTPUT);');
     expect(code).toContain('digitalWrite(13, HIGH);');
     expect(code).toContain('delay(1000);');
@@ -140,7 +152,7 @@ test('fade example drives brightness from the loop variable', () => {
 });
 
 test('messages from the computer', () => {
-  const code = sketchFor(examples.find((e) => e.id === 'serial-led')!.workspace);
+  const code = sketchFor(serialChatWorkspace);
   expect(code).toContain('Serial.begin(9600);');
   expect(code).toContain('String serialMessage = "";');
   expect(code).toContain("serialMessage = Serial.readStringUntil('\\n');");

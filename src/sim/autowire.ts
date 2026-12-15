@@ -78,7 +78,13 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
     }
     return { c: near, r: row };
   };
-  const toRail = (from: Hole, row: number) => wire(holeRef(take(from)), holeRef(railHole(row, from.c)), row === TOP_PLUS || row === BOTTOM_PLUS ? WIRE.red : WIRE.black);
+  /** Something takes 5V from a rail: only then does the Uno's 5V pin get a wire. */
+  let needsPlus = false;
+  const toRail = (from: Hole, row: number) => {
+    const plus = row === TOP_PLUS || row === BOTTOM_PLUS;
+    if (plus) needsPlus = true;
+    wire(holeRef(take(from)), holeRef(railHole(row, from.c)), plus ? WIRE.red : WIRE.black);
+  };
   const toPin = (pin: number, h: Hole) => wire(`uno:${unoPinName(pin, analogOffset)}`, holeRef(take(h)), nextColor());
   const resistor = (ohms: number, at: Hole, to: Hole) => {
     take(at);
@@ -181,6 +187,7 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
     const s = part({ kind: 'servo', pos: { x: BB_X + 2 + i * 4, z: BB_D + 1.8 } });
     wire(padRef(s.id, 'signal'), `uno:${unoPinName(p.pin, analogOffset)}`, 0xf97316);
     wire(padRef(s.id, '+'), holeRef(railHole(BOTTOM_PLUS, 2 + i * 15)), WIRE.red);
+    needsPlus = true;
     wire(padRef(s.id, '−'), holeRef(railHole(BOTTOM_GND, 2 + i * 15)), 0x5b3a1a);
   });
 
@@ -195,12 +202,14 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
       wire(padRef(l.id, pad), `uno:${unoPinName(pin, analogOffset)}`, nextColor());
     }
     topRails = { plus: true, gnd: true };
+    needsPlus = true;
   }
 
   if (circuit.parts.length > 0) {
     // The Uno's 5V and GND go to the bottom rails, which are right next to its power pins.
+    // LEDs and buzzers only need GND, so a circuit of just those has no red wire.
     wire('uno:GND1', holeRef(railHole(BOTTOM_GND, 0)), WIRE.black);
-    wire('uno:5V', holeRef(railHole(BOTTOM_PLUS, 0)), WIRE.red);
+    if (needsPlus) wire('uno:5V', holeRef(railHole(BOTTOM_PLUS, 0)), WIRE.red);
     // Bridges from the bottom rails to the top ones, at the far right end.
     const end = Math.min(BB_COLS - 2, Math.max(top, bottom) + 1);
     if (topRails.gnd) wire(holeRef(railHole(BOTTOM_GND, end)), holeRef(railHole(TOP_GND, end)), WIRE.black);

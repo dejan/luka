@@ -1,5 +1,5 @@
 //! Projects live in one folder (the app's own unless another is chosen in
-//! Settings), one `.diagram` file each. There is
+//! Settings), one `.luka` file each. There is
 //! no Save or Open: the app writes the open project as it changes and lists
 //! what is in the folder.
 
@@ -9,11 +9,11 @@ use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 use tauri::AppHandle;
 
-const EXT: &str = "diagram";
+const EXT: &str = "luka";
 
 #[derive(Serialize)]
 pub struct ProjectEntry {
-    /// The file's name without `.diagram`.
+    /// The file's name without `.luka`.
     id: String,
     /// The project's name, as written inside the file.
     name: String,
@@ -46,7 +46,7 @@ fn file(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
     Ok(dir(app)?.join(format!("{id}.{EXT}")))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_projects(app: AppHandle) -> Result<Vec<ProjectEntry>, String> {
     let dir = dir(&app)?;
     let mut found = Vec::new();
@@ -83,14 +83,14 @@ pub fn list_projects(app: AppHandle) -> Result<Vec<ProjectEntry>, String> {
     Ok(found)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_project(app: AppHandle, id: String) -> Result<String, String> {
     let path = file(&app, &id)?;
     fs::read_to_string(&path).map_err(|e| format!("Could not open {}: {e}", path.display()))
 }
 
 /// Writes beside the file first and swaps it in, so a crash can't leave half a project.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_project(app: AppHandle, id: String, contents: String) -> Result<(), String> {
     let path = file(&app, &id)?;
     let tmp = path.with_extension("tmp");
@@ -98,7 +98,7 @@ pub fn write_project(app: AppHandle, id: String, contents: String) -> Result<(),
     fs::rename(&tmp, &path).map_err(|e| format!("Could not save {}: {e}", path.display()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_project(app: AppHandle, id: String) -> Result<(), String> {
     let path = file(&app, &id)?;
     match fs::remove_file(&path) {

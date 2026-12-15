@@ -142,7 +142,7 @@ export function Messages({ port, connected, setConnected, virtual, tabs }: Props
       {error && <p className="px-3 pt-2 text-xs text-destructive">{error}</p>}
       <pre
         ref={scroller}
-        className="min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
+        className="blocks-scrollbar min-h-0 flex-1 overflow-auto px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap select-text"
       >
         {text || <span className="font-sans text-xs text-muted-foreground">{empty}</span>}
       </pre>

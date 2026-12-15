@@ -22,6 +22,12 @@ const categories = toolbox.contents.filter((c): c is typeof c & Category => c.ki
  */
 export const SIDEBAR_SCALE = 0.7;
 export const SIDEBAR_MIN_SCALE = 0.5;
+/**
+ * The sidebar can be dragged this narrow, or to its section names if those need more. Blocks
+ * still too wide at SIDEBAR_MIN_SCALE, and long hints, are then cut off at its edge (blocks
+ * still drag out whole).
+ */
+export const SIDEBAR_MIN_WIDTH = 200;
 
 /** Height in pixels of the sidebar's search row above the blocks. */
 export const SIDEBAR_TOOLBAR = 40;
@@ -62,22 +68,8 @@ export const SIDEBAR_INDENT = ICON.size + ICON.gap;
 /** Pixels from the sidebar's left edge to its blocks. */
 const BLOCK_INDENT = SIDEBAR_PADDING + SIDEBAR_INDENT;
 
-const COLLAPSED_KEY = 'diagrammatic.sidebar.collapsed';
-
 /** Names of every sidebar section, for "collapse all". */
 export const sectionNames = categories.map((c) => c.name);
-
-export function loadCollapsed(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]'));
-  } catch {
-    return new Set();
-  }
-}
-
-export function saveCollapsed(collapsed: Set<string>) {
-  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsed]));
-}
 
 // What each toolbox block says, plus its tooltip, so "delay" or "potentiometer"
 // find blocks whose label doesn't use that word. Built once, off-screen.
@@ -186,7 +178,8 @@ export function registerSectionHeaders(workspace: Blockly.WorkspaceSvg, toggle: 
  * - starts SIDEBAR_TOOLBAR pixels down, leaving the top to the sidebar's toolbar,
  * - can be made wider than its blocks (the user dragged its edge), leaving room to spare,
  * - can be made narrower: the blocks then shrink to fit, while the padding and the
- *   section names keep their size.
+ *   section names keep their size; narrower still (down to SIDEBAR_MIN_WIDTH), the widest
+ *   blocks are cut off at its edge.
  */
 export class SidebarFlyout extends Blockly.VerticalFlyout {
   /** Square corners: the sidebar is a plain panel, not a rounded card. */
@@ -200,6 +193,10 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
   private fixedWidth: number | null = null;
   /** Width of the widest block shown so far, in sidebar units (so, whatever the scale). */
   private widestBlock = 0;
+  /** Width of the widest button or label shown so far, in pixels. */
+  private widestButton = 0;
+  /** Width of the widest button (a section name, "Create variable…") shown so far, in pixels: not a hint's. */
+  private widestName = 0;
   /** What each button and gap measures on screen, in pixels. */
   private readonly buttonSizes = new WeakMap<Blockly.FlyoutButton, { width: number; height: number }>();
   private readonly gapSizes = new WeakMap<Blockly.FlyoutSeparator, number>();
@@ -230,6 +227,8 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
   /** Forget the widest block seen so far, for when blocks are measured afresh (the font arrived). */
   refit() {
     this.widestBlock = 0;
+    this.widestButton = 0;
+    this.widestName = 0;
   }
 
   /** Whether the widest block is known yet (see BlocklyEditor: every section is measured once, open). */
@@ -379,10 +378,14 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     super.reflowInternal_();
     let blocks = 0; // sidebar units
     let buttons = 0; // pixels: their text is the same size on screen at any scale
+    let names = 0; // the same, leaving out labels (hints), which may be cut off
     for (const item of this.getContents()) {
       const el = item.getElement();
       const width = el.getBoundingRectangle().getWidth();
-      if (el instanceof Blockly.FlyoutButton) buttons = Math.max(buttons, width * this.scale);
+      if (el instanceof Blockly.FlyoutButton) {
+        buttons = Math.max(buttons, width * this.scale);
+        if (!el.isLabel()) names = Math.max(names, width * this.scale);
+      }
       else blocks = Math.max(blocks, width);
     }
     // Remember the widest block, so the sidebar doesn't jump narrower (or its
@@ -390,10 +393,14 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     // section is shown open once before the first real layout, so this is the
     // widest block of all and opening a section doesn't make the sidebar wider.
     this.widestBlock = Math.max(this.widestBlock, blocks);
+    this.widestButton = Math.max(this.widestButton, buttons);
+    this.widestName = Math.max(this.widestName, names);
     // Wide enough that no block is cut off or slid under the scrollbar, and a
     // whole number of pixels so the border lines around the sidebar stay crisp.
-    const fit = Math.ceil(Math.max(this.widestBlock * this.scale, buttons) + this.chrome);
-    const width = Math.max(this.fixedWidth ?? 0, fit);
+    const fit = Math.ceil(Math.max(this.widestBlock * this.scale, this.widestButton) + this.chrome);
+    // Asked for narrower than that: as narrow as asked, down to the least it can be.
+    const least = Math.max(SIDEBAR_MIN_WIDTH, Math.ceil(this.widestName + this.chrome));
+    const width = this.fixedWidth === null ? fit : Math.max(this.fixedWidth, Math.min(fit, least));
     if (this.width_ !== width) {
       this.width_ = width;
       this.position();

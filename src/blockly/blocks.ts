@@ -74,7 +74,7 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
 };
 
 /** The tune's text. Spell-checking would underline every note. */
-const melodyField = () => ({ type: 'field_input', name: 'NOTES', text: 'E E E2 E E E2 E G C D E4', spellcheck: false });
+const melodyField = () => ({ type: 'field_input', name: 'NOTES', text: 'C E G C+2', spellcheck: false });
 const MELODY_TOOLTIP =
   'Plays a tune on a piezo buzzer. Write the notes as letters: C D E F G A B, and R for a rest. ' +
   'A number after a note is how many beats it lasts (E2, C0.5). # and b make sharps and flats; ' +

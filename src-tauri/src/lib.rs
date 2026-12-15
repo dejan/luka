@@ -3,6 +3,8 @@ pub mod mcp;
 mod projects;
 mod serial;
 mod settings;
+#[cfg(target_os = "windows")]
+mod snap;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -14,7 +16,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
         // The window opens where it was left, at the size it was left. Only those: the
-        // title bar's look and whether the window shows stay as tauri.conf.json has them.
+        // title bar's look stays as tauri.conf.json has it. The window starts hidden, is
+        // moved here, and is shown once the page is ready, so it never jumps or shows blank.
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN)
@@ -23,11 +26,29 @@ pub fn run() {
         .manage(serial::SerialState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
+            // Windows: no title bar. The app draws minimise, maximise and close at the right end
+            // of its own top bar (WindowControls.tsx); the window keeps its shadow and resize edges.
+            #[cfg(target_os = "windows")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_decorations(false)?;
+                // Hovering our maximise button opens Windows 11's Snap Layouts (see snap.rs).
+                snap::install(&window)?;
+            }
             let saved = settings::load(app.handle());
             let state = app.state::<Arc<mcp::McpState>>().inner().clone();
             state.enabled.store(saved.mcp_enabled, std::sync::atomic::Ordering::SeqCst);
             app.manage(settings::SettingsState(std::sync::Mutex::new(saved)));
             mcp::start(app.handle().clone(), state);
+            // The window plugin has put it back where it was left by now. The page shows it once
+            // it has laid itself out (src/lib/appWindow.ts); should it never say so, it is shown anyway.
+            if let Some(window) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    if !window.is_visible().unwrap_or(true) {
+                        let _ = window.show();
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
