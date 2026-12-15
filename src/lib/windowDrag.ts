@@ -6,10 +6,10 @@
  * Only a single press on a drag region itself is taken here, as Tauri's script does for a bare
  * data-tauri-drag-region; a double click is still Tauri's, which maximises the window.
  */
-import { isDesktop } from '@/lib/backend';
+import { isLinuxDesktop } from '@/lib/linuxWindow';
 
 export function installWindowDrag() {
-  if (!isDesktop || !navigator.userAgent.includes('Linux')) return;
+  if (!isLinuxDesktop) return;
   // On the window, while capturing: before Tauri's own listener on the document.
   window.addEventListener(
     'mousedown',

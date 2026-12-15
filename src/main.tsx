@@ -2,8 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { installLinuxWindow } from './lib/linuxWindow';
 import { installWindowDrag } from './lib/windowDrag';
 
+installLinuxWindow();
 installWindowDrag();
 
 // Nothing is drawn until the app's font is here (or a second has passed): blocks laid out in a

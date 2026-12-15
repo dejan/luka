@@ -3,6 +3,7 @@
  * has laid itself out: nothing blank or light shows first, and it opens where it was left.
  */
 import { isDesktop } from '@/lib/backend';
+import { isLinuxDesktop } from '@/lib/linuxWindow';
 
 /** The page's own background, for the window behind it: what shows while the window resizes. */
 function pageBackground(): [number, number, number] | null {
@@ -15,9 +16,12 @@ async function current() {
   return getCurrentWebviewWindow();
 }
 
-/** Gives the window the page's background, light or dark. */
+/**
+ * Gives the window the page's background, light or dark. Not on Linux, where the window stays
+ * see-through so the page's rounded corners show (src/lib/linuxWindow.ts).
+ */
 export async function matchWindowBackground() {
-  if (!isDesktop) return;
+  if (!isDesktop || isLinuxDesktop) return;
   const color = pageBackground();
   if (color) await (await current()).setBackgroundColor(color).catch(() => {});
 }
