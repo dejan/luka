@@ -187,11 +187,9 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
 
   // ── The virtual Arduino ───────────────────────────────────────────
-  /** Upload goes to the virtual Arduino next to the blocks instead of a USB board. */
-  const [virtual, setVirtual] = useState(() => {
-    const saved = localStorage.getItem(DEVICE_KEY);
-    return saved ? saved === 'virtual' : !isDesktop;
-  });
+  /** Upload goes to the virtual Arduino next to the blocks instead of a USB board.
+   *  A first start picks the virtual Arduino, so the program runs without any hardware. */
+  const [virtual, setVirtual] = useState(() => localStorage.getItem(DEVICE_KEY) !== 'usb');
   useEffect(() => localStorage.setItem(DEVICE_KEY, virtual ? 'virtual' : 'usb'), [virtual]);
   const [simBoard] = useState(() => new SimBoard());
   const [circuit, setCircuit] = useState<Circuit>(() => autosave?.circuit ?? emptyCircuit());
