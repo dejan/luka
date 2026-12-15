@@ -60,8 +60,11 @@ nothing else to install.
    On Linux, either make the AppImage runnable (`chmod +x Luka_*.AppImage`)
    and open it, or install the `.deb` on Ubuntu or Debian with
    `sudo apt install ./Luka_*.deb`. To upload to a real board, your user has
-   to be in the `dialout` group: run `sudo usermod -aG dialout $USER` once,
-   then log out and back in.
+   to be in the group that owns USB ports (`dialout`, or `uucp` on Arch).
+   When you aren't, Luka says so as soon as the board is plugged in, and its
+   **Allow** button adds you after asking for your password. By hand, that is
+   `sudo usermod -aG dialout $USER`. Either way, restart (or log out and back
+   in) once afterwards.
 2. Open it and pick an example from the project menu at the top:
    **New from an example**.
 3. Change a block and watch the virtual Arduino follow along.

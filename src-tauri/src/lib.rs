@@ -1,5 +1,6 @@
 mod arduino;
 pub mod mcp;
+mod port_access;
 mod projects;
 mod serial;
 mod settings;
@@ -61,6 +62,8 @@ pub fn run() {
             arduino::measure_sketch,
             arduino::build_sketch,
             arduino::arduino_cli_version,
+            port_access::port_access,
+            port_access::grant_port_access,
             serial::serial_open,
             serial::serial_close,
             serial::serial_write,

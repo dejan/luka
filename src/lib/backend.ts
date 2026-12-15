@@ -107,6 +107,31 @@ export async function arduinoVersion(): Promise<string | null> {
   }
 }
 
+// ── USB port permission (Linux) ───────────────────────────────────────
+
+/** Whether Luka may open a board's port. Linux keeps USB ports to one group (src-tauri/src/port_access.rs). */
+export type PortAccess = {
+  ok: boolean;
+  /** The group that may open the port, when Luka can't, e.g. "dialout" (or "uucp" on Arch). */
+  group: string | null;
+  /** The user joined that group, but only programs started after their next login count it. */
+  needsRestart: boolean;
+};
+
+export async function portAccess(port: string): Promise<PortAccess> {
+  if (!isDesktop) return { ok: true, group: null, needsRestart: false };
+  try {
+    return await invoke<PortAccess>('port_access', { port });
+  } catch {
+    return { ok: true, group: null, needsRestart: false };
+  }
+}
+/** Adds the user to `group` after a password prompt. Rejects with what went wrong. */
+export async function grantPortAccess(group: string) {
+  if (!isDesktop) return;
+  await invoke('grant_port_access', { group });
+}
+
 // ── Serial monitor ────────────────────────────────────────────────────
 
 export async function serialOpen(port: string, baud: number) {

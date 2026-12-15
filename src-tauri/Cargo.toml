@@ -31,6 +31,10 @@ dunce = "1"
 tokio = { version = "1", features = ["time"] }
 tiny_http = "0.12"
 
+# Linux: asks the kernel whether the board's USB port may be opened (src/port_access.rs).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 # Windows: the native overlay over our maximise button that opens Snap Layouts (src/snap.rs).
 # The version tao already uses, so no second copy of the bindings is built.
 [target.'cfg(windows)'.dependencies]

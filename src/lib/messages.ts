@@ -5,7 +5,7 @@ export function explainFailure(output: string): string {
     return "The Arduino didn't answer. Check that the USB cable is pushed in at both ends, then try again. If it keeps happening, choose your board in Settings.";
   // Linux names USB boards /dev/ttyACM* or /dev/ttyUSB*, and opens them only to the dialout group.
   if (text.includes('permission denied') && /\/dev\/tty(acm|usb)/.test(text))
-    return 'Your computer doesn\'t let Luka use the USB port yet. In a terminal, run: sudo usermod -aG dialout $USER  Then log out, log back in and press Upload again.';
+    return 'Your computer doesn\'t let Luka use the USB port yet. In a terminal, run: sudo usermod -aG dialout $USER  Then restart your computer and press Upload again.';
   if (text.includes('access is denied') || text.includes('resource busy') || text.includes('permission denied'))
     return 'Another program is using the Arduino. Close the other program (or the Serial Monitor) and try again.';
   if (text.includes('no such file or directory') && text.includes('/dev/'))

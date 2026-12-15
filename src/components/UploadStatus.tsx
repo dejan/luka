@@ -3,14 +3,17 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
+/** A button beside the message that fixes what it says, e.g. Allow for a USB port the computer keeps from Luka. */
+export type StatusAction = { label: string; run: () => void };
+
 export type Status =
   | { kind: 'idle' }
   /** `step` says which half of Run is going: checking (compiling) or uploading. */
   | { kind: 'busy'; message: string; step?: 'check' | 'upload' }
   | { kind: 'success'; message: string }
   /** Nothing went wrong, but the user has something to do (e.g. plug in the board). */
-  | { kind: 'notice'; message: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'notice'; message: string; action?: StatusAction }
+  | { kind: 'error'; message: string; action?: StatusAction };
 
 type Props = {
   status: Status;
@@ -48,7 +51,12 @@ export function UploadStatus({ status, details, onDismiss }: Props) {
               {status.kind === 'error' && <XCircle className="size-4 text-destructive" />}
               {status.kind === 'notice' && <Usb className="size-4 text-muted-foreground" />}
             </div>
-            <p className="flex-1 text-[13px]">{status.message}</p>
+            <p className="flex-1 text-[13px] select-text">{status.message}</p>
+            {(status.kind === 'notice' || status.kind === 'error') && status.action && (
+              <Button variant="secondary" size="sm" onClick={status.action.run}>
+                {status.action.label}
+              </Button>
+            )}
             {canShow && (
               <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
                 {open ? 'Hide details' : 'Details'}
