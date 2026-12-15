@@ -120,6 +120,8 @@ bun tauri dev           # runs the app
 
 `bun test` runs the tests and `bun tauri build` makes an installer for your
 computer (the `.deb` on Linux; `bun run build:appimage` makes the AppImage).
+On a Mac, `bun run reset` wipes Luka's settings, projects and caches so the
+next launch is a first start.
 
 ## Credits
 
