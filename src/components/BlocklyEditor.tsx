@@ -79,7 +79,6 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
     if (!content.width || !view.width) return;
     const place = (room: number, size: number) => (size + 2 * CANVAS_PADDING <= room ? (room - size) / 2 : CANVAS_PADDING);
     workspace.scroll(place(view.width, content.width) - content.left, place(view.height, content.height) - content.top);
-    centred.set(workspace, `${workspace.scrollX},${workspace.scrollY}`);
   });
 }
 /**
@@ -89,30 +88,30 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
  * and center button.
  */
 function fitBlocks(workspace: Blockly.WorkspaceSvg): Promise<unknown> {
-  fitting.set(workspace, (fitting.get(workspace) ?? 0) + 1);
-  const done = () => void fitting.set(workspace, (fitting.get(workspace) ?? 1) - 1);
   return drawn().then(() => {
-    if (!workspace.getParentSvg()?.isConnected) return done();
+    if (!workspace.getParentSvg()?.isConnected) return;
+    // Measure the canvas as it is now: Blockly only remembers its size from the last resize, and
+    // a panel beside it may have changed width since (the device panel does as the app starts).
+    Blockly.svgResize(workspace);
     const metrics = workspace.getMetricsManager();
     const view = metrics.getViewMetrics();
     const content = metrics.getContentMetrics(true); // workspace units, the same at any zoom
     if (!content.width || !view.width) {
       workspace.setScale(START_SCALE);
       workspace.scrollCenter();
-      return done();
+      return;
     }
     const room = (size: number) => Math.max(size - 2 * CANVAS_PADDING, 1);
     const fit = Math.min(room(view.width) / content.width, room(view.height) / content.height);
     workspace.setScale(Math.max(MIN_SCALE, Math.min(START_SCALE, fit)));
-    return centerBlocks(workspace).then(done);
+    return centerBlocks(workspace);
   });
 }
-/** Where centerBlocks left each canvas, to tell its scrolling from the person's. */
-const centred = new WeakMap<Blockly.WorkspaceSvg, string>();
-/** Fits under way: their zooming is the app's, not the person's, though it can be reported before they centre. */
-const fitting = new WeakMap<Blockly.WorkspaceSvg, number>();
-const movedSinceCentred = (workspace: Blockly.WorkspaceSvg) =>
-  !fitting.get(workspace) && centred.get(workspace) !== `${workspace.scrollX},${workspace.scrollY}`;
+/**
+ * How long after the person's last wheel, click, drag or key press on the canvas a scroll or
+ * zoom is still theirs. Blockly reports those a frame or so later, not as they happen.
+ */
+const INPUT_WINDOW = 500;
 
 export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function BlocklyEditor(
   { initial, dark, onSidebarWidth, onReady, onChange },
@@ -185,7 +184,10 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     },
     save: () => (ws.current ? Blockly.serialization.workspaces.save(ws.current) : {}),
     workspace: () => ws.current,
-    zoom: (step) => ws.current?.zoomCenter(step),
+    zoom: (step) => {
+      touched.current = true;
+      ws.current?.zoomCenter(step);
+    },
     fit: () => ws.current && fitBlocks(ws.current),
   }));
 
@@ -225,10 +227,24 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
         return next;
       }),
     );
+    // A scroll or zoom is the person's only if they just used the wheel, mouse or keys on the
+    // canvas. The app's own fitting moves the canvas too, and on Linux, where the window starts
+    // hidden and Blockly reports changes a frame late, those reports can arrive at any time.
+    let lastInput = -Infinity;
+    const input = () => void (lastInput = performance.now());
+    const byPerson = () => performance.now() - lastInput < INPUT_WINDOW;
+    const inputs = ['wheel', 'pointerdown', 'pointermove', 'pointerup', 'keydown'] as const;
+    const canvas = host.current;
+    const onInput = (e: Event) => {
+      if (e.type === 'pointermove' && !(e as PointerEvent).buttons) return; // just passing over
+      input();
+    };
+    for (const type of inputs) canvas.addEventListener(type, onInput, { capture: true, passive: true });
+
     // Grey out blocks that aren't inside "when Arduino starts" or "forever".
     workspace.addChangeListener(Blockly.Events.disableOrphans);
     workspace.addChangeListener((e: Blockly.Events.Abstract) => {
-      if (!e.isUiEvent || (e.type === Blockly.Events.VIEWPORT_CHANGE && movedSinceCentred(workspace))) touched.current = true;
+      if (!e.isUiEvent || (e.type === Blockly.Events.VIEWPORT_CHANGE && byPerson())) touched.current = true;
       if (e.isUiEvent) return;
       if (e.type === Blockly.Events.VAR_CREATE || e.type === Blockly.Events.VAR_DELETE || e.type === Blockly.Events.VAR_RENAME)
         setVarsVersion((v) => v + 1);
@@ -258,6 +274,7 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
     });
     resize.observe(host.current);
     return () => {
+      for (const type of inputs) canvas.removeEventListener(type, onInput, { capture: true });
       resize.disconnect();
       workspace.dispose();
       ws.current = null;
