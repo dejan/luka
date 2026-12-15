@@ -24,6 +24,8 @@ export type SimSnapshot = {
   pressed: Set<string>;
   values: Map<string, number>;
   electrics: Electrics;
+  /** The power switch is on: the green ON light is lit. */
+  power: boolean;
 };
 
 const LCD_COLS = 16;
@@ -58,6 +60,7 @@ export class SimBoard implements SimPins {
   private listeners = new Set<() => void>();
   private remoteListeners = new Set<(code: number) => void>();
   private serialInputListeners = new Set<(text: string) => void>();
+  private power = true;
   private snap: SimSnapshot | null = null;
   private elec: Electrics | null = null;
   readonly analogOffset: number;
@@ -111,6 +114,7 @@ export class SimBoard implements SimPins {
       pressed: new Set(this.pressed),
       values: new Map(this.values),
       electrics: this.electrics(),
+      power: this.power,
     };
     return this.snap;
   };
@@ -126,6 +130,13 @@ export class SimBoard implements SimPins {
     this.serialQueue = [];
     this.serialLast = '';
     this.stopTone();
+    this.changed();
+  }
+
+  /** The power switch, for the board's ON light. What runs is up to the app. */
+  setPower(on: boolean) {
+    if (on === this.power) return;
+    this.power = on;
     this.changed();
   }
 
