@@ -1,16 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, examples } from '@/blockly';
+import { serialChatWorkspace } from '@/blockly/examples';
 import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport } from './autowire';
 import { SimBoard } from './board';
 import { type Circuit, type CircuitPart, holeRef, legHoles } from './circuit';
 import { type Part, partsFromWorkspace, SENSOR_DEFAULTS } from './parts';
 
-function exampleWorkspace(id: string) {
+function loadWorkspace(json: object) {
   const ws = new Blockly.Workspace();
-  Blockly.serialization.workspaces.load(examples.find((e) => e.id === id)!.workspace, ws);
+  Blockly.serialization.workspaces.load(json, ws);
   return ws;
 }
+
+const exampleWorkspace = (id: string) => loadWorkspace(examples.find((e) => e.id === id)!.workspace);
 
 /** A simulator with the example's circuit built by "Assemble it for me". */
 function wiredBoard(id: string) {
@@ -225,7 +228,7 @@ describe('simulating the wiring', () => {
 describe('messages from the computer', () => {
   test('typing "on" and "off" switches the LED and gets an answer', async () => {
     const board = new SimBoard();
-    const ws = exampleWorkspace('serial-led');
+    const ws = loadWorkspace(serialChatWorkspace);
     const printed: string[] = [];
     const runner = new BlockRunner(board, { print: (t) => printed.push(t) });
     const run = runner.runProgram(ws);
