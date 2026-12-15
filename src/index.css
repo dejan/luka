@@ -123,6 +123,34 @@ pattern[id^='blocklyGridPattern'] line {
   }
 }
 
+/* Linux: the window is see-through and has no frame (src/lib/linuxWindow.ts), so the page
+   rounds its corners like the desktop's own windows (12px, GNOME's) and draws a hairline
+   round its edge, over everything and in the way of nothing. Square when maximised. */
+html.linux-window {
+  background: transparent;
+}
+html.linux-window body {
+  border-radius: 12px;
+}
+html.linux-window body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+html.linux-window.dark body::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+html.linux-window.window-filled body {
+  border-radius: 0;
+}
+html.linux-window.window-filled body::after {
+  content: none;
+}
+
 /* While a panel divider is dragged (App.tsx), the pointer selects nothing,
    not even the code view, which otherwise lets its text be selected. */
 .resizing,
