@@ -288,41 +288,6 @@ export const examples: Example[] = [
     ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
   },
   {
-    id: 'servo-knob',
-    name: 'Knob turns servo',
-    description: 'Turn the knob on A0 to move the servo on pin 9.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [],
-          [
-            {
-              type: 'servo_write',
-              fields: { PIN: '9' },
-              inputs: {
-                ANGLE: {
-                  ...n(90),
-                  block: {
-                    type: 'math_map',
-                    inputs: {
-                      VALUE: { ...n(0), block: { type: 'sensor_read', fields: { KIND: 'POT', PIN: 'A0' } } },
-                      FROM_LOW: n(0),
-                      FROM_HIGH: n(1023),
-                      TO_LOW: n(0),
-                      TO_HIGH: n(180),
-                    },
-                  },
-                },
-              },
-            },
-            { type: 'time_wait', inputs: { AMOUNT: n(15) }, fields: { UNIT: 'MS' } },
-          ],
-        ),
-      },
-    },
-  },
-  {
     id: 'lcd-counter',
     name: 'LCD counter',
     description: 'Say hello on the LCD and count the seconds.',
@@ -485,3 +450,35 @@ export const serialChatWorkspace = {
         ),
       },
     };
+
+/** Turn the knob on A0 to move the servo on pin 9. Not in the examples menu any more; the tests use it. */
+export const knobServoWorkspace = {
+  blocks: {
+    languageVersion: 0,
+    blocks: program(
+      [],
+      [
+        {
+          type: 'servo_write',
+          fields: { PIN: '9' },
+          inputs: {
+            ANGLE: {
+              ...n(90),
+              block: {
+                type: 'math_map',
+                inputs: {
+                  VALUE: { ...n(0), block: { type: 'sensor_read', fields: { KIND: 'POT', PIN: 'A0' } } },
+                  FROM_LOW: n(0),
+                  FROM_HIGH: n(1023),
+                  TO_LOW: n(0),
+                  TO_HIGH: n(180),
+                },
+              },
+            },
+          },
+        },
+        { type: 'time_wait', inputs: { AMOUNT: n(15) }, fields: { UNIT: 'MS' } },
+      ],
+    ),
+  },
+};

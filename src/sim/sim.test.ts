@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, examples } from '@/blockly';
-import { serialChatWorkspace } from '@/blockly/examples';
+import { knobServoWorkspace, serialChatWorkspace } from '@/blockly/examples';
 import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport } from './autowire';
 import { SimBoard } from './board';
@@ -55,8 +55,9 @@ const blinkWorkspace = {
   },
 };
 
-/** An example's blocks, or Blink ('blink'). */
-const exampleWorkspace = (id: string) => loadWorkspace(id === 'blink' ? blinkWorkspace : examples.find((e) => e.id === id)!.workspace);
+/** An example's blocks, or a program the tests keep (Blink, Knob turns servo). */
+const extraWorkspaces: Record<string, object> = { blink: blinkWorkspace, 'servo-knob': knobServoWorkspace };
+const exampleWorkspace = (id: string) => loadWorkspace(extraWorkspaces[id] ?? examples.find((e) => e.id === id)!.workspace);
 
 /** A simulator with the example's circuit built by "Assemble it for me". */
 function wiredBoard(id: string) {
