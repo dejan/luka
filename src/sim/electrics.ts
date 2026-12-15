@@ -4,12 +4,14 @@
  * full electrical simulation, just enough to behave like the kit and to
  * explain mistakes in words a kid understands.
  */
-import { type Circuit, type CircuitPart, holeRef, legHoles, padRef, PART_NAMES, parseHole } from './circuit';
+import { type Circuit, type CircuitPart, holeRef, isDeskPart, legHoles, padRef, PART_NAMES, parseHole, PIXEL_COUNT, SIGNAL_PADS } from './circuit';
 
 export type ChipState = {
   modes: string[];
   levels: number[];
   servos: Map<number, number>;
+  /** The colours sent to an LED stick on each pin. */
+  pixels?: Map<number, number[]>;
   tone: { pin: number } | null;
   irPin: number;
   /** The LCD pins the program uses. */
@@ -29,10 +31,12 @@ export type Electrics = {
   /** The angle a servo is being told to go to, or null when it isn't working. */
   servo: Map<string, number | null>;
   lcd: Map<string, LcdView>;
+  /** The colours each LED stick shows (0xRRGGBB), or null when it has no power. */
+  pixels: Map<string, number[] | null>;
   /** The IR receiver is wired up and on the pin the program listens to. */
   irOk: boolean;
-  /** The pins the first LCD's pads and the first IR receiver's S leg are wired to, whatever the program says. */
-  wired: { lcd: Partial<LcdPinsWired> | null; ir: number | null };
+  /** The pins the first LCD's pads, the first IR receiver's S leg and every LED stick's DIN are wired to, whatever the program says. */
+  wired: { lcd: Partial<LcdPinsWired> | null; ir: number | null; pixels: number[] };
   issues: Issue[];
   readDigital(pin: number, pullup: boolean): boolean;
   readAnalog(pin: number): number;
@@ -245,9 +249,22 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     if (ok && driving !== undefined) servo.set(part.id, chip.servos.get(driving)!);
   }
 
+  const wired: Electrics['wired'] = { lcd: null, ir: null, pixels: [] };
+
+  // ── LED sticks ──────────────────────────────────────────────────────
+  const pixels = new Map<string, number[] | null>();
+  for (const part of circuit.parts.filter((p) => p.kind === 'pixels')) {
+    const ok = powered(part, '5V', 'GND', true);
+    // A small resistor in the data line is fine, and good practice.
+    const pins = pinsIn(reach(padNet(part, 'DIN')), 1);
+    if (pins.length) wired.pixels.push(pins[0]);
+    else issues.push({ partId: part.id, level: 'warn', text: 'The LED stick\'s DIN pad needs a wire to a pin.' });
+    const sent = pins.length ? chip.pixels?.get(pins[0]) : undefined;
+    pixels.set(part.id, ok ? Array.from({ length: PIXEL_COUNT }, (_, i) => sent?.[i] ?? 0) : null);
+  }
+
   // ── IR receiver ─────────────────────────────────────────────────────
   let irOk = false;
-  const wired: Electrics['wired'] = { lcd: null, ir: null };
   for (const part of circuit.parts.filter((p) => p.kind === 'ir')) {
     const ok = powered(part, '+', '−');
     const pins = pinsIn(reach(netOf(part, 'S')), 0);
@@ -383,7 +400,7 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     const n = nets.find(`pin:${pin}`);
     const touchesPart = circuit.parts.some(
       (p) => legHoles(p).some((l) => reach(netOf(p, l.name)).some((e) => e.kind === 'pin' && e.pin === pin)) ||
-        (p.kind === 'servo' || p.kind === 'lcd') && (p.kind === 'servo' ? ['signal'] : ['RS', 'E', 'D4', 'D5', 'D6', 'D7']).some((pad) => padNet(p, pad) === n),
+        (isDeskPart(p.kind) && (SIGNAL_PADS[p.kind] ?? []).some((pad) => padNet(p, pad) === n)),
     );
     if (!touchesPart) issues.push({ level: 'warn', text: `Your program uses ${pinName(pin)}, but nothing is plugged into ${pinName(pin)} yet.` });
   }
@@ -392,5 +409,5 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
   const seen = new Set<string>();
   const unique = issues.filter((i) => (seen.has(i.text + i.partId) ? false : (seen.add(i.text + i.partId), true)));
 
-  return { led, buzzing, servo, lcd, irOk, wired, issues: unique, readDigital, readAnalog };
+  return { led, buzzing, servo, lcd, pixels, irOk, wired, issues: unique, readDigital, readAnalog };
 }

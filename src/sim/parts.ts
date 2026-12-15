@@ -18,7 +18,8 @@ export type Part =
   | { kind: 'servo'; pin: number }
   | { kind: 'buzzer'; pin: number }
   | { kind: 'lcd'; pins: LcdPins }
-  | { kind: 'ir'; pin: number; remote: 'mini' | 'kit' };
+  | { kind: 'ir'; pin: number; remote: 'mini' | 'kit' }
+  | { kind: 'pixels'; pin: number };
 
 export type RemoteButton = { label: string; code: number };
 export const REMOTES: Record<'mini' | 'kit', RemoteButton[]> = {
@@ -43,6 +44,7 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
   const sensors = new Map<number, SensorKind>();
   const servos = new Set<number>();
   const buzzers = new Set<number>();
+  const pixels = new Set<number>();
   let lcd: LcdPins | null = null;
   let usesLcd = false;
   let irPin: number | null = null;
@@ -78,6 +80,12 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
       case 'tone_melody':
       case 'tone_melody_each':
         buzzers.add(pinOf(b));
+        break;
+      case 'pixels_set':
+      case 'pixels_fill':
+      case 'pixels_clear':
+      case 'pixels_brightness':
+        pixels.add(pinOf(b));
         break;
       case 'lcd_setup':
         lcd = { RS: pinOf(b, 'RS'), EN: pinOf(b, 'EN'), D4: pinOf(b, 'D4'), D5: pinOf(b, 'D5'), D6: pinOf(b, 'D6'), D7: pinOf(b, 'D7') };
@@ -118,6 +126,7 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
     const d = DEFAULT_LCD_PINS;
     parts.push({ kind: 'lcd', pins: lcd ?? { RS: +d.RS, EN: +d.EN, D4: +d.D4, D5: +d.D5, D6: +d.D6, D7: +d.D7 } });
   }
+  for (const pin of [...pixels].sort((a, b) => a - b)) parts.push({ kind: 'pixels', pin });
   if (usesIr || irPin !== null) parts.push({ kind: 'ir', pin: irPin ?? Number(DEFAULT_IR_PIN), remote });
   return parts;
 }

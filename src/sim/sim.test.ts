@@ -472,3 +472,62 @@ describe('auto wiring: power', () => {
     expect(circuit.wires.some((w) => w.a === 'uno:5V' || w.b === 'uno:5V')).toBe(true);
   });
 });
+
+describe('LED stick', () => {
+  test('the example is wired to pin 6 and lights the LEDs one by one', async () => {
+    expect(partsFromWorkspace(exampleWorkspace('led-stick'))).toEqual([{ kind: 'pixels', pin: 6 }]);
+    const { board, circuit } = wiredBoard('led-stick');
+    const stick = find(circuit, 'pixels');
+    expect(board.electrics().pixels.get(stick.id)).toEqual(Array(8).fill(0));
+    await runFor(board, exampleWorkspace('led-stick'), 200);
+    const lit = board.electrics().pixels.get(stick.id)!;
+    // About a LED a 150 ms: the first is set, the last not yet.
+    expect(lit[7]).toBe(0);
+    expect(lit[0]).not.toBe(0);
+  });
+
+  test('the blocks set one LED, all of them, the brightness, and turn them off', async () => {
+    const board = new SimBoard();
+    board.setCircuit(autoCircuit([{ kind: 'pixels', pin: 6 }]));
+    const stick = find(board.snapshot().circuit, 'pixels');
+    const shown = () => board.electrics().pixels.get(stick.id)!;
+    const color = (c: string) => ({ shadow: { type: 'pixels_color', fields: { COLOR: c } } });
+    const num = (v: number) => ({ shadow: { type: 'math_number', fields: { NUM: v } } });
+    const run = (...blocks: object[]) => {
+      const ws = loadWorkspace({ blocks: { languageVersion: 0, blocks: [{ type: 'arduino_setup', x: 0, y: 0, inputs: { DO: chainOf(blocks) } }] } });
+      return runFor(board, ws, 10);
+    };
+    await run({ type: 'pixels_set', fields: { PIN: '6' }, inputs: { INDEX: num(2), COLOR: color('0x00FF00') } });
+    expect(shown()).toEqual([0, 0x00ff00, 0, 0, 0, 0, 0, 0]);
+    await run({ type: 'pixels_set', fields: { PIN: '6' }, inputs: { INDEX: num(9), COLOR: color('0xFF0000') } });
+    expect(shown()).toEqual([0, 0x00ff00, 0, 0, 0, 0, 0, 0]);
+    await run(
+      {
+        type: 'pixels_fill',
+        fields: { PIN: '6' },
+        inputs: { COLOR: { block: { type: 'pixels_rgb', inputs: { R: num(300), G: num(128), B: num(0) } } } },
+      },
+      { type: 'pixels_brightness', fields: { PIN: '6' }, inputs: { VALUE: num(50) } },
+    );
+    expect(shown()).toEqual(Array(8).fill(0x7f4000));
+    await run({ type: 'pixels_clear', fields: { PIN: '6' } });
+    expect(shown()).toEqual(Array(8).fill(0));
+  });
+
+  test('says what is missing when it has no power or data', () => {
+    const board = new SimBoard();
+    const circuit = autoCircuit([{ kind: 'pixels', pin: 6 }]);
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => !w.a.endsWith(':DIN') && !w.a.endsWith(':5V')) });
+    const stick = find(circuit, 'pixels');
+    expect(board.electrics().pixels.get(stick.id)).toBeNull();
+    const texts = board.electrics().issues.map((i) => i.text);
+    expect(texts).toContain("The LED stick's DIN pad needs a wire to a pin.");
+    expect(texts.some((t) => t.includes('5V to 5V'))).toBe(true);
+  });
+});
+
+/** Blocks joined one after another, for a statement input. */
+function chainOf(blocks: object[]): { block: object } {
+  const [first, ...rest] = blocks;
+  return { block: rest.length ? { ...first, next: chainOf(rest) } : first };
+}

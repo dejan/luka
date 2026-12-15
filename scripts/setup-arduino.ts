@@ -5,7 +5,7 @@
  *
  *   src-tauri/binaries/arduino-cli-<target-triple>[.exe]   (Tauri sidecar)
  *   src-tauri/resources/arduino-data/data                  (AVR core + toolchain)
- *   src-tauri/resources/arduino-data/user/libraries        (Servo, LiquidCrystal, IRremote)
+ *   src-tauri/resources/arduino-data/user/libraries        (Servo, LiquidCrystal, IRremote, Adafruit NeoPixel)
  *
  * The toolchain is platform specific, so run this on the OS you are building for.
  *
@@ -20,7 +20,7 @@ import path from 'node:path';
 
 const ARDUINO_CLI_VERSION = process.env.ARDUINO_CLI_VERSION ?? '1.2.2';
 const AVR_CORE = 'arduino:avr@1.8.6';
-const LIBRARIES = ['Servo@1.2.2', 'LiquidCrystal@1.0.7', 'IRremote@4.4.1'];
+const LIBRARIES = ['Servo@1.2.2', 'LiquidCrystal@1.0.7', 'IRremote@4.4.1', 'Adafruit NeoPixel@1.16.0'];
 
 const root = path.resolve(import.meta.dir, '..');
 const tauriDir = path.join(root, 'src-tauri');

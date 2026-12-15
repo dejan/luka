@@ -42,7 +42,7 @@ const DEFAULT_VALUES: Partial<Record<CircuitPart['kind'], number>> = {
 
 type TrayItem = { label: string; short: string; tool: Tool; preview: CircuitPart };
 const at = { c: 10, r: 4 };
-const place = (label: string, short: string, kind: Exclude<CircuitPart['kind'], 'led' | 'resistor' | 'servo' | 'lcd'>): TrayItem => ({
+const place = (label: string, short: string, kind: Exclude<CircuitPart['kind'], 'led' | 'resistor' | 'servo' | 'lcd' | 'pixels'>): TrayItem => ({
   label,
   short,
   tool: { kind: 'place', part: { kind } },
@@ -80,6 +80,7 @@ const TRAY: { name: string; items: TrayItem[] }[] = [
       place('Buzzer', 'Buzzer', 'buzzer'),
       { label: 'Servo', short: 'Servo', tool: { kind: 'place', part: { kind: 'servo' } }, preview: { id: 'p', kind: 'servo', pos: { x: 0, z: 0 } } },
       { label: 'LCD screen', short: 'LCD', tool: { kind: 'place', part: { kind: 'lcd' } }, preview: { id: 'p', kind: 'lcd', pos: { x: 0, z: 0 } } },
+      { label: 'LED stick (WS2812)', short: 'LED stick', tool: { kind: 'place', part: { kind: 'pixels' } }, preview: { id: 'p', kind: 'pixels', pos: { x: 0, z: 0 } } },
     ],
   },
 ];

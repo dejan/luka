@@ -35,7 +35,7 @@ const toText = (v: Value) => (typeof v === 'boolean' ? (v ? '1' : '0') : String(
 const isTruthy = (v: Value) => (typeof v === 'string' ? v.length > 0 : Boolean(v));
 
 /** Blocks that need a part the board might not have. */
-const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound'; what: string }> = {
+const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound' | 'pixels'; what: string }> = {
   lcd_setup: { part: 'lcd', what: 'The LCD screen' },
   lcd_print: { part: 'lcd', what: 'The LCD screen' },
   lcd_set_cursor: { part: 'lcd', what: 'The LCD screen' },
@@ -46,6 +46,10 @@ const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound'; what: string }> = {
   ir_code_pressed: { part: 'ir', what: 'The IR remote' },
   ir_any: { part: 'ir', what: 'The IR remote' },
   ir_last_code: { part: 'ir', what: 'The IR remote' },
+  pixels_set: { part: 'pixels', what: 'The LED stick' },
+  pixels_fill: { part: 'pixels', what: 'The LED stick' },
+  pixels_clear: { part: 'pixels', what: 'The LED stick' },
+  pixels_brightness: { part: 'pixels', what: 'The LED stick' },
   tone_play: { part: 'sound', what: 'Sound' },
   tone_stop: { part: 'sound', what: 'Sound' },
   tone_melody: { part: 'sound', what: 'Sound' },
@@ -206,6 +210,23 @@ export class BlockRunner {
       case 'ir_setup':
         board.ir!.setup(pin());
         return;
+      case 'pixels_set': {
+        // LEDs are numbered from 1 on the block, from 0 on the stick.
+        const n = Math.trunc(await this.num(b, 'INDEX', 1)) - 1;
+        board.pixels!.set(pin(), n, Math.trunc(await this.num(b, 'COLOR')));
+        return;
+      }
+      case 'pixels_fill':
+        board.pixels!.fill(pin(), Math.trunc(await this.num(b, 'COLOR')));
+        return;
+      case 'pixels_clear':
+        board.pixels!.fill(pin(), 0);
+        return;
+      case 'pixels_brightness': {
+        const pct = Math.min(100, Math.max(0, await this.num(b, 'VALUE', 100)));
+        board.pixels!.brightness(pin(), arduinoMap(pct, 0, 100, 0, 255));
+        return;
+      }
       case 'tone_play': {
         const hz = await this.num(b, 'FREQ', 440);
         const ms = Math.max(0, await this.num(b, 'DURATION', 500));
@@ -349,6 +370,12 @@ export class BlockRunner {
       }
       case 'time_millis':
         return Date.now() - this.started;
+      case 'pixels_color':
+        return Number(b.getFieldValue('COLOR'));
+      case 'pixels_rgb': {
+        const ch = async (input: string) => Math.min(255, Math.max(0, Math.trunc(await this.num(b, input))));
+        return ((await ch('R')) << 16) | ((await ch('G')) << 8) | (await ch('B'));
+      }
       case 'ir_button':
       case 'ir_button_21':
         return board.ir!.pressed(Number(b.getFieldValue('CODE')));

@@ -5,8 +5,9 @@
  *
  * The chip only switches its pins on and off. The parts work out what that
  * means the way the real ones do: an LED looks at its pin, a servo measures
- * how long each pulse lasts, a buzzer hears how fast its pin flips, and the
- * LCD reads the letters off its data lines (see lcd.ts). The other way round,
+ * how long each pulse lasts, a buzzer hears how fast its pin flips, the LCD
+ * reads the letters off its data lines (see lcd.ts), and an LED stick reads
+ * the colours off its data line (see ws2812.ts). The other way round,
  * buttons and knobs set what the input pins read, the remote sends real NEC
  * pulses to the IR receiver's pin, and typed messages arrive on the serial port.
  */
@@ -39,6 +40,8 @@ import type { LcdPins } from '../parts';
 import { loadHex } from './hex';
 import { Hd44780 } from './lcd';
 import { necSteps } from './nec';
+import { Ws2812 } from './ws2812';
+import { PIXEL_COUNT } from '../circuit';
 
 export const CLOCK_HZ = 16_000_000;
 const PIN_COUNT = 20;
@@ -82,6 +85,8 @@ export class AvrRunner {
   private lcdShown = -1;
   private lcdPins: LcdPins | null = null;
   private irPin: number | null = null;
+  /** The LED sticks, by the pin their DIN is wired to. */
+  private sticks = new Map<number, { chip: Ws2812; shown: number }>();
   private irHigh = true;
   private serialOut = '';
   private serialIn: number[] = [];
@@ -193,6 +198,12 @@ export class AvrRunner {
       if (pin >= PIN_COUNT) continue;
       const high = !!(value & (1 << bit));
       if (this.lcdPins && pin === this.lcdPins.EN && !high) this.strobeLcd();
+      // An LED stick's data line flips far too fast to watch like the other pins.
+      const stick = this.sticks.get(pin);
+      if (stick) {
+        stick.chip.edge(high, now);
+        continue;
+      }
       // A PWM timer's own flips are not the program's: its duty is read from the timer (see sync).
       const pwm = PWM[pin];
       if (pwm && this.cpu.data[pwm.tccr] & pwm.com) continue;
@@ -270,6 +281,13 @@ export class AvrRunner {
     }
     this.board.driveTone(tone);
 
+    for (const [pin, stick] of this.sticks) {
+      stick.chip.idle(now);
+      if (stick.chip.version === stick.shown) continue;
+      stick.shown = stick.chip.version;
+      this.board.drivePixels(pin, stick.chip.colors);
+    }
+
     if (this.lcd.version !== this.lcdShown) {
       this.lcdShown = this.lcd.version;
       const { col, row } = this.lcd.cursor();
@@ -301,6 +319,9 @@ export class AvrRunner {
       this.irPin = wired.ir;
       if (wired.ir !== null) this.board.ir.setup(wired.ir);
     }
+    const sticks = new Set(wired.pixels);
+    for (const pin of this.sticks.keys()) if (!sticks.has(pin)) this.sticks.delete(pin);
+    for (const pin of sticks) if (!this.sticks.has(pin)) this.sticks.set(pin, { chip: new Ws2812(PIXEL_COUNT), shown: 0 });
     this.readInputs();
   }
 

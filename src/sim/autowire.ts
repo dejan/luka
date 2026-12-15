@@ -109,7 +109,7 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
   } as const;
 
   for (const p of parts) {
-    if (p.kind === 'servo' || p.kind === 'lcd') continue;
+    if (p.kind === 'servo' || p.kind === 'lcd' || p.kind === 'pixels') continue;
     const space = SPACE[p.kind];
     const half = packed ? space.half : 'both';
     const c = half === 'top' ? top : half === 'bottom' ? bottom : Math.max(top, bottom);
@@ -189,6 +189,18 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
     wire(padRef(s.id, '+'), holeRef(railHole(BOTTOM_PLUS, 2 + i * 15)), WIRE.red);
     needsPlus = true;
     wire(padRef(s.id, '−'), holeRef(railHole(BOTTOM_GND, 2 + i * 15)), 0x5b3a1a);
+  });
+
+  // LED sticks lie beside the Uno's digital pins, so the data wire is short; power comes from the top rails.
+  parts.forEach((p) => {
+    if (p.kind !== 'pixels') return;
+    const i = circuit.parts.filter((x) => x.kind === 'pixels').length;
+    const s = part({ kind: 'pixels', pos: { x: 3.4 - i * 1.6, z: -3.6 } });
+    wire(padRef(s.id, 'DIN'), `uno:${unoPinName(p.pin, analogOffset)}`, nextColor());
+    wire(padRef(s.id, '5V'), holeRef(railHole(TOP_PLUS, 0)), WIRE.red);
+    wire(padRef(s.id, 'GND'), holeRef(railHole(TOP_GND, 0)), WIRE.black);
+    topRails = { plus: true, gnd: true };
+    needsPlus = true;
   });
 
   const lcdPart = parts.find((p) => p.kind === 'lcd');
