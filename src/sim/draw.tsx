@@ -24,6 +24,7 @@ import {
   legHoles,
   PADS,
   parseHole,
+  PIXEL_COUNT,
   PITCH,
   ROW_COUNT,
   ROW_NAMES,
@@ -48,25 +49,32 @@ export const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 // ── Off-breadboard parts ──────────────────────────────────────────────
 export const SERVO = { w: 2.3, h: 1.2 };
 export const LCD = { w: 8, h: 3.6 };
+/** The WS2812 stick: a strip of board 53 mm by 10 mm with 8 LEDs along it. */
+export const PIXELS = { w: 5.8, h: 1.0 };
+const PIXEL_STEP = 0.62;
+const pixelX = (i: number) => -PIXELS.w / 2 + 1.05 + i * PIXEL_STEP;
+const DESK_SIZE = { servo: SERVO, lcd: LCD, pixels: PIXELS } as Record<string, { w: number; h: number }>;
 
 /**
- * A servo or LCD is drawn around its own middle, the right way up on screen:
+ * A servo, LCD or LED stick is drawn around its own middle, the right way up on screen:
  * x to the right, y down. In circuit coordinates that is a quarter turn back.
  */
 const deskTurn = (part: CircuitPart) => `translate(${part.pos!.x} ${part.pos!.z}) rotate(-90)`;
 const fromDesk = (part: CircuitPart, p: Pt): Pt => ({ x: part.pos!.x + p.y, y: part.pos!.z - p.x });
 
-/** Where each wire pad of a servo or LCD is, measured from the part's middle (see deskTurn). */
+/** Where each wire pad of a desk part is, measured from the part's middle (see deskTurn). */
 function deskPads(kind: CircuitPart['kind']): Record<string, Pt> {
   const out: Record<string, Pt> = {};
   const pads = PADS[kind] ?? [];
   if (kind === 'servo') pads.forEach((pad, i) => (out[pad] = { x: -SERVO.w / 2 + 0.35 + i * PITCH, y: -SERVO.h / 2 - 0.3 }));
+  // a column at the stick's left end, as on the real one
+  else if (kind === 'pixels') pads.forEach((pad, i) => (out[pad] = { x: -PIXELS.w / 2 + 0.28, y: (i - 1) * 0.3 }));
   // along the LCD's top edge, nearest the Uno, so wires don't cross the screen
   else pads.forEach((pad, i) => (out[pad] = { x: -LCD.w / 2 + 0.6 + i * 0.381, y: -LCD.h / 2 + 0.25 }));
   return out;
 }
 
-/** Where each wire pad of a servo or LCD is, in circuit coordinates. */
+/** Where each wire pad of a desk part is, in circuit coordinates. */
 export function padPositions(part: CircuitPart): Record<string, Pt> {
   const out: Record<string, Pt> = {};
   if (!PADS[part.kind] || !part.pos) return out;
@@ -104,7 +112,7 @@ export function allEnds(circuit: Circuit): { ref: string; at: Pt }[] {
 /** The area a part covers, for picking it and drawing the selection. */
 export function partBounds(part: CircuitPart): Box | null {
   if (part.pos) {
-    const s = part.kind === 'servo' ? SERVO : LCD;
+    const s = DESK_SIZE[part.kind] ?? LCD;
     const extra = part.kind === 'servo' ? 0.45 : 0; // the servo's plug sticks out of its top
     // Upright on screen means a quarter turn in circuit coordinates: width and height swap.
     return { x: part.pos.x - s.h / 2 - extra, y: part.pos.z - s.w / 2, w: s.h + extra, h: s.w };
@@ -289,11 +297,14 @@ export type PartState = {
   lcd?: LcdView;
   lcdRows?: [string, string];
   irFlash?: boolean;
+  /** An LED stick's colours (0xRRGGBB), or null with no power. */
+  pixels?: number[] | null;
 };
 
 export function PartShape({ part, state = {} }: { part: CircuitPart; state?: PartState }) {
   if (part.kind === 'servo' && part.pos) return <Servo part={part} angle={state.servo} />;
   if (part.kind === 'lcd' && part.pos) return <Lcd part={part} view={state.lcd} rows={state.lcdRows} />;
+  if (part.kind === 'pixels' && part.pos) return <PixelStick part={part} colors={state.pixels} />;
 
   const legs = legHoles(part).map((l) => ({ name: l.name, at: holePos(l.hole) }));
   if (legs.length === 0) return null;
@@ -474,6 +485,56 @@ function Lcd({ part, view, rows }: { part: CircuitPart; view?: LcdView; rows?: [
   );
 }
 
+/**
+ * How a colour LED looks: its hue at full strength, and how bright it looks (0–1).
+ * A dim red is still red, just less of it.
+ */
+export function pixelLook(color: number): { hue: string; level: number } {
+  const r = (color >> 16) & 0xff;
+  const g = (color >> 8) & 0xff;
+  const b = color & 0xff;
+  const top = Math.max(r, g, b);
+  if (top === 0) return { hue: '#000000', level: 0 };
+  const k = 255 / top;
+  // The eye sees a dim LED as brighter than its share of the light: 20 % looks about half as bright.
+  return { hue: hex((Math.round(r * k) << 16) | (Math.round(g * k) << 8) | Math.round(b * k)), level: Math.sqrt(top / 255) };
+}
+
+function PixelStick({ part, colors }: { part: CircuitPart; colors?: number[] | null }) {
+  const pads = deskPads('pixels');
+  return (
+    <g transform={deskTurn(part)}>
+      <rect x={-PIXELS.w / 2} y={-PIXELS.h / 2} width={PIXELS.w} height={PIXELS.h} rx={0.06} fill="#1b1d22" stroke="#0c0d10" strokeWidth={0.03} />
+      {Object.entries(pads).map(([pad, p]) => (
+        <g key={pad}>
+          <rect x={p.x - 0.1} y={p.y - 0.09} width={0.2} height={0.18} rx={0.03} fill="#d9b44a" />
+          <circle cx={p.x} cy={p.y} r={0.045} fill="#222" />
+          <text x={p.x + 0.17} y={p.y + 0.01} fontSize={0.11} fill="#c9ccd3" dominantBaseline="middle" fontFamily="ui-sans-serif, system-ui">
+            {pad}
+          </text>
+        </g>
+      ))}
+      {Array.from({ length: PIXEL_COUNT }, (_, i) => {
+        const { hue, level } = pixelLook(colors?.[i] ?? 0);
+        const x = pixelX(i);
+        return (
+          <g key={i}>
+            <rect x={x - 0.25} y={-0.25} width={0.5} height={0.5} rx={0.04} fill="#eceae2" stroke="#b9b6ac" strokeWidth={0.02} />
+            <circle cx={x} cy={0} r={0.17} fill="#d8d4c6" />
+            {level > 0 && (
+              <>
+                <circle cx={x} cy={0} r={0.5} fill={hue} opacity={0.15 + 0.45 * level} filter="url(#pixel-glow)" />
+                <circle cx={x} cy={0} r={0.19} fill={hue} opacity={0.55 + 0.45 * level} />
+                <circle cx={x - 0.05} cy={-0.05} r={0.06} fill="#fff" opacity={0.25 + 0.5 * level} />
+              </>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 // ── Wires ─────────────────────────────────────────────────────────────
 /** A wire from a to b with a gentle bend, like a jumper wire lying on the desk. */
 export function wirePath(a: Pt, b: Pt) {
@@ -496,6 +557,9 @@ export function GlowDefs() {
           <stop offset="100%" stopColor={c.on} stopOpacity={0} />
         </radialGradient>
       ))}
+      <filter id="pixel-glow" x="-1" y="-1" width="3" height="3">
+        <feGaussianBlur stdDeviation={0.14} />
+      </filter>
     </defs>
   );
 }

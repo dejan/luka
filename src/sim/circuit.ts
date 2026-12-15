@@ -54,7 +54,7 @@ export const UNO_PINS: Record<string, { x: number; z: number; label: string }> =
 export const unoPinName = (pin: number, analogOffset = 14) => (pin >= analogOffset ? `A${pin - analogOffset}` : `D${pin}`);
 
 // ── Parts ─────────────────────────────────────────────────────────────
-export type PartKind = 'led' | 'resistor' | 'button' | 'pot' | 'ldr' | 'tmp36' | 'buzzer' | 'ir' | 'servo' | 'lcd';
+export type PartKind = 'led' | 'resistor' | 'button' | 'pot' | 'ldr' | 'tmp36' | 'buzzer' | 'ir' | 'servo' | 'lcd' | 'pixels';
 export type Hole = { c: number; r: number };
 
 export type CircuitPart = {
@@ -68,7 +68,7 @@ export type CircuitPart = {
   to?: Hole;
   color?: LedColor;
   ohms?: number;
-  /** Servo and LCD sit on the desk, with wire pads: where they are (cm). */
+  /** Servo, LCD and LED stick sit on the desk, with wire pads: where they are (cm). */
   pos?: { x: number; z: number };
 };
 
@@ -94,7 +94,22 @@ export const TURNABLE: PartKind[] = ['led', 'ldr', 'buzzer'];
 export const PADS: Partial<Record<PartKind, string[]>> = {
   servo: ['signal', '+', '−'],
   lcd: ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'],
+  pixels: ['GND', 'DIN', '5V'],
 };
+
+/** Parts that sit on the desk next to the breadboard, wired by their pads, not pushed into holes. */
+export const DESK_KINDS: PartKind[] = ['servo', 'lcd', 'pixels'];
+export const isDeskPart = (kind: PartKind) => DESK_KINDS.includes(kind);
+
+/** The pads a program's pins go to, for each desk part. */
+export const SIGNAL_PADS: Partial<Record<PartKind, string[]>> = {
+  servo: ['signal'],
+  lcd: ['RS', 'E', 'D4', 'D5', 'D6', 'D7'],
+  pixels: ['DIN'],
+};
+
+/** How many colour LEDs the LED stick (a WS2812 "NeoPixel" stick) has. */
+export const PIXEL_COUNT = 8;
 
 /** Where each leg of a breadboard part goes. */
 export function legHoles(part: CircuitPart): { name: string; hole: Hole }[] {
@@ -145,6 +160,7 @@ export const PART_NAMES: Record<PartKind, string> = {
   ir: 'IR receiver',
   servo: 'servo',
   lcd: 'LCD screen',
+  pixels: 'LED stick',
 };
 
 let counter = 0;

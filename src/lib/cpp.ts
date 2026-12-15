@@ -16,7 +16,7 @@ function stripped(code: string) {
 
 /**
  * The parts a sketch uses, read off its calls: pinMode, digitalWrite, analogRead, tone,
- * Servo attach, LiquidCrystal and IrReceiver. A guess from the text, good enough to build
+ * Servo attach, LiquidCrystal, IrReceiver and Adafruit_NeoPixel. A guess from the text, good enough to build
  * a starting circuit; pins worked out while the program runs can't be seen here.
  */
 export function partsFromCode(source: string, analogOffset = 14): Part[] {
@@ -55,7 +55,9 @@ export function partsFromCode(source: string, analogOffset = 14): Part[] {
     }
   }
   const irPin = pinsOf(/\bIrReceiver\s*\.\s*begin\s*\(\s*(\w+)/g)[0] ?? pinsOf(/\bIRrecv\s+\w+\s*\(\s*(\w+)/g)[0] ?? null;
-  const taken = new Set<number>([...servos, ...buzzers, ...(lcd ? Object.values(lcd) : []), ...(irPin !== null ? [irPin] : [])]);
+  // Adafruit_NeoPixel strip(8, 6, NEO_GRB + NEO_KHZ800); or ... = Adafruit_NeoPixel(8, 6, ...);
+  const pixels = new Set(pinsOf(/\bAdafruit_NeoPixel\s+\w+\s*(?:=\s*Adafruit_NeoPixel\s*)?\(\s*[^,()]+,\s*(\w+)/g));
+  const taken = new Set<number>([...servos, ...buzzers, ...pixels, ...(lcd ? Object.values(lcd) : []), ...(irPin !== null ? [irPin] : [])]);
 
   const buttons = new Map<number, boolean>();
   for (const pin of pinsOf(/\bpinMode\s*\(\s*(\w+)\s*,\s*INPUT_PULLUP\b/g)) buttons.set(pin, true);
@@ -80,6 +82,7 @@ export function partsFromCode(source: string, analogOffset = 14): Part[] {
   }
   for (const pin of [...servos].sort((a, b) => a - b)) parts.push({ kind: 'servo', pin });
   for (const pin of [...buzzers].sort((a, b) => a - b)) parts.push({ kind: 'buzzer', pin });
+  for (const pin of [...pixels].sort((a, b) => a - b)) parts.push({ kind: 'pixels', pin });
   if (lcd) parts.push({ kind: 'lcd', pins: lcd });
   if (irPin !== null) parts.push({ kind: 'ir', pin: irPin, remote: 'mini' });
   return parts;

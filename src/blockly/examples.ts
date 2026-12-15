@@ -341,6 +341,53 @@ export const examples: Example[] = [
     },
   },
   {
+    id: 'led-stick',
+    name: 'LED stick rainbow',
+    description: 'An 8-LED color stick on pin 6 fills up with random colors, one LED at a time.',
+    workspace: {
+      variables: [{ name: 'i', id: 'var-i' }],
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'pixels_brightness', fields: { PIN: '6' }, inputs: { VALUE: n(20) } }],
+          [
+            {
+              type: 'controls_for',
+              fields: { VAR: { id: 'var-i' } },
+              inputs: {
+                FROM: n(1),
+                TO: n(8),
+                BY: n(1),
+                DO: chain(
+                  {
+                    type: 'pixels_set',
+                    fields: { PIN: '6' },
+                    inputs: {
+                      INDEX: { ...n(1), ...v('var-i') },
+                      COLOR: {
+                        shadow: { type: 'pixels_color', fields: { COLOR: '0xFF0000' } },
+                        block: {
+                          type: 'pixels_rgb',
+                          inputs: Object.fromEntries(
+                            ['R', 'G', 'B'].map((c) => [c, { ...n(0), block: { type: 'math_random_int', inputs: { FROM: n(0), TO: n(255) } } }]),
+                          ),
+                        },
+                      },
+                    },
+                  },
+                  { type: 'time_wait', inputs: { AMOUNT: n(150) }, fields: { UNIT: 'MS' } },
+                )!,
+              },
+            } as BlockJson,
+            wait(1),
+            { type: 'pixels_clear', fields: { PIN: '6' } },
+            { type: 'time_wait', inputs: { AMOUNT: n(300) }, fields: { UNIT: 'MS' } },
+          ],
+        ),
+      },
+    },
+  },
+  {
     id: 'remote-codes',
     name: "Find my remote's codes",
     description: 'Upload, open the Serial Monitor and press buttons on any remote to see their codes.',

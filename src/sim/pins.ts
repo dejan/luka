@@ -25,6 +25,13 @@ export interface SimPins {
     received(): boolean;
     message(): string;
   };
+  /** LED sticks (WS2812 "NeoPixels"), by the pin their DIN is on. Colours are 0xRRGGBB, LEDs counted from 0. */
+  pixels?: {
+    set(pin: number, index: number, color: number): void;
+    fill(pin: number, color: number): void;
+    /** 0–255, like the Adafruit library's setBrightness. */
+    brightness(pin: number, level: number): void;
+  };
   ir?: {
     setup(pin: number): void;
     /** True once per press, like the uploaded program's irAnyPressed(). */

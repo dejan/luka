@@ -37,6 +37,11 @@ describe('parts from C++', () => {
     expect(partsFromCode('void setup(){pinMode(LED_BUILTIN, OUTPUT);}')).toEqual([{ kind: 'led', pin: 13, color: 'red' }]);
   });
 
+  test('an LED stick', () => {
+    expect(partsFromCode('#define PIN 5\nAdafruit_NeoPixel strip(8, PIN, NEO_GRB + NEO_KHZ800);')).toEqual([{ kind: 'pixels', pin: 5 }]);
+    expect(partsFromCode('Adafruit_NeoPixel pixels = Adafruit_NeoPixel(8, 6, NEO_GRB);')).toEqual([{ kind: 'pixels', pin: 6 }]);
+  });
+
   test('an IR receiver', () => {
     expect(partsFromCode('void setup(){ IrReceiver.begin(11, DISABLE_LED_FEEDBACK); }')).toEqual([{ kind: 'ir', pin: 11, remote: 'mini' }]);
   });

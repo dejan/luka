@@ -17,8 +17,8 @@ nothing else to install.
 
 ## Highlights
 
-- **Coding with blocks.** Lights, buttons, knobs, sensors, servos, an LCD
-  screen, an IR remote and sound, each with its own colourful blocks. Peek at
+- **Coding with blocks.** Lights, an 8-LED color stick (WS2812), buttons,
+  knobs, sensors, servos, an LCD screen, an IR remote and sound, each with its own colourful blocks. Peek at
   the real Arduino code the blocks make at any time.
 - **A virtual Arduino.** Try a program without any hardware. Build the circuit
   on a breadboard with LEDs, resistors, buttons, a servo, an LCD and more, or
@@ -266,8 +266,9 @@ Luka stands on the shoulders of these projects:
   [Arduino AVR core](https://github.com/arduino/ArduinoCore-avr) and its
   avr-gcc toolchain (GPL / LGPL), and the
   [Servo](https://github.com/arduino-libraries/Servo),
-  [LiquidCrystal](https://github.com/arduino-libraries/LiquidCrystal) and
-  [IRremote](https://github.com/Arduino-IRremote/Arduino-IRremote) libraries.
+  [LiquidCrystal](https://github.com/arduino-libraries/LiquidCrystal),
+  [IRremote](https://github.com/Arduino-IRremote/Arduino-IRremote) and
+  [Adafruit NeoPixel](https://github.com/adafruit/Adafruit_NeoPixel) (LGPL-3.0) libraries.
 - [avr8js](https://github.com/wokwi/avr8js) (MIT), the chip emulator behind
   the virtual Arduino.
 - [three.js](https://threejs.org) (MIT) for the 3D view,
