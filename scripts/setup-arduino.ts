@@ -17,10 +17,10 @@ import { $ } from 'bun';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, chmodSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { LIBRARIES } from './arduino-libraries';
 
 const ARDUINO_CLI_VERSION = process.env.ARDUINO_CLI_VERSION ?? '1.2.2';
 const AVR_CORE = 'arduino:avr@1.8.6';
-const LIBRARIES = ['Servo@1.2.2', 'LiquidCrystal@1.0.7', 'IRremote@4.4.1', 'Adafruit NeoPixel@1.16.0'];
 
 const root = path.resolve(import.meta.dir, '..');
 const tauriDir = path.join(root, 'src-tauri');
