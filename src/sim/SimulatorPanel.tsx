@@ -7,9 +7,9 @@ import { cn } from '@/lib/utils';
 import { autoCircuitReport, WIRE } from './autowire';
 import { Board2D, type Board2DHandle, type Tool } from './Board2D';
 import type { SimBoard } from './board';
-import { type Circuit, type CircuitPart, describeEnd, padRef, partName, TURNABLE } from './circuit';
+import { type Circuit, type CircuitPart, describeEnd, MAX_PIXELS, padRef, partName, pixelCount, STRIP_COUNT, TURNABLE } from './circuit';
 import { hex, PartShape, partBounds } from './draw';
-import { type Part, REMOTES, SENSOR_DEFAULTS, withPixelShapes } from './parts';
+import { type Part, REMOTES, SENSOR_DEFAULTS, withPixelChains } from './parts';
 
 type EditorProps = {
   board: SimBoard;
@@ -82,6 +82,12 @@ const TRAY: { name: string; items: TrayItem[] }[] = [
       { label: 'LCD screen', short: 'LCD', tool: { kind: 'place', part: { kind: 'lcd' } }, preview: { id: 'p', kind: 'lcd', pos: { x: 0, z: 0 } } },
       { label: 'LED stick (8 WS2812 LEDs)', short: 'LED stick', tool: { kind: 'place', part: { kind: 'pixels' } }, preview: { id: 'p', kind: 'pixels', pos: { x: 0, z: 0 } } },
       { label: 'LED ring (8 WS2812 LEDs)', short: 'LED ring', tool: { kind: 'place', part: { kind: 'pixels', shape: 'ring' } }, preview: { id: 'p', kind: 'pixels', shape: 'ring', pos: { x: 0, z: 0 } } },
+      {
+        label: 'LED strip (WS2812 LEDs)',
+        short: 'LED strip',
+        tool: { kind: 'place', part: { kind: 'pixels', shape: 'strip', count: STRIP_COUNT } },
+        preview: { id: 'p', kind: 'pixels', shape: 'strip', count: 8, pos: { x: 0, z: 0 } },
+      },
     ],
   },
 ];
@@ -144,6 +150,13 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
     setCircuit({ ...c, parts: c.parts.map((p) => (p.id === id ? { ...p, turned: !p.turned } : p)) });
   };
 
+  /** An LED strip's length. */
+  const setCount = (id: string, count: number) => {
+    const c = circuitRef.current;
+    const n = Math.max(1, Math.min(MAX_PIXELS, Math.round(count) || 1));
+    setCircuit({ ...c, parts: c.parts.map((p) => (p.id === id ? { ...p, count: n } : p)) });
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -167,9 +180,10 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
     if (blockParts.length === 0) return;
     if (circuit.parts.length + circuit.wires.length > 0 && !(await confirmDialog('Replace your circuit with one built from your program?'))) return;
     // Parts there is no room for are left out; the hints under the board name their pins.
-    setCircuit(autoCircuitReport(withPixelShapes(blockParts, circuit), board.analogOffset).circuit);
+    const built = autoCircuitReport(withPixelChains(blockParts, circuit), board.analogOffset).circuit;
+    setCircuit(built);
     setSelected(null);
-    setTimeout(() => view.current?.fit());
+    setTimeout(() => view.current?.fit(built));
   }
   async function clearAll() {
     if (!(await confirmDialog('Take every part and wire off the breadboard?'))) return;
@@ -194,7 +208,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 
   return {
     board, circuit, setCircuit, blockParts, view, snap, tool, setTool, wireColor, setWireColor,
-    selected, hover, setHover, setSelected, setPending, remove, turn, wireForMe, clearAll, mode3d, setMode3d,
+    selected, hover, setHover, setSelected, setPending, remove, turn, setCount, wireForMe, clearAll, mode3d, setMode3d,
     parts, buttons, sensors, ir, hasControls, remote, issues, selectedPart, selectedWire, numbered,
   };
 }
@@ -434,7 +448,7 @@ function Row({ name, top, children }: { name: string; top?: boolean; children: R
 
 /** The picked part or wire, and what can be done with it. Floats over the board, where the part is. */
 function Picked({ ed }: { ed: SimEditor }) {
-  const { circuit, selected, selectedPart, selectedWire, turn, remove } = ed;
+  const { circuit, selected, selectedPart, selectedWire, turn, remove, setCount } = ed;
   if (!selectedPart && !selectedWire) return null;
   let name: string;
   if (selectedPart) {
@@ -459,6 +473,21 @@ function Picked({ ed }: { ed: SimEditor }) {
         <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => turn(selectedPart.id)}>
           <RotateCw /> Turn
         </Button>
+      )}
+      {selectedPart?.kind === 'pixels' && selectedPart.shape === 'strip' && (
+        <label className="flex items-center gap-1 px-1.5 text-muted-foreground">
+          <input
+            key={selectedPart.id}
+            type="number"
+            min={1}
+            max={MAX_PIXELS}
+            defaultValue={pixelCount(selectedPart)}
+            aria-label="How many LEDs"
+            className="h-6 w-12 rounded border bg-background px-1 text-xs text-foreground tabular-nums"
+            onChange={(e) => e.target.value && setCount(selectedPart.id, Number(e.target.value))}
+          />
+          LEDs
+        </label>
       )}
       <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => remove(selected!)}>
         <Trash2 /> Remove

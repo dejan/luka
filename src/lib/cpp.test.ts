@@ -40,6 +40,7 @@ describe('parts from C++', () => {
   test('an LED stick', () => {
     expect(partsFromCode('#define PIN 5\nAdafruit_NeoPixel strip(8, PIN, NEO_GRB + NEO_KHZ800);')).toEqual([{ kind: 'pixels', pin: 5 }]);
     expect(partsFromCode('Adafruit_NeoPixel pixels = Adafruit_NeoPixel(8, 6, NEO_GRB);')).toEqual([{ kind: 'pixels', pin: 6 }]);
+    expect(partsFromCode('#define NUM_LEDS 38\nAdafruit_NeoPixel strip(NUM_LEDS, 6, NEO_GRB + NEO_KHZ800);')).toEqual([{ kind: 'pixels', pin: 6, count: 38 }]);
   });
 
   test('an IR receiver', () => {

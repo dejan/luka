@@ -41,7 +41,7 @@ import { loadHex } from './hex';
 import { Hd44780 } from './lcd';
 import { necSteps } from './nec';
 import { Ws2812 } from './ws2812';
-import { PIXEL_COUNT } from '../circuit';
+import { MAX_PIXELS } from '../circuit';
 
 export const CLOCK_HZ = 16_000_000;
 const PIN_COUNT = 20;
@@ -321,7 +321,7 @@ export class AvrRunner {
     }
     const sticks = new Set(wired.pixels);
     for (const pin of this.sticks.keys()) if (!sticks.has(pin)) this.sticks.delete(pin);
-    for (const pin of sticks) if (!this.sticks.has(pin)) this.sticks.set(pin, { chip: new Ws2812(PIXEL_COUNT), shown: 0 });
+    for (const pin of sticks) if (!this.sticks.has(pin)) this.sticks.set(pin, { chip: new Ws2812(MAX_PIXELS), shown: 0 });
     this.readInputs();
   }
 

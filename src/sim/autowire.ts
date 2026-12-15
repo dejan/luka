@@ -15,10 +15,12 @@ import {
   legHoles,
   newId,
   padRef,
+  pixelBar,
+  RING,
   unoPinName,
   type Wire,
 } from './circuit';
-import type { Part } from './parts';
+import { pixelChain, type Part } from './parts';
 
 export const WIRE = {
   red: 0xd62828,
@@ -191,16 +193,26 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
     wire(padRef(s.id, '−'), holeRef(railHole(BOTTOM_GND, 2 + i * 15)), 0x5b3a1a);
   });
 
-  // LED sticks and rings lie beside the Uno's digital pins, so the data wire is short; power comes from the top rails.
+  // Color LEDs lie beside the Uno's digital pins, so the data wire is short; power comes from the top rails.
+  // A chain stands in a row, each one's DIN end nearest the Uno and wired to the DOUT of the one before.
   let pixelsX = 3.4;
+  let railCol = 0;
   parts.forEach((p) => {
     if (p.kind !== 'pixels') return;
-    const ring = p.shape === 'ring';
-    const s = part({ kind: 'pixels', ...(ring ? { shape: 'ring' as const } : {}), pos: { x: pixelsX, z: -3.6 } });
-    pixelsX -= ring ? 3.6 : 1.6;
-    wire(padRef(s.id, 'DIN'), `uno:${unoPinName(p.pin, analogOffset)}`, nextColor());
-    wire(padRef(s.id, '5V'), holeRef(railHole(TOP_PLUS, 0)), WIRE.red);
-    wire(padRef(s.id, 'GND'), holeRef(railHole(TOP_GND, 0)), WIRE.black);
+    const color = nextColor();
+    let prev: CircuitPart | null = null;
+    for (const link of pixelChain(p)) {
+      const ring = link.shape === 'ring';
+      // a bar's DIN end lines up with the stick's, however long it is; the ring sits where it always has
+      const z = ring ? -3.6 : -0.5 - pixelBar(link).w / 2;
+      const s = part({ kind: 'pixels', ...link, pos: { x: pixelsX, z } });
+      pixelsX -= ring ? RING.h + 0.2 : 1.6;
+      wire(padRef(s.id, 'DIN'), prev ? padRef(prev.id, 'DOUT') : `uno:${unoPinName(p.pin, analogOffset)}`, color);
+      wire(padRef(s.id, '5V'), holeRef(railHole(TOP_PLUS, railCol)), WIRE.red);
+      wire(padRef(s.id, 'GND'), holeRef(railHole(TOP_GND, railCol)), WIRE.black);
+      railCol++;
+      prev = s;
+    }
     topRails = { plus: true, gnd: true };
     needsPlus = true;
   });

@@ -17,7 +17,7 @@ nothing else to install.
 
 ## Highlights
 
-- **Coding with blocks.** Lights, an 8-LED color stick (WS2812), buttons,
+- **Coding with blocks.** Lights, color LEDs (WS2812 sticks, rings and strips, chained on one pin), buttons,
   knobs, sensors, servos, an LCD screen, an IR remote and sound, each with its own colourful blocks. Peek at
   the real Arduino code the blocks make at any time.
 - **A virtual Arduino.** Try a program without any hardware. Build the circuit

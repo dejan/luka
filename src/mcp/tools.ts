@@ -9,7 +9,7 @@ import { parseDiagnostics } from '@/lib/cpp';
 import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
-import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, partName, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
+import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, partName, parseCircuit, pixelCount, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
 import { type LedColor, type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
@@ -195,6 +195,7 @@ function partInfo(part: CircuitPart) {
     ...(part.ohms ? { ohms: part.ohms } : {}),
     ...(part.pos ? { pos: part.pos } : {}),
     ...(part.shape ? { shape: part.shape } : {}),
+    ...(part.shape === 'strip' ? { count: pixelCount(part) } : {}),
   };
 }
 
@@ -216,7 +217,8 @@ led: + (anode) at c, − at c+1 (color red|yellow|green|blue|white). ldr: c, c+2
 pot (knob): 1 c, wiper c+1, 3 c+2. tmp36: + c, out c+1, − c+2. ir: S c, + c+1, − c+2.
 button: straddles the gap: 1a at (c, 6), 1b (c, 7), 2a (c+2, 6), 2b (c+2, 7); place it with "at": {"c": n, "r": 6}.
 resistor: "at" and "to" holes, "ohms" (220 for LEDs).
-servo, lcd and pixels (8 WS2812 color LEDs: a stick, or a ring with "shape": "ring") sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
+servo, lcd and pixels (WS2812 color LEDs: an 8-LED stick, a ring with "shape": "ring", or a strip with "shape": "strip" and "count": 1–300 LEDs, default 30) sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
+Color LEDs chain: wire one's DOUT pad to the next one's DIN; the next shows the LEDs after the first's. Blocks: pixels_setup gives the pin's total LED count (e.g. ring + 30-LED strip = 38).
 Pads: ${Object.entries(PADS).map(([k, v]) => `${k}: ${v!.join(' ')}`).join('; ')}.
 Wires: {"id", "a", "b", "color"} with ends "bb:<c>:<r>", "uno:<pin>" or "pad:<part id>:<pad>". "color" is optional (an RGB number, e.g. 16347926 for orange).
 Uno pins: ${Object.keys(UNO_PINS).join(' ')}.

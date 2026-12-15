@@ -1,6 +1,6 @@
 import * as Blockly from 'blockly/core';
 import { parseMelody } from '@/lib/melody';
-import { PIXEL_COUNT } from '@/sim/circuit';
+import { MAX_PIXELS, PIXEL_COUNT } from '@/sim/circuit';
 
 /** C++ operator precedence, lowest number binds tightest. */
 export const Order = {
@@ -209,12 +209,19 @@ g.forBlock['servo_write'] = (block: B) => {
 };
 
 // ── Color LEDs (WS2812 stick or ring) ──────────────────────────────────
-/** The stick on this block's pin, set up once. Returns its name. */
+/** How many color LEDs are on a pin: a "LEDs in all" block for it says, else 8 (one stick or ring). */
+export function pixelCountOn(workspace: Blockly.Workspace, pin: string) {
+  const setup = workspace.getBlocksByType('pixels_setup', false).find((b) => b.isEnabled() && b.getFieldValue('PIN') === pin);
+  const n = Math.round(Number(setup?.getFieldValue('COUNT') ?? PIXEL_COUNT));
+  return Math.max(1, Math.min(MAX_PIXELS, n || PIXEL_COUNT));
+}
+
+/** The color LEDs on this block's pin, set up once. Returns their name. */
 function usePixels(block: B) {
   const pin = block.getFieldValue('PIN');
   const name = `pixels_${pin}`;
   g.addInclude('Adafruit_NeoPixel.h');
-  g.addGlobal(name, `Adafruit_NeoPixel ${name}(${PIXEL_COUNT}, ${pin}, NEO_GRB + NEO_KHZ800);`);
+  g.addGlobal(name, `Adafruit_NeoPixel ${name}(${pixelCountOn(block.workspace, pin)}, ${pin}, NEO_GRB + NEO_KHZ800);`);
   g.addSetup(name, `${name}.begin();`);
   return name;
 }
@@ -226,6 +233,10 @@ g.forBlock['pixels_set'] = (block: B) => {
   const n = value(block, 'INDEX', Order.ADDITIVE, '1');
   const index = /^-?\d+$/.test(n) ? String(Number(n) - 1) : `${n} - 1`;
   return `${name}.setPixelColor(${index}, ${pixelColor(block)});\n${name}.show();\n`;
+};
+g.forBlock['pixels_setup'] = (block: B) => {
+  usePixels(block);
+  return '';
 };
 g.forBlock['pixels_fill'] = (block: B) => {
   const name = usePixels(block);

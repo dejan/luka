@@ -46,6 +46,7 @@ const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound' | 'pixels'; what: str
   ir_code_pressed: { part: 'ir', what: 'The IR remote' },
   ir_any: { part: 'ir', what: 'The IR remote' },
   ir_last_code: { part: 'ir', what: 'The IR remote' },
+  pixels_setup: { part: 'pixels', what: 'The color LEDs' },
   pixels_set: { part: 'pixels', what: 'The color LEDs' },
   pixels_fill: { part: 'pixels', what: 'The color LEDs' },
   pixels_clear: { part: 'pixels', what: 'The color LEDs' },
@@ -82,6 +83,7 @@ export class BlockRunner {
     const setup = tops.filter((b) => b.type === 'arduino_setup' && b.isEnabled());
     const loop = tops.filter((b) => b.type === 'arduino_loop' && b.isEnabled());
     this.checkSupported([...setup, ...loop]);
+    this.setUpPixels(workspace);
     await this.guard(async () => {
       for (const b of setup) await this.runStatements(b.getInputTargetBlock('DO'));
       if (loop.length === 0) return;
@@ -96,6 +98,7 @@ export class BlockRunner {
   async runClicked(block: Block): Promise<Value | undefined> {
     const root = block.getRootBlock();
     this.checkSupported([root]);
+    this.setUpPixels(block.workspace);
     if (root.outputConnection) {
       let result: Value | undefined;
       await this.guard(async () => {
@@ -116,6 +119,13 @@ export class BlockRunner {
       }
     });
     return undefined;
+  }
+
+  /** Like the uploaded program's declarations: how many color LEDs each pin has is known before anything runs. */
+  private setUpPixels(workspace: BlocklyTypes.Workspace) {
+    for (const b of workspace.getBlocksByType('pixels_setup', false)) {
+      if (b.isEnabled()) this.board.pixels?.setup(this.board.pinNumber(b.getFieldValue('PIN')), Number(b.getFieldValue('COUNT')));
+    }
   }
 
   private checkSupported(roots: Block[]) {
@@ -209,6 +219,9 @@ export class BlockRunner {
         return;
       case 'ir_setup':
         board.ir!.setup(pin());
+        return;
+      case 'pixels_setup':
+        board.pixels!.setup(pin(), Number(b.getFieldValue('COUNT')));
         return;
       case 'pixels_set': {
         // LEDs are numbered from 1 on the block, from 0 on the stick.

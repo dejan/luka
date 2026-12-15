@@ -4,8 +4,8 @@ import { knobServoWorkspace, serialChatWorkspace } from '@/blockly/examples';
 import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport } from './autowire';
 import { SimBoard } from './board';
-import { type Circuit, type CircuitPart, holeRef, legHoles } from './circuit';
-import { type Part, partsFromWorkspace, SENSOR_DEFAULTS, withPixelShapes } from './parts';
+import { type Circuit, type CircuitPart, holeRef, legHoles, padRef } from './circuit';
+import { type Part, partsFromWorkspace, SENSOR_DEFAULTS, withPixelChains } from './parts';
 import { padPositions } from './draw';
 
 function loadWorkspace(json: object) {
@@ -522,37 +522,106 @@ describe('LED stick', () => {
     const stick = find(circuit, 'pixels');
     expect(board.electrics().pixels.get(stick.id)).toBeNull();
     const texts = board.electrics().issues.map((i) => i.text);
-    expect(texts).toContain("The LED stick's DIN pad needs a wire to a pin.");
+    expect(texts).toContain("The LED stick's DIN pad needs a wire to a pin, or to the DOUT of the color LEDs before it.");
     expect(texts.some((t) => t.includes('5V to 5V'))).toBe(true);
   });
 });
 
 describe('LED ring', () => {
   test('building the circuit again keeps a ring a ring', () => {
-    const ringCircuit = autoCircuit([{ kind: 'pixels', pin: 6, shape: 'ring' }]);
+    const ringCircuit = autoCircuit([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]);
     const ring = find(ringCircuit, 'pixels');
     expect(ring.shape).toBe('ring');
-    const parts = withPixelShapes(partsFromWorkspace(exampleWorkspace('led-stick')), ringCircuit);
-    expect(parts).toEqual([{ kind: 'pixels', pin: 6, shape: 'ring' }]);
-    expect(withPixelShapes(parts, { parts: [], wires: [] })).toEqual(parts);
-    expect(withPixelShapes([{ kind: 'pixels', pin: 6 }], { parts: [], wires: [] })).toEqual([{ kind: 'pixels', pin: 6 }]);
+    const parts = withPixelChains(partsFromWorkspace(exampleWorkspace('led-stick')), ringCircuit);
+    expect(parts).toEqual([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]);
+    expect(withPixelChains(parts, { parts: [], wires: [] })).toEqual(parts);
+    expect(withPixelChains([{ kind: 'pixels', pin: 6 }], { parts: [], wires: [] })).toEqual([{ kind: 'pixels', pin: 6 }]);
   });
 
   test('lights up and is called a ring in the hints', async () => {
     const board = new SimBoard();
-    const circuit = autoCircuit([{ kind: 'pixels', pin: 6, shape: 'ring' }]);
+    const circuit = autoCircuit([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]);
     board.setCircuit(circuit);
     expect(board.electrics().issues).toEqual([]);
     board.pixels.fill(6, 0x00ff00);
     expect(board.electrics().pixels.get(find(circuit, 'pixels').id)).toEqual(Array(8).fill(0x00ff00));
     board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => !w.a.endsWith(':DIN')) });
-    expect(board.electrics().issues.map((i) => i.text)).toContain("The LED ring's DIN pad needs a wire to a pin.");
+    expect(board.electrics().issues.map((i) => i.text)).toContain("The LED ring's DIN pad needs a wire to a pin, or to the DOUT of the color LEDs before it.");
   });
 
-  test('its plug has three pads, apart from each other', () => {
-    const pads = Object.values(padPositions(find(autoCircuit([{ kind: 'pixels', pin: 6, shape: 'ring' }]), 'pixels')));
-    expect(pads).toHaveLength(3);
-    expect(new Set(pads.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)).size).toBe(3);
+  test('its plug has three pads and DOUT, apart from each other', () => {
+    const pads = Object.values(padPositions(find(autoCircuit([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]), 'pixels')));
+    expect(pads).toHaveLength(4);
+    expect(new Set(pads.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)).size).toBe(4);
+  });
+});
+
+describe('LED strip chained after a ring', () => {
+  const chained = () => autoCircuit([{ kind: 'pixels', pin: 6, count: 38, chain: [{ shape: 'ring' }, { shape: 'strip', count: 30 }] }]);
+  const ringAndStrip = (circuit: Circuit) => {
+    const both = circuit.parts.filter((p) => p.kind === 'pixels');
+    return { ring: both.find((p) => p.shape === 'ring')!, strip: both.find((p) => p.shape === 'strip')! };
+  };
+
+  test('the strip shows the LEDs after the ring', () => {
+    const board = new SimBoard();
+    const circuit = chained();
+    board.setCircuit(circuit);
+    expect(board.electrics().issues).toEqual([]);
+    const { ring, strip } = ringAndStrip(circuit);
+    expect(strip.count).toBe(30);
+    board.pixels.setup(6, 38);
+    board.pixels.set(6, 0, 0xff0000);
+    board.pixels.set(6, 7, 0x00ff00);
+    board.pixels.set(6, 8, 0x0000ff);
+    board.pixels.set(6, 37, 0xffffff);
+    const e = board.electrics();
+    expect(e.pixels.get(ring.id)![0]).toBe(0xff0000);
+    expect(e.pixels.get(ring.id)![7]).toBe(0x00ff00);
+    expect(e.pixels.get(strip.id)![0]).toBe(0x0000ff);
+    expect(e.pixels.get(strip.id)).toHaveLength(30);
+    expect(e.pixels.get(strip.id)![29]).toBe(0xffffff);
+    expect(e.wired.pixels).toEqual([6]);
+    expect(e.wired.chains).toEqual([{ pin: 6, ids: [ring.id, strip.id] }]);
+  });
+
+  test('a strip with nothing on its DIN says so', () => {
+    const board = new SimBoard();
+    const circuit = chained();
+    const { strip } = ringAndStrip(circuit);
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => w.a !== padRef(strip.id, 'DIN')) });
+    expect(board.electrics().issues.map((i) => i.text)).toContain(
+      "The LED strip's DIN pad needs a wire to a pin, or to the DOUT of the color LEDs before it.",
+    );
+  });
+
+  test('building the circuit again keeps the chain', () => {
+    const circuit = chained();
+    const found: Part[] = [{ kind: 'pixels', pin: 6, count: 38 }];
+    expect(withPixelChains(found, circuit)).toEqual([{ kind: 'pixels', pin: 6, count: 38, chain: [{ shape: 'ring' }, { shape: 'strip', count: 30 }] }]);
+  });
+
+  test('a ring alone gets a strip for the LEDs the program has more of', () => {
+    const circuit = autoCircuit([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]);
+    expect(withPixelChains([{ kind: 'pixels', pin: 6, count: 38 }], circuit)).toEqual([
+      { kind: 'pixels', pin: 6, count: 38, chain: [{ shape: 'ring' }, { shape: 'strip', count: 30 }] },
+    ]);
+    expect(withPixelChains([{ kind: 'pixels', pin: 6 }], circuit)).toEqual([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]);
+  });
+
+  test('a lone strip takes the count from the program', () => {
+    const circuit = autoCircuit([{ kind: 'pixels', pin: 6, count: 30 }]);
+    expect(find(circuit, 'pixels').shape).toBe('strip');
+    expect(withPixelChains([{ kind: 'pixels', pin: 6, count: 60 }], circuit)).toEqual([
+      { kind: 'pixels', pin: 6, count: 60, chain: [{ shape: 'strip', count: 60 }] },
+    ]);
+  });
+
+  test('the program reads its LED count from the setup block', () => {
+    const ws = new Blockly.Workspace();
+    const setup = { type: 'pixels_setup', fields: { PIN: '6', COUNT: 38 } };
+    Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{ type: 'arduino_setup', inputs: { DO: chainOf([setup, { type: 'pixels_clear', fields: { PIN: '6' } }]) } }] } }, ws);
+    expect(partsFromWorkspace(ws)).toEqual([{ kind: 'pixels', pin: 6, count: 38 }]);
   });
 });
 

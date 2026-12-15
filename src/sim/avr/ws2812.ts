@@ -17,8 +17,8 @@ const NOT_DATA = cycles(5);
 const LATCH = cycles(50);
 
 export class Ws2812 {
-  /** What each LED shows (0xRRGGBB, first LED first). */
-  colors: number[];
+  /** What each LED shows (0xRRGGBB, first LED first), as far as data has reached. */
+  colors: number[] = [];
   /** Goes up each time the colours change. */
   version = 0;
   private bits: number[] = [];
@@ -26,9 +26,8 @@ export class Ws2812 {
   private rise = -1;
   private fall = -Infinity;
 
-  constructor(readonly count: number) {
-    this.colors = Array(count).fill(0);
-  }
+  /** count: the most LEDs that can be chained on the line. */
+  constructor(readonly count: number) {}
 
   /** The data line changed, at this clock cycle. */
   edge(high: boolean, at: number) {
@@ -57,7 +56,8 @@ export class Ws2812 {
     // LEDs that got no data of their own keep their colour; a part-sent one is left alone too.
     const whole = Math.min(this.count, Math.floor(bits.length / 24));
     if (whole === 0) return;
-    let changed = false;
+    let changed = whole > this.colors.length;
+    while (this.colors.length < whole) this.colors.push(0);
     for (let i = 0; i < whole; i++) {
       let grb = 0;
       for (let b = 0; b < 24; b++) grb = (grb << 1) | bits[i * 24 + b];

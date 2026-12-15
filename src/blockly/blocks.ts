@@ -94,6 +94,7 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   tone_melody_each: { PIN: '8' },
   lcd_setup: { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' },
   ir_setup: { PIN: '11' },
+  pixels_setup: { PIN: '6' },
   pixels_set: { PIN: '6' },
   pixels_fill: { PIN: '6' },
   pixels_clear: { PIN: '6' },
@@ -271,6 +272,16 @@ const definitions = [
 
   // ── Color LEDs (WS2812 stick or ring) ─────────────────────────────────────────────────────
   {
+    type: 'pixels_setup',
+    message0: 'color LEDs on pin %1 : %2 LEDs in all',
+    args0: [pin(), { type: 'field_number', name: 'COUNT', value: 8, min: 1, max: 300, precision: 1 }],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip:
+      'Optional: how many color LEDs are chained on the pin, counting every stick, ring and strip. Without it, 8 (one stick or ring).',
+  },
+  {
     type: 'pixels_set',
     message0: 'color LEDs on pin %1 set LED %2 to %3',
     args0: [pin(), { type: 'input_value', name: 'INDEX', check: 'Number' }, { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] }],
@@ -278,7 +289,7 @@ const definitions = [
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'Lights one LED of an 8-LED stick or ring (WS2812, NeoPixel) in a color. The LEDs are numbered 1 to 8.',
+    tooltip: 'Lights one color LED (WS2812, NeoPixel) in a color. The LEDs are numbered from 1, along the chain if there are several sticks, rings or strips.',
   },
   {
     type: 'pixels_fill',
@@ -288,7 +299,7 @@ const definitions = [
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'Lights all 8 LEDs of the stick or ring in the same color.',
+    tooltip: 'Lights all the color LEDs on the pin in the same color.',
   },
   {
     type: 'pixels_clear',
@@ -297,7 +308,7 @@ const definitions = [
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'Turns all 8 LEDs of the stick or ring off.',
+    tooltip: 'Turns all the color LEDs on the pin off.',
   },
   {
     type: 'pixels_brightness',
@@ -307,7 +318,7 @@ const definitions = [
     previousStatement: null,
     nextStatement: null,
     colour: COLORS.pixels,
-    tooltip: 'How bright the stick or ring is, from 0 to 100 %. These LEDs are very bright: 20 % is plenty indoors.',
+    tooltip: 'How bright the color LEDs are, from 0 to 100 %. These LEDs are very bright: 20 % is plenty indoors.',
   },
   {
     type: 'pixels_color',

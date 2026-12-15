@@ -5,7 +5,7 @@
  */
 import type { SimPins } from './pins';
 import { DEFAULT_LCD_PINS } from '@/blockly/generator';
-import { analogPinOffset, type Circuit, emptyCircuit, PIXEL_COUNT } from './circuit';
+import { analogPinOffset, type Circuit, emptyCircuit, MAX_PIXELS, PIXEL_COUNT } from './circuit';
 import { type Electrics, evaluate } from './electrics';
 
 export type PinMode = 'unset' | 'output' | 'pwm' | 'servo' | 'input' | 'pullup' | 'analog';
@@ -314,6 +314,13 @@ export class SimBoard implements SimPins {
   }
 
   pixels = {
+    setup: (pin: number, count: number) => {
+      const d = this.pixelsOf(pin);
+      const n = Math.max(1, Math.min(MAX_PIXELS, Math.round(count)));
+      if (n === d.colors.length) return;
+      d.colors = Array.from({ length: n }, (_, i) => d.colors[i] ?? 0);
+      this.showPixels(pin);
+    },
     set: (pin: number, index: number, color: number) => {
       const d = this.pixelsOf(pin);
       if (index < 0 || index >= d.colors.length) return; // like the library, LEDs past the end are left alone
