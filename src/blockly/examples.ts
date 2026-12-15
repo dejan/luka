@@ -188,21 +188,6 @@ const jingleBells = program(
 
 export const examples: Example[] = [
   {
-    // What a first start opens: one LED, and a hello on the Serial tab.
-    id: 'hello-world',
-    name: 'Hello World',
-    description: 'Say hello on the Serial tab and blink one LED on pin 13.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program(
-          [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
-          [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
-        ),
-      },
-    },
-  },
-  {
     id: 'jingle-bells',
     name: 'Jingle Bells',
     description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
@@ -212,17 +197,6 @@ export const examples: Example[] = [
     },
     // Red and blue baubles, a yellow star, a green and a white garland.
     ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
-  },
-  {
-    id: 'blink',
-    name: 'Blink',
-    description: 'Make the LED on the board blink on and off.',
-    workspace: {
-      blocks: {
-        languageVersion: 0,
-        blocks: program([], [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)]),
-      },
-    },
   },
   {
     id: 'traffic',
@@ -406,8 +380,24 @@ export const examples: Example[] = [
   },
 ];
 
-/** The program on screen the first time the app starts. */
-export const firstProject = examples[0];
+/**
+ * The program on screen the first time the app starts: one LED, and a hello on the
+ * Serial tab. It isn't in the examples menu.
+ */
+export const firstProject: Example = {
+  id: 'hello-world',
+  name: 'Hello World',
+  description: 'Say hello on the Serial tab and blink one LED on pin 13.',
+  workspace: {
+    blocks: {
+      languageVersion: 0,
+      blocks: program(
+        [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
+        [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
+      ),
+    },
+  },
+};
 export const defaultWorkspace = firstProject.workspace;
 export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
 

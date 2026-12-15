@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Blockly, examples } from '@/blockly';
+import { Blockly, examples, firstProject } from '@/blockly';
 import { serialChatWorkspace } from '@/blockly/examples';
 import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport } from './autowire';
@@ -13,7 +13,8 @@ function loadWorkspace(json: object) {
   return ws;
 }
 
-const exampleWorkspace = (id: string) => loadWorkspace(examples.find((e) => e.id === id)!.workspace);
+/** An example's blocks, or the first-start project's ('hello-world'). */
+const exampleWorkspace = (id: string) => loadWorkspace([firstProject, ...examples].find((e) => e.id === id)!.workspace);
 
 /** A simulator with the example's circuit built by "Assemble it for me". */
 function wiredBoard(id: string) {
@@ -39,7 +40,7 @@ async function runFor(board: SimBoard, ws: Blockly.Workspace, ms: number, during
 describe('parts from blocks', () => {
   test('every example gets parts', () => {
     const kinds = (id: string) => partsFromWorkspace(exampleWorkspace(id)).map((p) => p.kind);
-    expect(kinds('blink')).toEqual(['led']);
+    expect(kinds('hello-world')).toEqual(['led']);
     expect(kinds('button')).toEqual(['led', 'button']);
     expect(kinds('servo-knob')).toEqual(['sensor', 'servo']);
     expect(kinds('lcd-counter')).toEqual(['lcd']);
@@ -75,14 +76,14 @@ describe('wire it for me', () => {
 });
 
 describe('simulating the wiring', () => {
-  test('blink lights the LED', async () => {
-    const { board, circuit } = wiredBoard('blink');
-    await runFor(board, exampleWorkspace('blink'), 50);
+  test('hello world lights the LED', async () => {
+    const { board, circuit } = wiredBoard('hello-world');
+    await runFor(board, exampleWorkspace('hello-world'), 50);
     expect(board.electrics().led.get(find(circuit, 'led').id)).toBe(1);
   });
 
   test('an LED turned the wrong way round stays dark and says why', async () => {
-    const { board, circuit } = wiredBoard('blink');
+    const { board, circuit } = wiredBoard('hello-world');
     const led = find(circuit, 'led');
     // move it one hole left: now − sits in the pin's row and + in an empty one... flip by swapping legs instead
     const flipped: Circuit = {
@@ -97,7 +98,7 @@ describe('simulating the wiring', () => {
   });
 
   test('without the resistor the LED still lights but warns', async () => {
-    const { board, circuit } = wiredBoard('blink');
+    const { board, circuit } = wiredBoard('hello-world');
     const led = find(circuit, 'led');
     const resistor = find(circuit, 'resistor');
     // replace the resistor with a plain wire

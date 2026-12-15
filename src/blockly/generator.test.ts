@@ -39,8 +39,8 @@ describe('arduino generator', () => {
     expect(code).toContain('delay(200);');
   });
 
-  test('blink', () => {
-    const code = sketchFor(examples.find((e) => e.id === 'blink')!.workspace);
+  test('hello world blinks pin 13', () => {
+    const code = sketchFor(firstProject.workspace);
     expect(code).toContain('pinMode(13, OUTPUT);');
     expect(code).toContain('digitalWrite(13, HIGH);');
     expect(code).toContain('delay(1000);');
