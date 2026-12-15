@@ -17,7 +17,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples, firstProject } from '@/blockly';
-import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
+import { BlocklyEditor, SIDEBAR_START_WIDTH, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodePanel } from '@/components/CodePanel';
 import { CppEditor } from '@/components/CppEditor';
 import { BoardInfo } from '@/components/BoardInfo';
@@ -226,9 +226,12 @@ export default function App() {
   // The app starts with the block list as narrow as it goes and the device panel as wide as the
   // ribbon and the block list together, so the two sides match and the canvas gets the rest.
   // The device panel follows the block list until the person drags the panel's own edge.
-  const [sidebarWidth, setSidebarWidth] = useState(0);
+  // It starts at the width the block list is given, before the block list has measured itself:
+  // the two are the same, so the panel has its width from the first frame and doesn't change
+  // as the app starts (on Linux that change came after the blocks were centred, and showed).
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_START_WIDTH);
   const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
-  const startPanelWidth = sidebarWidth ? RIBBON + sidebarWidth : PANEL_MIN;
+  const startPanelWidth = RIBBON + sidebarWidth;
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
   useEffect(() => {
     const resized = () => setWindowWidth(window.innerWidth);

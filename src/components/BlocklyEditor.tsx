@@ -26,7 +26,7 @@ const START_SCALE = 0.8;
  * The block list starts this wide (the device panel then starts as wide as it and the ribbon).
  * In the 1200 px window of a first start that leaves the canvas a little wider than either side.
  */
-const SIDEBAR_START_WIDTH = 300;
+export const SIDEBAR_START_WIDTH = 300;
 /** As far out as zooming goes: small enough to fit a big program on a small screen. */
 const MIN_SCALE = 0.1;
 
