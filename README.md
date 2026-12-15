@@ -39,7 +39,7 @@ nothing else to install.
   Button and LED, Jingle Bells, Knob turns servo, LCD counter, Remote control
   LED and more. Each opens with its circuit already built, so it runs straight
   away. The first start opens Hello World, the only project there at first:
-  one LED that blinks, and a hello on the Serial tab.
+  it says hello on the LCD screen and on the Serial tab.
 - **Let Claude help.** Claude Desktop or Claude Code can build programs and
   circuits in Luka while you watch.
 - **Light and dark.** Your projects save themselves, so there's nothing to lose.

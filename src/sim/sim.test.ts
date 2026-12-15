@@ -13,7 +13,50 @@ function loadWorkspace(json: object) {
   return ws;
 }
 
-const exampleWorkspace = (id: string) => loadWorkspace(examples.find((e) => e.id === id)!.workspace);
+/** Blink: the LED on pin 13 on and off every second. No longer an example, but a handy program to test with. */
+const blinkWorkspace = {
+  blocks: {
+    languageVersion: 0,
+    blocks: [
+      {
+        type: 'arduino_loop',
+        x: 0,
+        y: 0,
+        inputs: {
+          DO: {
+            block: {
+              type: 'led_set',
+              fields: { PIN: '13', STATE: 'HIGH' },
+              next: {
+                block: {
+                  type: 'time_wait',
+                  fields: { UNIT: 'S' },
+                  inputs: { AMOUNT: { shadow: { type: 'math_number', fields: { NUM: 1 } } } },
+                  next: {
+                    block: {
+                      type: 'led_set',
+                      fields: { PIN: '13', STATE: 'LOW' },
+                      next: {
+                        block: {
+                          type: 'time_wait',
+                          fields: { UNIT: 'S' },
+                          inputs: { AMOUNT: { shadow: { type: 'math_number', fields: { NUM: 1 } } } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ],
+  },
+};
+
+/** An example's blocks, or Blink ('blink'). */
+const exampleWorkspace = (id: string) => loadWorkspace(id === 'blink' ? blinkWorkspace : examples.find((e) => e.id === id)!.workspace);
 
 /** A simulator with the example's circuit built by "Assemble it for me". */
 function wiredBoard(id: string) {
@@ -39,7 +82,8 @@ async function runFor(board: SimBoard, ws: Blockly.Workspace, ms: number, during
 describe('parts from blocks', () => {
   test('every example gets parts', () => {
     const kinds = (id: string) => partsFromWorkspace(exampleWorkspace(id)).map((p) => p.kind);
-    expect(kinds('hello-world')).toEqual(['led']);
+    expect(kinds('blink')).toEqual(['led']);
+    expect(kinds('hello-world')).toEqual(['lcd']);
     expect(kinds('button')).toEqual(['led', 'button']);
     expect(kinds('servo-knob')).toEqual(['sensor', 'servo']);
     expect(kinds('lcd-counter')).toEqual(['lcd']);
@@ -75,14 +119,14 @@ describe('wire it for me', () => {
 });
 
 describe('simulating the wiring', () => {
-  test('hello world lights the LED', async () => {
-    const { board, circuit } = wiredBoard('hello-world');
-    await runFor(board, exampleWorkspace('hello-world'), 50);
+  test('blink lights the LED', async () => {
+    const { board, circuit } = wiredBoard('blink');
+    await runFor(board, exampleWorkspace('blink'), 50);
     expect(board.electrics().led.get(find(circuit, 'led').id)).toBe(1);
   });
 
   test('an LED turned the wrong way round stays dark and says why', async () => {
-    const { board, circuit } = wiredBoard('hello-world');
+    const { board, circuit } = wiredBoard('blink');
     const led = find(circuit, 'led');
     // move it one hole left: now − sits in the pin's row and + in an empty one... flip by swapping legs instead
     const flipped: Circuit = {
@@ -97,7 +141,7 @@ describe('simulating the wiring', () => {
   });
 
   test('without the resistor the LED still lights but warns', async () => {
-    const { board, circuit } = wiredBoard('hello-world');
+    const { board, circuit } = wiredBoard('blink');
     const led = find(circuit, 'led');
     const resistor = find(circuit, 'resistor');
     // replace the resistor with a plain wire
