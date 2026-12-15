@@ -13,8 +13,9 @@
     "windows": [
       {
         "title": "Luka",
-        "width": 1360,
-        "height": 860,
+        "width": 1200,
+        "height": 760,
+        "center": true,
         "minWidth": 640,
         "minHeight": 640,
         "visible": false,
