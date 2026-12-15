@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Blockly, arduinoGenerator, examples, firstProject } from './index';
-import { serialChatWorkspace } from './examples';
+import { knobServoWorkspace, serialChatWorkspace } from './examples';
 
 /** Blink: the LED on pin 13 on and off every second. No longer an example, but a handy program to test with. */
 const blinkWorkspace = {
@@ -93,7 +93,7 @@ describe('arduino generator', () => {
   });
 
   test('servo + map', () => {
-    const code = sketchFor(examples.find((e) => e.id === 'servo-knob')!.workspace);
+    const code = sketchFor(knobServoWorkspace);
     expect(code).toContain('#include <Servo.h>');
     expect(code).toContain('Servo servo_9;');
     expect(code).toContain('servo_9.attach(9);');
