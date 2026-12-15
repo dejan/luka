@@ -62,11 +62,12 @@ describe('arduino generator', () => {
     });
   }
 
-  test('hello world: the first start says hello on the LCD and the Serial tab', () => {
+  test('hello world: the first start blinks a hello on the LCD', () => {
     expect(firstProject.name).toBe('Hello World');
     const code = sketchFor(firstProject.workspace);
     expect(code).toContain('lcd.print("Hello, world!");');
-    expect(code).toContain('Serial.println("Hello, world!");');
+    expect(code).toContain('lcd.clear();');
+    expect(code).not.toContain('Serial');
   });
 
   test('jingle bells: the tune plays and the lights follow each note', () => {

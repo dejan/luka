@@ -38,9 +38,9 @@ nothing else to install.
 - **Ready-made examples.** Hello World, Traffic light, Fade an LED,
   Button and LED, Jingle Bells, LCD counter, Remote control LED and more.
   Each opens with its circuit already built, so it runs straight away. The
-  first start opens Hello World, the only project there at first: it says
-  hello on the LCD screen and on the Serial tab, on the virtual Arduino, so
-  it runs without any hardware.
+  first start opens Hello World, the only project there at first: a hello
+  that blinks on the LCD screen, on the virtual Arduino, so it runs without
+  any hardware.
 - **Let Claude help.** Claude Desktop or Claude Code can build programs and
   circuits in Luka while you watch.
 - **Light and dark.** Your projects save themselves, so there's nothing to lose.
