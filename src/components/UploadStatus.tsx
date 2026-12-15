@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
-/** A button beside the message that fixes what it says, e.g. Allow for a USB port the computer keeps from Luka. */
+/** A button beside the message that fixes what it says, e.g. Allow for a USB port the computer keeps from Luka. The first is the main one. */
 export type StatusAction = { label: string; run: () => void };
 
 export type Status =
@@ -12,8 +12,8 @@ export type Status =
   | { kind: 'busy'; message: string; step?: 'check' | 'upload' }
   | { kind: 'success'; message: string }
   /** Nothing went wrong, but the user has something to do (e.g. plug in the board). */
-  | { kind: 'notice'; message: string; action?: StatusAction }
-  | { kind: 'error'; message: string; action?: StatusAction };
+  | { kind: 'notice'; message: string; actions?: StatusAction[] }
+  | { kind: 'error'; message: string; actions?: StatusAction[] };
 
 type Props = {
   status: Status;
@@ -52,11 +52,12 @@ export function UploadStatus({ status, details, onDismiss }: Props) {
               {status.kind === 'notice' && <Usb className="size-4 text-muted-foreground" />}
             </div>
             <p className="flex-1 text-[13px] select-text">{status.message}</p>
-            {(status.kind === 'notice' || status.kind === 'error') && status.action && (
-              <Button variant="secondary" size="sm" onClick={status.action.run}>
-                {status.action.label}
-              </Button>
-            )}
+            {(status.kind === 'notice' || status.kind === 'error') &&
+              status.actions?.map((a, i) => (
+                <Button key={a.label} variant={i === 0 ? 'secondary' : 'ghost'} size="sm" className="shrink-0" onClick={a.run}>
+                  {a.label}
+                </Button>
+              ))}
             {canShow && (
               <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
                 {open ? 'Hide details' : 'Details'}
