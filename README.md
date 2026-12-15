@@ -12,7 +12,7 @@
 ![Luka playing Jingle Bells on the virtual Arduino, with the tune lighting up the LEDs and the LCD](docs/screenshots/readme/jingle-bells.png)
 
 Snap blocks together, watch them run on a virtual Arduino right next to them,
-then send them to a real board with one click. You don't need an account or even the internet.
+then send them to a real board with one click.
 
 ## Highlights
 
