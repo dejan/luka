@@ -122,5 +122,11 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
   return parts;
 }
 
+/** The parts with some LEDs in colours of their own, by pin (an example's baubles and star). */
+export function withLedColors(parts: Part[], colors?: Record<number, LedColor>): Part[] {
+  if (!colors) return parts;
+  return parts.map((p) => (p.kind === 'led' && colors[p.pin] ? { ...p, color: colors[p.pin] } : p));
+}
+
 /** A stable key, to tell when the parts really change. */
 export const partsKey = (parts: Part[]) => JSON.stringify(parts);
