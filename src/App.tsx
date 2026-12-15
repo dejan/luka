@@ -223,23 +223,19 @@ export default function App() {
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
   const [serialConnected, setSerialConnected] = useState(false);
-  // The app starts with the block list as narrow as it goes and the device panel as wide as the
-  // ribbon and the block list together, so the two sides match and the canvas gets the rest.
-  // The device panel follows the block list until the person drags the panel's own edge.
-  // It starts at the width the block list is given, before the block list has measured itself:
-  // the two are the same, so the panel has its width from the first frame and doesn't change
-  // as the app starts (on Linux that change came after the blocks were centred, and showed).
+  // The device panel starts as wide as the ribbon and the block list's starting width together,
+  // so the two sides match and the canvas gets the rest. From then on the two are independent:
+  // dragging the block list's edge doesn't move the panel's, and the panel's width is fixed from
+  // the first frame, so it doesn't change as the app starts.
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_START_WIDTH);
-  const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
-  const startPanelWidth = RIBBON + sidebarWidth;
+  const [panelWidth, setPanelWidth] = useState(RIBBON + SIDEBAR_START_WIDTH);
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
   useEffect(() => {
     const resized = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', resized);
     return () => window.removeEventListener('resize', resized);
   }, []);
-  /** The width asked for, which a narrow window can shrink on screen without forgetting it. */
-  const panelWidth = draggedPanelWidth ?? startPanelWidth;
+  /** On screen: a narrow window can shrink the panel without it forgetting the width asked for. */
   const shownPanelWidth = Math.max(Math.min(panelWidth, windowWidth - RIBBON - sidebarWidth - CANVAS_MIN), Math.min(PANEL_FLOOR, panelWidth));
   // The page stays blank until the block list has its width and the program sits in the middle
   // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
@@ -899,7 +895,7 @@ export default function App() {
     const startX = e.clientX;
     const startWidth = shownPanelWidth;
     const move = (ev: PointerEvent) =>
-      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), Math.min(PANEL_MIN, startPanelWidth)), window.innerWidth * 0.65));
+      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), PANEL_MIN), window.innerWidth * 0.65));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
