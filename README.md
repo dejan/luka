@@ -35,11 +35,11 @@ nothing else to install.
   runs your C++ for real, classes, timers and interrupts included.
 - **Play music.** The **play melody** block plays a whole tune from text like
   `E E E2 E E E2 E G C D E4`, and can flash lights along with every note.
-- **Ready-made examples.** Jingle Bells, Traffic light, Fade an LED,
-  Button and LED, Knob turns servo, LCD counter, Remote control LED and more.
-  Each opens with its circuit already built, so it runs straight away. The
-  first start opens Hello World: one LED that blinks, and a hello on the
-  Serial tab.
+- **Ready-made examples.** Hello World, Traffic light, Fade an LED,
+  Button and LED, Jingle Bells, Knob turns servo, LCD counter, Remote control
+  LED and more. Each opens with its circuit already built, so it runs straight
+  away. The first start opens Hello World, the only project there at first:
+  one LED that blinks, and a hello on the Serial tab.
 - **Let Claude help.** Claude Desktop or Claude Code can build programs and
   circuits in Luka while you watch.
 - **Light and dark.** Your projects save themselves, so there's nothing to lose.

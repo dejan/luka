@@ -39,6 +39,11 @@ describe('arduino generator', () => {
     expect(code).toContain('delay(200);');
   });
 
+  test('the examples menu: Hello World first, Jingle Bells fifth', () => {
+    expect(examples[0]).toBe(firstProject);
+    expect(examples[4].id).toBe('jingle-bells');
+  });
+
   test('hello world blinks pin 13', () => {
     const code = sketchFor(firstProject.workspace);
     expect(code).toContain('pinMode(13, OUTPUT);');

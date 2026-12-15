@@ -186,18 +186,34 @@ const jingleBells = program(
   ],
 );
 
-export const examples: Example[] = [
-  {
-    id: 'jingle-bells',
-    name: 'Jingle Bells',
-    description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
-    workspace: {
-      blocks: { languageVersion: 0, blocks: jingleBells },
-      variables: [{ name: 'jingles', id: 'var-jingles' }],
+/**
+ * The program on screen the first time the app starts: one LED, and a hello on the
+ * Serial tab. It is also the first example.
+ */
+export const firstProject: Example = {
+  id: 'hello-world',
+  name: 'Hello World',
+  description: 'Say hello on the Serial tab and blink one LED on pin 13.',
+  workspace: {
+    blocks: {
+      languageVersion: 0,
+      // Only a forever block: the smallest program there is.
+      blocks: [
+        {
+          type: 'arduino_loop',
+          x: 40,
+          y: 40,
+          inputs: {
+            DO: chain({ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }, led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1))!,
+          },
+        },
+      ],
     },
-    // Red and blue baubles, a yellow star, a green and a white garland.
-    ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
   },
+};
+
+export const examples: Example[] = [
+  firstProject,
   {
     id: 'traffic',
     name: 'Traffic light',
@@ -254,6 +270,17 @@ export const examples: Example[] = [
         ),
       },
     },
+  },
+  {
+    id: 'jingle-bells',
+    name: 'Jingle Bells',
+    description: 'A Christmas tree: the buzzer plays Jingle Bells while the lights dance to every note.',
+    workspace: {
+      blocks: { languageVersion: 0, blocks: jingleBells },
+      variables: [{ name: 'jingles', id: 'var-jingles' }],
+    },
+    // Red and blue baubles, a yellow star, a green and a white garland.
+    ledColors: { 6: 'red', 10: 'blue', 9: 'yellow', 7: 'green', 13: 'white' },
   },
   {
     id: 'servo-knob',
@@ -380,24 +407,6 @@ export const examples: Example[] = [
   },
 ];
 
-/**
- * The program on screen the first time the app starts: one LED, and a hello on the
- * Serial tab. It isn't in the examples menu.
- */
-export const firstProject: Example = {
-  id: 'hello-world',
-  name: 'Hello World',
-  description: 'Say hello on the Serial tab and blink one LED on pin 13.',
-  workspace: {
-    blocks: {
-      languageVersion: 0,
-      blocks: program(
-        [{ type: 'serial_print', inputs: { TEXT: t('Hello, world!') } }],
-        [led('13', 'HIGH'), wait(1), led('13', 'LOW'), wait(1)],
-      ),
-    },
-  },
-};
 export const defaultWorkspace = firstProject.workspace;
 export const emptyWorkspace = { blocks: { languageVersion: 0, blocks: program([], []) } };
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { Blockly, examples, firstProject } from '@/blockly';
+import { Blockly, examples } from '@/blockly';
 import { serialChatWorkspace } from '@/blockly/examples';
 import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport } from './autowire';
@@ -13,8 +13,7 @@ function loadWorkspace(json: object) {
   return ws;
 }
 
-/** An example's blocks, or the first-start project's ('hello-world'). */
-const exampleWorkspace = (id: string) => loadWorkspace([firstProject, ...examples].find((e) => e.id === id)!.workspace);
+const exampleWorkspace = (id: string) => loadWorkspace(examples.find((e) => e.id === id)!.workspace);
 
 /** A simulator with the example's circuit built by "Assemble it for me". */
 function wiredBoard(id: string) {
