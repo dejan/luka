@@ -130,12 +130,25 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
   },
 
   // ── Color LEDs ──────────────────────────────────────────────────────
+  pixels_setup: {
+    title: 'color LEDs on pin … : … LEDs in all',
+    about: 'Says how many color LEDs are on the pin, for a strip, or for a ring and a strip chained together. Without it, the pin has 8 LEDs: one stick or ring.',
+    how: [
+      'Put it in "when Arduino starts", before the other color LED blocks.',
+      'To chain them, wire the DOUT (data out, sometimes DO) pad of the first to the DIN pad of the next. Count every LED in the chain: an 8-LED ring and a 30-LED strip make 38.',
+      'The LEDs are numbered along the chain: 1 to 8 on the ring, then 9 to 38 on the strip.',
+      'A long strip needs more power than the Arduino gives. Up to about 30 LEDs is fine at low brightness; for more, use a separate 5V supply and join its GND to the Arduino\'s GND.',
+    ],
+    example: '"when Arduino starts": color LEDs on pin 6: 38 LEDs in all. "forever": "count with i from 1 to 38": set LED i to blue, wait 30 milliseconds. Blue runs round the ring and on along the strip.',
+    code: 'Adafruit_NeoPixel pixels_6(38, 6, NEO_GRB + NEO_KHZ800);',
+  },
   pixels_set: {
     title: 'color LEDs on pin … set LED … to …',
     about: 'Lights one LED of an 8-LED stick or ring (WS2812, also called NeoPixel) in a color. Each LED can be any color, and only one pin is needed for all eight.',
     how: [
       'Wire GND to GND, 5V to 5V, and DIN (data in, sometimes just IN) to the pin. Some boards say VCC or 4-7VDC instead of 5V. A ring with a 3-wire cable is usually black GND, red 5V and the third wire DIN, but check the label on the back.',
       'The LEDs are numbered 1 to 8: on a stick from the end with the DIN pad, on a ring around the circle. Numbers outside 1 to 8 do nothing.',
+      'For a strip, or a ring and a strip chained together, say how many LEDs there are with "color LEDs on pin … : … LEDs in all".',
       'An LED keeps its color until you change it. To turn one off, set it to the "off" color.',
       'Plug in a color block, or "color red green blue" to mix your own.',
     ],
@@ -144,7 +157,7 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
   },
   pixels_fill: {
     title: 'color LEDs on pin … set all to …',
-    about: 'Lights all eight LEDs of the stick or ring in the same color.',
+    about: 'Lights all the LEDs on the pin in the same color: the stick or ring, or the whole chain.',
     how: ['Use the "off" color, or "color LEDs all off", to turn them all off.'],
     example: 'In "forever": set all LEDs to red, wait 1 second, set all LEDs to blue, wait 1 second. A police light!',
     code: 'pixels_6.fill(0x0000FF);\npixels_6.show();',

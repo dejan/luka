@@ -4,7 +4,7 @@
  * full electrical simulation, just enough to behave like the kit and to
  * explain mistakes in words a kid understands.
  */
-import { type Circuit, type CircuitPart, holeRef, isDeskPart, legHoles, padRef, partName, parseHole, PIXEL_COUNT, SIGNAL_PADS } from './circuit';
+import { type Circuit, type CircuitPart, holeRef, isDeskPart, legHoles, padRef, partName, parseHole, pixelCount, SIGNAL_PADS } from './circuit';
 
 export type ChipState = {
   modes: string[];
@@ -35,8 +35,11 @@ export type Electrics = {
   pixels: Map<string, number[] | null>;
   /** The IR receiver is wired up and on the pin the program listens to. */
   irOk: boolean;
-  /** The pins the first LCD's pads, the first IR receiver's S leg and every LED stick's DIN are wired to, whatever the program says. */
-  wired: { lcd: Partial<LcdPinsWired> | null; ir: number | null; pixels: number[] };
+  /**
+   * The pins the first LCD's pads, the first IR receiver's S leg and every chain of color
+   * LEDs are wired to, whatever the program says, and the parts in each chain, in order.
+   */
+  wired: { lcd: Partial<LcdPinsWired> | null; ir: number | null; pixels: number[]; chains: { pin: number; ids: string[] }[] };
   issues: Issue[];
   readDigital(pin: number, pullup: boolean): boolean;
   readAnalog(pin: number): number;
@@ -249,18 +252,48 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     if (ok && driving !== undefined) servo.set(part.id, chip.servos.get(driving)!);
   }
 
-  const wired: Electrics['wired'] = { lcd: null, ir: null, pixels: [] };
+  const wired: Electrics['wired'] = { lcd: null, ir: null, pixels: [], chains: [] };
 
-  // ── LED sticks ──────────────────────────────────────────────────────
+  // ── Color LEDs (sticks, rings, strips) ──────────────────────────────
+  // Each one keeps the first LEDs' worth of data and passes the rest on from DOUT, so a part
+  // whose DIN is wired to another's DOUT shows the LEDs after that one's.
   const pixels = new Map<string, number[] | null>();
-  for (const part of circuit.parts.filter((p) => p.kind === 'pixels')) {
-    const ok = powered(part, '5V', 'GND', true);
+  const pixelParts = circuit.parts.filter((p) => p.kind === 'pixels');
+  /** Where each part's data comes from: a pin (first in a chain), or the part before it. */
+  const feed = new Map<string, { pin: number } | { after: CircuitPart }>();
+  for (const part of pixelParts) {
+    const din = padNet(part, 'DIN');
     // A small resistor in the data line is fine, and good practice.
-    const pins = pinsIn(reach(padNet(part, 'DIN')), 1);
-    if (pins.length) wired.pixels.push(pins[0]);
-    else issues.push({ partId: part.id, level: 'warn', text: `The ${name(part)}'s DIN pad needs a wire to a pin.` });
-    const sent = pins.length ? chip.pixels?.get(pins[0]) : undefined;
-    pixels.set(part.id, ok ? Array.from({ length: PIXEL_COUNT }, (_, i) => sent?.[i] ?? 0) : null);
+    const pins = pinsIn(reach(din), 1);
+    const before = pixelParts.find((p) => p !== part && padNet(p, 'DOUT') === din);
+    if (before) feed.set(part.id, { after: before });
+    else if (pins.length) feed.set(part.id, { pin: pins[0] });
+  }
+  /** The pin a part's data starts at, and how many LEDs come before it on the way. */
+  const placeOf = (part: CircuitPart, seen = new Set<string>()): { pin: number; offset: number } | null => {
+    const f = feed.get(part.id);
+    if (!f || seen.has(part.id)) return null;
+    if ('pin' in f) return { pin: f.pin, offset: 0 };
+    seen.add(part.id);
+    const prev = placeOf(f.after, seen);
+    return prev && { pin: prev.pin, offset: prev.offset + pixelCount(f.after) };
+  };
+  const order: { pin: number; offset: number; id: string }[] = [];
+  for (const part of pixelParts) {
+    const ok = powered(part, '5V', 'GND', true);
+    const place = placeOf(part);
+    if (place) {
+      if (place.offset === 0 && !wired.pixels.includes(place.pin)) wired.pixels.push(place.pin);
+      order.push({ ...place, id: part.id });
+    } else {
+      issues.push({ partId: part.id, level: 'warn', text: `The ${name(part)}'s DIN pad needs a wire to a pin, or to the DOUT of the color LEDs before it.` });
+    }
+    const sent = place ? chip.pixels?.get(place.pin) : undefined;
+    const from = place?.offset ?? 0;
+    pixels.set(part.id, ok ? Array.from({ length: pixelCount(part) }, (_, i) => sent?.[from + i] ?? 0) : null);
+  }
+  for (const pin of wired.pixels) {
+    wired.chains.push({ pin, ids: order.filter((o) => o.pin === pin).sort((a, b) => a.offset - b.offset).map((o) => o.id) });
   }
 
   // ── IR receiver ─────────────────────────────────────────────────────

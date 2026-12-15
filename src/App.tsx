@@ -74,7 +74,7 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
-import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors, withPixelShapes } from '@/sim/parts';
+import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors, withPixelChains } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
 import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
@@ -986,7 +986,7 @@ export default function App() {
     const ws = editor.current?.workspace();
     const now = projectNow.current;
     const found = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
-    const parts = withPixelShapes(withLedColors(found, ledColors), circuitNow.current);
+    const parts = withPixelChains(withLedColors(found, ledColors), circuitNow.current);
     const { circuit: c, leftOut } = autoCircuitReport(parts, simBoard.analogOffset);
     leftOutNow.current = leftOut;
     agentSetCircuit(c);

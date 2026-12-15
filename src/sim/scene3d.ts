@@ -31,6 +31,7 @@ import {
   padRef,
   parseHole,
   PITCH,
+  pixelBar,
   PIXEL_COUNT,
   POWER_Z,
   ROW_COUNT,
@@ -816,7 +817,6 @@ function buildLcd(part: CircuitPart): Built {
   return { group: g, pads, update: (s, t) => draw(s, Math.floor(t / 500) % 2 === 0) };
 }
 
-const PIXELS_W = 5.8;
 const RING_R = 1.6;
 const PIXELS_D = 1.0;
 /** The WS2812 stick: 8 colour LEDs on a black strip of board, lying on the desk. */
@@ -834,11 +834,11 @@ function buildPixels(part: CircuitPart): Built {
     new THREE.MeshBasicMaterial({
       transparent: true,
       map: canvasTexture(96, 192, (ctx) => {
-        ctx.fillStyle = ring ? '#5b6170' : '#e6e8ee';
+        ctx.fillStyle = ring || part.shape === 'strip' ? '#5b6170' : '#e6e8ee';
         ctx.font = 'bold 26px Nunito Variable, system-ui, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        names.forEach((n, i) => ctx.fillText(n, 6, 96 + (i - 1) * 61));
+        names.filter((n) => n !== 'DOUT').forEach((n, i) => ctx.fillText(n, 6, 96 + (i - 1) * 61));
       }),
     }),
   );
@@ -859,12 +859,16 @@ function buildPixels(part: CircuitPart): Built {
       // LED 1 at the far end, then round the way it looks clockwise from above in 2D
       leds.push(new THREE.Vector3(cx + Math.cos(a) * (RING_R - 0.42), 0, z - Math.sin(a) * (RING_R - 0.42)));
     }
+    // DOUT: a pad on the ring between LEDs 3 and 4, to chain more color LEDs after it
+    const outA = -Math.PI / 2 + (2.5 * 2 * Math.PI) / PIXEL_COUNT;
+    pads.DOUT = new THREE.Vector3(cx + Math.cos(outA) * (RING_R - 0.42), top + 0.02, z - Math.sin(outA) * (RING_R - 0.42));
+    g.add(padMesh(padRef(part.id, 'DOUT'), pads.DOUT));
     const plugX = x - 2.3;
     const plug = box(0.4, 0.22, 0.84, mat(0xf2f2ee, { roughness: 0.5 }));
     plug.position.set(plugX, 0.11, z);
     g.add(plug);
     const leadColor: Record<string, number> = { GND: 0x1b1b1b, DIN: 0x22c55e, '5V': 0xd62828 };
-    names.forEach((name, i) => {
+    names.filter((n) => n !== 'DOUT').forEach((name, i) => {
       const at = new THREE.Vector3(plugX, 0.26, z + (i - 1) * PITCH);
       pads[name] = at;
       g.add(padMesh(padRef(part.id, name), at, 0x333333));
@@ -878,22 +882,26 @@ function buildPixels(part: CircuitPart): Built {
     });
     legend.position.set(plugX - 0.45, 0.005, z);
   } else {
-    const pcb = box(PIXELS_W, 0.12, PIXELS_D, mat(0x1b1d22, { roughness: 0.5 }));
-    pcb.position.set(x, top - 0.06, z);
+    // a stick, or a strip of any length (see pixelBar in circuit.ts)
+    const bar = pixelBar(part);
+    const W = bar.w;
+    const strip = part.shape === 'strip';
+    const pcb = box(W, strip ? 0.06 : 0.12, PIXELS_D, mat(strip ? 0xf1f0ea : 0x1b1d22, { roughness: 0.5 }));
+    pcb.position.set(x, top - (strip ? 0.03 : 0.06), z);
     // little feet, so it sits a bit off the desk like a stick with its pins soldered on
-    for (const dx of [-PIXELS_W / 2 + 0.3, PIXELS_W / 2 - 0.3]) {
+    for (const dx of [-W / 2 + 0.3, W / 2 - 0.3]) {
       const foot = box(0.3, top - 0.12, PIXELS_D * 0.8, mat(0x111111));
       foot.position.set(x + dx, (top - 0.12) / 2, z);
       g.add(foot);
     }
     g.add(pcb);
     names.forEach((name, i) => {
-      const at = new THREE.Vector3(x - PIXELS_W / 2 + 0.25, top + 0.02, z + (i - 1) * 0.3);
+      const at = name === 'DOUT' ? new THREE.Vector3(x + W / 2 - 0.25, top + 0.02, z) : new THREE.Vector3(x - W / 2 + 0.25, top + 0.02, z + (i - 1) * 0.3);
       pads[name] = at;
       g.add(padMesh(padRef(part.id, name), at));
     });
-    legend.position.set(x - PIXELS_W / 2 + 0.6, top + 0.005, z);
-    for (let i = 0; i < PIXEL_COUNT; i++) leds.push(new THREE.Vector3(x - PIXELS_W / 2 + 1.05 + i * 0.62, 0, z));
+    legend.position.set(x - W / 2 + 0.6, top + 0.005, z);
+    for (let i = 0; i < bar.count; i++) leds.push(new THREE.Vector3(x + bar.x(i), 0, z));
   }
   g.add(legend);
 
@@ -924,7 +932,7 @@ function buildPixels(part: CircuitPart): Built {
       const colors = s.electrics.pixels.get(part.id) ?? null;
       let sum = 0;
       const mix = new THREE.Color(0, 0, 0);
-      for (let i = 0; i < PIXEL_COUNT; i++) {
+      for (let i = 0; i < leds.length; i++) {
         const c = colors?.[i] ?? 0;
         const r = (c >> 16) & 0xff;
         const gr = (c >> 8) & 0xff;

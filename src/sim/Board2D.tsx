@@ -34,7 +34,8 @@ export type Tool =
   | { kind: 'wire'; color: number }
   | { kind: 'resistor'; ohms: number };
 
-export type Board2DHandle = { fit: () => void; cancelPending: () => void };
+/** fit shows the whole circuit: the one given, when it has just been set and isn't drawn yet. */
+export type Board2DHandle = { fit: (next?: Circuit) => void; cancelPending: () => void };
 
 type Props = {
   board: SimBoard;
@@ -73,7 +74,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
 
   const ends = useMemo(() => allEnds(circuit), [circuit]);
 
-  const fit = useCallback(() => setView(viewBox(circuitBounds(circuit))), [circuit]);
+  const fit = useCallback((next?: Circuit) => setView(viewBox(circuitBounds(next ?? circuit))), [circuit]);
   const cancelPending = useCallback(() => {
     setPending(null);
     onPending(false);

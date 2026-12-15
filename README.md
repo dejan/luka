@@ -17,7 +17,7 @@ nothing else to install.
 
 ## Highlights
 
-- **Coding with blocks.** Lights, an 8-LED color stick (WS2812), buttons,
+- **Coding with blocks.** Lights, color LEDs (WS2812 sticks, rings and strips, chained on one pin), buttons,
   knobs, sensors, servos, an LCD screen, an IR remote and sound, each with its own colourful blocks. Peek at
   the real Arduino code the blocks make at any time.
 - **A virtual Arduino.** Try a program without any hardware. Build the circuit
@@ -249,6 +249,10 @@ bun install
 bun run setup:arduino   # downloads the Arduino tools, once (~200 MB)
 bun tauri dev           # runs the app
 ```
+
+When Luka starts needing a new Arduino library, `bun run dev` (and so
+`bun tauri dev`) installs it into the tools `setup:arduino` set up, so you
+don't have to run that again.
 
 `bun test` runs the tests and `bun tauri build` makes an installer for your
 computer (the `.deb` on Linux; `bun run build:appimage` makes the AppImage).

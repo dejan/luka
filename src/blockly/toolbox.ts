@@ -41,6 +41,7 @@ export const toolbox = {
         block('pixels_brightness', { VALUE: num(20) }),
         block('pixels_color'),
         block('pixels_rgb', { R: num(255), G: num(128), B: num(0) }),
+        block('pixels_setup'),
       ],
     },
     {

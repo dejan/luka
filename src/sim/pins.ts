@@ -27,6 +27,8 @@ export interface SimPins {
   };
   /** LED sticks (WS2812 "NeoPixels"), by the pin their DIN is on. Colours are 0xRRGGBB, LEDs counted from 0. */
   pixels?: {
+    /** How many LEDs are chained on the pin (8 until told otherwise), like the library's constructor. */
+    setup(pin: number, count: number): void;
     set(pin: number, index: number, color: number): void;
     fill(pin: number, color: number): void;
     /** 0–255, like the Adafruit library's setBrightness. */

@@ -5,7 +5,8 @@
 import type * as BlocklyTypes from 'blockly/core';
 import { DEFAULT_IR_PIN, DEFAULT_LCD_PINS } from '@/blockly/generator';
 import { MINI_REMOTE_BUTTONS, KIT_REMOTE_BUTTONS } from '@/blockly/blocks';
-import { analogPinOffset, type Circuit, type PixelShape } from './circuit';
+import { analogPinOffset, type Circuit, type CircuitPart, MAX_PIXELS, PIXEL_COUNT, pixelCount, type PixelShape } from './circuit';
+import { type ChipState, type Controls, evaluate } from './electrics';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue' | 'white';
 export type SensorKind = 'POT' | 'LIGHT' | 'TMP36';
@@ -19,7 +20,10 @@ export type Part =
   | { kind: 'buzzer'; pin: number }
   | { kind: 'lcd'; pins: LcdPins }
   | { kind: 'ir'; pin: number; remote: 'mini' | 'kit' }
-  | { kind: 'pixels'; pin: number; shape?: PixelShape };
+  | { kind: 'pixels'; pin: number; count?: number; chain?: PixelLink[] };
+
+/** One stick, ring or strip in a chain of color LEDs; strips say how many LEDs they have. */
+export type PixelLink = { shape?: PixelShape; count?: number };
 
 export type RemoteButton = { label: string; code: number };
 export const REMOTES: Record<'mini' | 'kit', RemoteButton[]> = {
@@ -45,6 +49,7 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
   const servos = new Set<number>();
   const buzzers = new Set<number>();
   const pixels = new Set<number>();
+  const pixelCounts = new Map<number, number>();
   let lcd: LcdPins | null = null;
   let usesLcd = false;
   let irPin: number | null = null;
@@ -87,6 +92,10 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
       case 'pixels_brightness':
         pixels.add(pinOf(b));
         break;
+      case 'pixels_setup':
+        pixels.add(pinOf(b));
+        pixelCounts.set(pinOf(b), Number(b.getFieldValue('COUNT')) || PIXEL_COUNT);
+        break;
       case 'lcd_setup':
         lcd = { RS: pinOf(b, 'RS'), EN: pinOf(b, 'EN'), D4: pinOf(b, 'D4'), D5: pinOf(b, 'D5'), D6: pinOf(b, 'D6'), D7: pinOf(b, 'D7') };
         break;
@@ -126,7 +135,10 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
     const d = DEFAULT_LCD_PINS;
     parts.push({ kind: 'lcd', pins: lcd ?? { RS: +d.RS, EN: +d.EN, D4: +d.D4, D5: +d.D5, D6: +d.D6, D7: +d.D7 } });
   }
-  for (const pin of [...pixels].sort((a, b) => a - b)) parts.push({ kind: 'pixels', pin });
+  for (const pin of [...pixels].sort((a, b) => a - b)) {
+    const count = pixelCounts.get(pin);
+    parts.push(count && count !== PIXEL_COUNT ? { kind: 'pixels', pin, count } : { kind: 'pixels', pin });
+  }
   if (usesIr || irPin !== null) parts.push({ kind: 'ir', pin: irPin ?? Number(DEFAULT_IR_PIN), remote });
   return parts;
 }
@@ -138,19 +150,61 @@ export function withLedColors(parts: Part[], colors?: Record<number, LedColor>):
 }
 
 /**
- * The program only says "color LEDs on pin 6", not whether they're on a stick or a ring.
- * Keep the shape of the ones already on the desk, in order, so building the circuit
- * again doesn't swap your ring for a stick.
+ * The program only says "color LEDs on pin 6", not whether they're a stick, a ring, a strip
+ * or a ring chained to a strip. Keep the ones already on the desk, so building the circuit
+ * again doesn't swap your ring for a stick: each pin gets the chain wired to it, and a pin
+ * with none gets the next color LEDs that aren't wired to anything yet.
  */
-export function withPixelShapes(parts: Part[], circuit: Circuit): Part[] {
-  const shapes = circuit.parts.filter((p) => p.kind === 'pixels').map((p) => p.shape);
-  let i = 0;
+export function withPixelChains(parts: Part[], circuit: Circuit): Part[] {
+  const onDesk = circuit.parts.filter((p) => p.kind === 'pixels');
+  if (!onDesk.length) return parts;
+  const { chains } = evaluate(circuit, IDLE_CHIP, NO_CONTROLS).wired;
+  const byId = new Map(onDesk.map((p) => [p.id, p]));
+  const chained = new Set(chains.flatMap((c) => c.ids));
+  const loose = onDesk.filter((p) => !chained.has(p.id));
   return parts.map((p) => {
     if (p.kind !== 'pixels') return p;
-    const shape = shapes[i++];
-    return shape === 'ring' ? { ...p, shape } : p;
+    const ids = chains.find((c) => c.pin === p.pin)?.ids ?? (loose.length ? [loose.shift()!.id] : null);
+    if (!ids) return p;
+    const chain = ids.map((id) => linkOf(byId.get(id)!));
+    if (p.count) fitChain(chain, p.count);
+    return { ...p, chain };
   });
 }
+
+/**
+ * Makes a chain as long as the program says: the strip at its end is cut to fit,
+ * or, if it ends in a stick or ring, a strip is added for the LEDs it is short of.
+ */
+function fitChain(chain: PixelLink[], count: number) {
+  const total = chain.reduce((sum, link) => sum + pixelCount(link), 0);
+  const last = chain[chain.length - 1];
+  if (last.shape === 'strip') {
+    const fits = count - (total - pixelCount(last));
+    if (fits >= 1) chain[chain.length - 1] = { shape: 'strip', count: Math.min(fits, MAX_PIXELS) };
+  } else if (count > total) chain.push({ shape: 'strip', count: Math.min(count - total, MAX_PIXELS) });
+}
+
+const linkOf = (p: CircuitPart): PixelLink =>
+  p.shape === 'strip' ? { shape: 'strip', count: pixelCount(p) } : p.shape ? { shape: p.shape } : {};
+
+/** The links of a part's chain: what's on the desk, or else a stick for 8 LEDs and a strip for any other count. */
+export function pixelChain(p: Extract<Part, { kind: 'pixels' }>): PixelLink[] {
+  if (p.chain?.length) return p.chain;
+  return p.count && p.count !== PIXEL_COUNT ? [{ shape: 'strip', count: p.count }] : [{}];
+}
+
+/** A chip that does nothing, with as many pins as a Mega, to see what is wired where. */
+const IDLE_CHIP: ChipState = {
+  modes: Array(70).fill('unset'),
+  levels: Array(70).fill(0),
+  servos: new Map<number, number>(),
+  tone: null,
+  irPin: -1,
+  lcdPins: { RS: -1, EN: -1, D4: -1, D5: -1, D6: -1, D7: -1 },
+  analogOffset: 14,
+};
+const NO_CONTROLS: Controls = { pressed: new Set<string>(), values: new Map<string, number>() };
 
 /** A stable key, to tell when the parts really change. */
 export const partsKey = (parts: Part[]) => JSON.stringify(parts);

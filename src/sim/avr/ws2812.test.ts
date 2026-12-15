@@ -104,11 +104,11 @@ describe('WS2812 LED stick', () => {
     chip.idle(t + 100);
     expect(chip.version).toBe(0); // still sending, as far as it knows
     chip.idle(t + 900);
-    expect(chip.colors).toEqual([0xff0000, 0]);
+    expect(chip.colors).toEqual([0xff0000]);
     // A pin blinking an LED: highs far too long to be data.
     chip.edge(true, 100_000);
     chip.edge(false, 8_100_000);
     chip.idle(16_000_000);
-    expect(chip.colors).toEqual([0xff0000, 0]);
+    expect(chip.colors).toEqual([0xff0000]);
   });
 });
