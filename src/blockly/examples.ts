@@ -193,7 +193,7 @@ const jingleBells = program(
 export const firstProject: Example = {
   id: 'hello-world',
   name: 'Hello World',
-  description: 'Say hello on the LCD screen and on the Serial tab.',
+  description: 'Blink a hello on the LCD screen.',
   workspace: {
     blocks: {
       languageVersion: 0,
@@ -204,11 +204,13 @@ export const firstProject: Example = {
           x: 40,
           y: 40,
           inputs: {
+            // The greeting blinks: on for a second, off for half a second.
             DO: chain(
               { type: 'lcd_set_cursor', inputs: { COL: n(0), ROW: n(0) } },
               { type: 'lcd_print', inputs: { TEXT: t('Hello, world!') } },
-              { type: 'serial_print', inputs: { TEXT: t('Hello, world!') } },
               wait(1),
+              { type: 'lcd_clear' },
+              wait(0.5),
             )!,
           },
         },
