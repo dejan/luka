@@ -1506,7 +1506,7 @@ export class SimScene {
       for (const u of this.updates) u(s, t);
       const l = this.boardLeds;
       const set = (m: THREE.Mesh, on: number) => ((m.material as THREE.MeshStandardMaterial).emissiveIntensity = on * 2.5);
-      set(l.ON, 1);
+      set(l.ON, s.power ? 1 : 0);
       // the L LED is wired to pin 13 on the board itself
       set(l.L, s.modes[13] === 'output' || s.modes[13] === 'pwm' ? (s.levels[13] ?? 0) / 255 : 0);
     }

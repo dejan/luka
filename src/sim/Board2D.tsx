@@ -310,7 +310,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
       <GlowDefs />
       {/* circuit coordinates, turned upright */}
       <g ref={world} transform={VIEW_TURN}>
-        <Uno led13={(snap.levels[13] ?? 0) / 255} power />
+        <Uno led13={(snap.levels[13] ?? 0) / 255} power={snap.power} />
         <Breadboard />
 
         {order.map((p) => (

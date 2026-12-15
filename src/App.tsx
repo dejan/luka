@@ -202,6 +202,8 @@ export default function App() {
   /** The virtual Arduino's power switch. While it's on, the board runs the blocks as they are, live. */
   const [power, setPower] = useState(() => localStorage.getItem(SIM_POWER_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
+  // The board's green ON light follows the switch.
+  useEffect(() => simBoard.setPower(power), [simBoard, power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
   const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || deviceSplitFor(window.innerHeight));
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
