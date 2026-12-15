@@ -50,8 +50,10 @@ import {
   isDesktop,
   listPorts,
   measureSketch,
+  grantPortAccess,
   openUrl,
   type Port,
+  portAccess,
   serialClose,
   serialOpen,
   serialWrite,
@@ -60,6 +62,7 @@ import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
+import { accessMessage, grantFailedMessage, grantedMessage, joinCommand } from '@/lib/portAccess';
 import { type Diagnostic, firstError, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
@@ -297,6 +300,36 @@ export default function App() {
     } finally {
       setScanning(false);
     }
+  }, []);
+
+  /**
+   * Linux opens USB ports only to one group (dialout, or uucp on Arch). When this port is
+   * kept from Luka, says so with a button that asks for the password and joins the group,
+   * and returns what it said; null when the port can be opened. `quiet`: only if nothing
+   * else is being said, for a board that was just plugged in.
+   */
+  const portProblem = useCallback(async (address: string, quiet = false): Promise<string | null> => {
+    const access = await portAccess(address);
+    if (access.ok) return null;
+    const group = access.group ?? 'dialout';
+    const allow = async () => {
+      try {
+        await grantPortAccess(group);
+        setStatus({ kind: 'notice', message: grantedMessage });
+      } catch (e) {
+        setStatus({ kind: 'error', message: grantFailedMessage(String(e)), command: joinCommand(group) });
+      }
+    };
+    const message = accessMessage(access);
+    const next: Status = {
+      kind: quiet ? 'notice' : 'error',
+      message,
+      // The other way, for someone who'd rather not give Luka their password: the same thing by hand.
+      command: access.needsRestart ? undefined : joinCommand(group),
+      actions: access.needsRestart ? undefined : [{ label: 'Allow…', run: () => void allow() }],
+    };
+    setStatus((st) => (quiet && st.kind !== 'idle' ? st : next));
+    return message;
   }, []);
 
   useEffect(() => {
@@ -747,6 +780,11 @@ export default function App() {
     // Look again right before uploading, in case the board was just plugged in.
     const target = await refreshPorts();
     if (!target) setStatus({ kind: 'busy', message: 'Checking your program…' });
+    const denied = target ? await portProblem(target) : null;
+    if (denied) {
+      busyRef.current = false;
+      return { ok: false, message: denied, log: [] };
+    }
     const reopenSerial = !!target && serialConnected;
     if (reopenSerial) {
       await serialClose();
@@ -896,6 +934,11 @@ export default function App() {
   }
 
   const selectedPort = ports.find((p) => p.address === port);
+  // A board that was just plugged in or chosen, on a computer that keeps its port from Luka:
+  // said before Upload is pressed, so the first try isn't a failure.
+  useEffect(() => {
+    if (port && !virtual) void portProblem(port, true);
+  }, [port, virtual, portProblem]);
   /** A clone whose board isn't known yet (no upload to it has worked): it is plainly "Arduino" until one does. */
   const boardUnsure = boardAuto && !!selectedPort && !boardKnown(selectedPort, remembered);
   const shownBoardName = boardUnsure ? 'Arduino' : boardName;
@@ -942,6 +985,8 @@ export default function App() {
   };
   const listenToBoard = async () => {
     if (virtualNow.current || serialNow.current || !portRef.current) return;
+    const denied = await portProblem(portRef.current);
+    if (denied) throw new Error(denied);
     await serialOpen(portRef.current, 9600);
     serialNow.current = true;
     setSerialConnected(true);
@@ -1427,6 +1472,7 @@ export default function App() {
               connected={serialConnected}
               setConnected={setSerialConnected}
               virtual={virtual}
+              portUsable={async (p) => !(await portProblem(p))}
             />
           </div>
         </div>

@@ -1,0 +1,31 @@
+/**
+ * What to tell someone whose computer keeps Luka from the board's USB port, and what to
+ * do about it. Only Linux does that (src-tauri/src/port_access.rs).
+ */
+import type { PortAccess } from './backend';
+
+/** The command that does by hand what the Allow button does. */
+export const joinCommand = (group: string) => `sudo usermod -aG ${group} $USER`;
+
+const RESTART = 'Restart your computer (or log out and back in), then try again.';
+
+/** Why the port can't be opened, for a port that can't: what Linux asks for, and what Allow does to get it. */
+export function accessMessage(access: PortAccess): string {
+  const group = access.group ?? 'dialout';
+  if (access.needsRestart)
+    return `Your account is in the "${group}" group now, which Linux asks for to use USB ports, but it only counts after a restart. ${RESTART}`;
+  return (
+    `Linux lets only accounts in the "${group}" group use USB ports, and yours isn't in it yet. ` +
+    'Allow adds it: your computer asks for your password because changing groups needs an administrator. ' +
+    'Or run this in a terminal yourself, then restart:'
+  );
+}
+
+/** After the Allow button worked. */
+export const grantedMessage = `Done. ${RESTART}`;
+
+/** After the Allow button didn't work: the same thing, by hand (the command is shown below it). */
+export function grantFailedMessage(reason: string): string {
+  const said = reason.trim().replace(/\.?$/, '.');
+  return `${said} You can run this in a terminal instead, then restart:`;
+}
