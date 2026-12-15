@@ -49,3 +49,53 @@ export function claudeDesktopConfig(command: string): string {
 
 /** The command that connects Claude Code. */
 export const claudeCodeCommand = (url: string) => `claude mcp add --transport http luka ${url}`;
+
+/** One AI app and how to connect it: a command to run once, or lines for its config file. */
+export type McpClient = {
+  id: string;
+  name: string;
+  /** Where to put the text, in a sentence. */
+  how: string;
+  text: string;
+};
+
+/**
+ * How to connect each AI app we know, given where the app listens and its own program.
+ * Most talk to the address directly; Claude Desktop starts the app with `--mcp` instead.
+ */
+export function mcpClients(url: string, command: string): McpClient[] {
+  return [
+    { id: 'claude-code', name: 'Claude Code', how: 'Run this once in a terminal.', text: claudeCodeCommand(url) },
+    {
+      id: 'claude-desktop',
+      name: 'Claude Desktop',
+      how: 'In Claude, open Settings, Developer, Edit Config, add this to claude_desktop_config.json, then restart Claude.',
+      text: claudeDesktopConfig(command),
+    },
+    {
+      id: 'codex',
+      name: 'Codex',
+      how: 'Run this once in a terminal. The Codex app and IDE extension share the setting, in ~/.codex/config.toml.',
+      text: `codex mcp add luka --url ${url}`,
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      how: 'Add this to ~/.cursor/mcp.json in your home folder (make the file if it is not there), then restart Cursor.',
+      text: JSON.stringify({ mcpServers: { luka: { url } } }, null, 2),
+    },
+    {
+      id: 'vscode',
+      name: 'VS Code (Copilot)',
+      how: 'In VS Code, run MCP: Open User Configuration from the Command Palette and add this to mcp.json.',
+      text: JSON.stringify({ servers: { luka: { type: 'http', url } } }, null, 2),
+    },
+    { id: 'gemini', name: 'Gemini CLI', how: 'Run this once in a terminal.', text: `gemini mcp add --transport http luka ${url}` },
+    {
+      id: 'other',
+      name: 'Another MCP app',
+      how: 'Give it this address as a Streamable HTTP server. For an app that can only start programs, have it run the app with --mcp, as Claude Desktop does.',
+      text: url,
+    },
+  ];
+}

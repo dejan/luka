@@ -35,9 +35,9 @@ nothing else to install.
   your blocks and circuit into a C++ sketch to keep going by hand. The editor
   completes Arduino functions and underlines mistakes, and the virtual Arduino
   runs your C++ for real, classes, timers and interrupts included.
-- **Let Claude help.** Luka has a built-in MCP server, so Claude Desktop,
-  Claude Code or any other MCP client can build programs and circuits in Luka
-  while you watch. See [Use it with Claude](#use-it-with-claude).
+- **Let Claude help.** Luka has a built-in MCP server, so Claude, Codex,
+  Cursor, VS Code, Gemini CLI or any other MCP client can build programs and
+  circuits in Luka while you watch. See [Use it with an AI app](#use-it-with-an-ai-app).
 
 ![Help for the play melody block, in dark mode](docs/screenshots/readme/block-help-dark.png)
 
@@ -70,13 +70,13 @@ nothing else to install.
 
 If Luka can't tell which board you have, pick it in **Settings → Board**.
 
-## Use it with Claude
+## Use it with an AI app
 
 Luka has a built-in [MCP](https://modelcontextprotocol.io) server that lets an AI
 assistant like Claude work the app for you: write the blocks,
 open examples, build the circuit, upload, and check what the board is doing.
 Everything it does shows up on screen. Turn it on or off in
-**Settings → AI agents**, where you'll also find the lines to copy.
+**Settings → AI agents**, where you can pick your AI app and copy the lines for it.
 
 **Claude Code:**
 
@@ -99,6 +99,50 @@ Settings in Luka shows the right one for your computer.
   }
 }
 ```
+
+**Codex:** run this once. The Codex app and IDE extension share the setting,
+which lives in `~/.codex/config.toml`.
+
+```bash
+codex mcp add luka --url http://127.0.0.1:7457/mcp
+```
+
+**Cursor:** add this to `~/.cursor/mcp.json` in your home folder (make the
+file if it isn't there), then restart Cursor.
+
+```json
+{
+  "mcpServers": {
+    "luka": {
+      "url": "http://127.0.0.1:7457/mcp"
+    }
+  }
+}
+```
+
+**VS Code (GitHub Copilot):** run **MCP: Open User Configuration** from the
+Command Palette and add this to `mcp.json`.
+
+```json
+{
+  "servers": {
+    "luka": {
+      "type": "http",
+      "url": "http://127.0.0.1:7457/mcp"
+    }
+  }
+}
+```
+
+**Gemini CLI:**
+
+```bash
+gemini mcp add --transport http luka http://127.0.0.1:7457/mcp
+```
+
+**Anything else:** give it `http://127.0.0.1:7457/mcp` as a Streamable HTTP
+server. If it can only start programs, have it run Luka with `--mcp`, the way
+Claude Desktop does above.
 
 Only programs on your own computer can connect.
 

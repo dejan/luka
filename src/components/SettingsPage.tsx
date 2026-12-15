@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { arduinoVersion, BOARDS, isDesktop } from '@/lib/backend';
-import { type AppSettings, claudeCodeCommand, claudeDesktopConfig, getSettings, pickFolder, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
+import { type AppSettings, getSettings, mcpClients, pickFolder, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -168,16 +168,7 @@ export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
                   />
                 </Row>
                 {settings && <McpStatus settings={settings} />}
-                {settings?.mcpEnabled && settings.mcpListening && (
-                  <Snippet name="Connect Claude Code" about="Run this once in a terminal." text={claudeCodeCommand(settings.mcpUrl)} />
-                )}
-                {settings?.mcpEnabled && settings.mcpListening && (
-                  <Snippet
-                    name="Connect Claude Desktop"
-                    about="In Claude, open Settings, Developer, Edit Config, add this to claude_desktop_config.json, then restart Claude."
-                    text={claudeDesktopConfig(settings.mcpCommand)}
-                  />
-                )}
+                {settings?.mcpEnabled && settings.mcpListening && <ConnectApp settings={settings} />}
               </div>
             ))}
 
@@ -222,6 +213,32 @@ function Switch({ label, checked, disabled, onChange }: { label: string; checked
     >
       <span className={cn('absolute top-0.5 left-0.5 size-4 rounded-full bg-background shadow-sm transition-transform', checked && 'translate-x-4')} />
     </button>
+  );
+}
+
+/** Picks an AI app and shows how to connect it: a command to run or lines for its config file. */
+function ConnectApp({ settings }: { settings: AppSettings }) {
+  const clients = mcpClients(settings.mcpUrl, settings.mcpCommand);
+  const [id, setId] = useState(clients[0].id);
+  const client = clients.find((c) => c.id === id) ?? clients[0];
+  return (
+    <>
+      <Row name="Connect an AI app" about="Pick the one you use to see how to connect it.">
+        <Select value={client.id} onValueChange={setId}>
+          <SelectTrigger aria-label="AI app" className="shrink-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {clients.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Row>
+      <Snippet name={`Connect ${client.name}`} about={client.how} text={client.text} />
+    </>
   );
 }
 
