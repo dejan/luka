@@ -27,9 +27,7 @@ nothing else to install.
   remote from the **Controls** tab.
 - **One Upload button.** Plug in your board and Luka finds it: Uno, Mega,
   Leonardo, Nano and the common clones. Press Upload and you're done.
-- **Examples and help for every block.** Start from a ready-made project:
-  Hello World, Traffic light, Fade an LED, Button and LED, Jingle Bells, LCD
-  counter, Remote control LED and Find my remote's codes. Each opens with its
+- **Examples and help for every block.** Each example opens with its
   circuit already built, so it runs straight away. Right-click any block and
   pick **Help** to see what it does, how to use it, an example, and the
   Arduino code it turns into.
