@@ -13,7 +13,7 @@
     "tauri": "tauri",
     "setup:arduino": "bun scripts/setup-arduino.ts",
     "build:appimage": "bun scripts/build-appimage.ts",
-    "reset": "rm -rf ~/Library/Application\\ Support/io.github.dejan.luka ~/Library/Caches/io.github.dejan.luka ~/Library/WebKit/io.github.dejan.luka"
+    "reset": "sh scripts/reset.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
