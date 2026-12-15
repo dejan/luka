@@ -1,4 +1,4 @@
-import { CheckCircle2, Usb, X, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Usb, X, XCircle } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,9 @@ export type Status =
   | { kind: 'busy'; message: string; step?: 'check' | 'upload' }
   | { kind: 'success'; message: string }
   /** Nothing went wrong, but the user has something to do (e.g. plug in the board). */
-  | { kind: 'notice'; message: string; actions?: StatusAction[] }
-  | { kind: 'error'; message: string; actions?: StatusAction[] };
+  /** `command`: a terminal command to show under the message, with a button that copies it. */
+  | { kind: 'notice'; message: string; actions?: StatusAction[]; command?: string }
+  | { kind: 'error'; message: string; actions?: StatusAction[]; command?: string };
 
 type Props = {
   status: Status;
@@ -67,6 +68,7 @@ export function UploadStatus({ status, details, onDismiss }: Props) {
               <X />
             </Button>
           </div>
+          {(status.kind === 'notice' || status.kind === 'error') && status.command && <CommandBox command={status.command} />}
           {canShow && open && (
             <pre
               ref={scroller}
@@ -78,5 +80,24 @@ export function UploadStatus({ status, details, onDismiss }: Props) {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** A terminal command in a box of its own, with a button at its right that copies it. */
+function CommandBox({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [command]);
+  async function copy() {
+    await navigator.clipboard.writeText(command);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+  return (
+    <div className="mx-3.5 mb-2.5 ml-10 flex items-center gap-1 rounded-md border bg-muted/60 py-0.5 pr-0.5 pl-2.5">
+      <code className="flex-1 overflow-x-auto font-mono text-[12px] whitespace-nowrap select-text">{command}</code>
+      <Button variant="ghost" size="icon" className="size-7 shrink-0" onClick={copy} aria-label={copied ? 'Copied' : 'Copy command'} title={copied ? 'Copied' : 'Copy'}>
+        {copied ? <Check className="text-success" /> : <Copy />}
+      </Button>
+    </div>
   );
 }

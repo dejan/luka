@@ -62,7 +62,7 @@ import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
-import { accessMessage, copiedMessage, grantFailedMessage, grantedMessage, joinCommand } from '@/lib/portAccess';
+import { accessMessage, grantFailedMessage, grantedMessage, joinCommand } from '@/lib/portAccess';
 import { type Diagnostic, firstError, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
@@ -317,24 +317,16 @@ export default function App() {
         await grantPortAccess(group);
         setStatus({ kind: 'notice', message: grantedMessage });
       } catch (e) {
-        setStatus({ kind: 'error', message: grantFailedMessage(String(e), group) });
+        setStatus({ kind: 'error', message: grantFailedMessage(String(e)), command: joinCommand(group) });
       }
-    };
-    // The other way: the same command, run by hand, for someone who'd rather not give Luka their password.
-    const copy = async () => {
-      await navigator.clipboard.writeText(joinCommand(group)).catch(() => {});
-      setStatus({ kind: 'notice', message: copiedMessage(group) });
     };
     const message = accessMessage(access);
     const next: Status = {
       kind: quiet ? 'notice' : 'error',
       message,
-      actions: access.needsRestart
-        ? undefined
-        : [
-            { label: 'Allow…', run: () => void allow() },
-            { label: 'Copy command', run: () => void copy() },
-          ],
+      // The other way, for someone who'd rather not give Luka their password: the same thing by hand.
+      command: access.needsRestart ? undefined : joinCommand(group),
+      actions: access.needsRestart ? undefined : [{ label: 'Allow…', run: () => void allow() }],
     };
     setStatus((st) => (quiet && st.kind !== 'idle' ? st : next));
     return message;

@@ -17,20 +17,15 @@ export function accessMessage(access: PortAccess): string {
   return (
     `Linux lets only accounts in the "${group}" group use USB ports, and yours isn't in it yet. ` +
     'Allow adds it: your computer asks for your password because changing groups needs an administrator. ' +
-    'Or copy the command and run it in a terminal yourself.'
+    'Or run this in a terminal yourself, then restart:'
   );
-}
-
-/** After the command was copied, to run by hand. */
-export function copiedMessage(group: string): string {
-  return `Copied. In a terminal, paste and run it: ${joinCommand(group)}. Then restart your computer (or log out and back in).`;
 }
 
 /** After the Allow button worked. */
 export const grantedMessage = `Done. ${RESTART}`;
 
-/** After the Allow button didn't work: the same thing, by hand. */
-export function grantFailedMessage(reason: string, group: string): string {
+/** After the Allow button didn't work: the same thing, by hand (the command is shown below it). */
+export function grantFailedMessage(reason: string): string {
   const said = reason.trim().replace(/\.?$/, '.');
-  return `${said} In a terminal, run: ${joinCommand(group)}  Then restart your computer.`;
+  return `${said} You can run this in a terminal instead, then restart:`;
 }
