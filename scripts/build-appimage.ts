@@ -17,6 +17,7 @@ import { $ } from 'bun';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fixAppImageIcons } from './appimage-icons';
 
 const APPIMAGETOOL = 'https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage';
 
@@ -56,6 +57,10 @@ try {
   const resources = path.join(appDir, 'usr', 'lib', productName);
   mkdirSync(resources, { recursive: true });
   cpSync(arduinoData, path.join(resources, 'arduino-data'), { recursive: true, verbatimSymlinks: true });
+
+  // Tauri files the larger icons where desktops don't find them.
+  const icons = fixAppImageIcons(appDir);
+  console.log(`▸ Icons: ${icons.sizes.map((s) => `${s} px`).join(', ')}; main ${icons.main}`);
 
   // Unpacking leaves folders readable only by their owner; everyone who runs the app needs them.
   await $`chmod -R a+rX ${appDir}`;
