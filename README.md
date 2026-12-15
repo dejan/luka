@@ -9,7 +9,7 @@
   <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS, Windows or Linux</b></a>
 </p>
 
-![Luka with the Traffic light example running on the virtual Arduino](docs/screenshots/readme/blocks-and-virtual-arduino.png)
+![Luka playing Jingle Bells on the virtual Arduino, with the tune lighting up the LEDs and the LCD](docs/screenshots/readme/jingle-bells.png)
 
 Snap blocks together, watch them run on a virtual Arduino right next to them,
 then send them to a real board with one click. No account, no internet, and
@@ -25,29 +25,25 @@ nothing else to install.
   press **Assemble it for me** and let Luka wire it up. The program runs live
   and starts again as you change it. Press buttons, turn knobs and point the
   remote from the **Controls** tab.
-- **2D and 3D.** See your circuit from above, or turn it into a 3D model of
-  the board on your desk. Both can be edited.
 - **One Upload button.** Plug in your board and Luka finds it: Uno, Mega,
   Leonardo, Nano and the common clones. Press Upload and you're done.
+- **Examples and help for every block.** Each example opens with its
+  circuit already built, so it runs straight away. Right-click any block and
+  pick **Help** to see what it does, how to use it, an example, and the
+  Arduino code it turns into.
 - **Grow into C++.** When blocks aren't enough, **Clone as C++ project** turns
   your blocks and circuit into a C++ sketch to keep going by hand. The editor
   completes Arduino functions and underlines mistakes, and the virtual Arduino
   runs your C++ for real, classes, timers and interrupts included.
-- **Play music.** The **play melody** block plays a whole tune from text like
-  `E E E2 E E E2 E G C D E4`, and can flash lights along with every note.
-- **Ready-made examples.** Hello World, Traffic light, Fade an LED,
-  Button and LED, Jingle Bells, LCD counter, Remote control LED and more.
-  Each opens with its circuit already built, so it runs straight away. The
-  first start opens Hello World, the only project there at first: a hello
-  that blinks on the LCD screen, on the virtual Arduino, so it runs without
-  any hardware.
-- **Let Claude help.** Claude Desktop or Claude Code can build programs and
-  circuits in Luka while you watch.
-- **Light and dark.** Your projects save themselves, so there's nothing to lose.
+- **Let Claude help.** Luka has a built-in MCP server, so Claude Desktop,
+  Claude Code or any other MCP client can build programs and circuits in Luka
+  while you watch. See [Use it with Claude](#use-it-with-claude).
+
+![Help for the play melody block, in dark mode](docs/screenshots/readme/block-help-dark.png)
+
+![Jingle Bells cloned as a C++ project, running on the virtual Arduino](docs/screenshots/readme/cpp-project.png)
 
 ![The LCD counter example in 3D, in dark mode](docs/screenshots/readme/3d-dark.png)
-
-![A C++ project running on the virtual Arduino](docs/screenshots/readme/cpp-project.png)
 
 ## Get started
 
@@ -76,7 +72,8 @@ If Luka can't tell which board you have, pick it in **Settings → Board**.
 
 ## Use it with Claude
 
-Luka lets an AI assistant like Claude work the app for you: write the blocks,
+Luka has a built-in [MCP](https://modelcontextprotocol.io) server that lets an AI
+assistant like Claude work the app for you: write the blocks,
 open examples, build the circuit, upload, and check what the board is doing.
 Everything it does shows up on screen. Turn it on or off in
 **Settings → AI agents**, where you'll also find the lines to copy.
