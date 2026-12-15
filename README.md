@@ -45,27 +45,112 @@ nothing else to install.
 
 ![The LCD counter example in 3D, in dark mode](docs/screenshots/readme/3d-dark.png)
 
+## Install
+
+Download the file for your computer from the
+[latest release](https://github.com/dejan/luka/releases/tag/latest):
+
+| Computer | File |
+| --- | --- |
+| Mac with Apple Silicon (M1 or newer) | `Luka_<version>_aarch64.dmg` |
+| Mac with an Intel chip | `Luka_<version>_x64.dmg` |
+| Windows 10 or 11 (64-bit) | `Luka_<version>_x64-setup.exe` |
+| Ubuntu, Debian, Mint, Pop!_OS | `Luka_<version>_amd64.deb` |
+| Any other 64-bit Linux | `Luka_<version>_amd64.AppImage` |
+
+Luka isn't signed or notarized yet, so macOS and Windows warn you the first
+time you open it. The steps below get you past that once; after that it opens
+like any other app.
+
+### macOS
+
+1. Open the `.dmg` and drag **Luka** into **Applications**.
+2. Open **Terminal** and run:
+
+   ```bash
+   xattr -cr /Applications/Luka.app
+   ```
+
+   This removes the "downloaded from the internet" mark that makes macOS say
+   Luka is damaged or can't be opened.
+3. Open Luka from Applications or Launchpad.
+
+If you'd rather not use Terminal: open Luka once, close the warning, then go
+to **System Settings → Privacy & Security**, scroll down and click
+**Open Anyway**. This works when the warning says Apple could not verify Luka,
+but not when it says Luka is damaged; then use the Terminal step above.
+
+Luka needs macOS 11 (Big Sur) or newer.
+
+### Windows
+
+1. Run `Luka_<version>_x64-setup.exe`.
+2. If **Windows protected your PC** (SmartScreen) shows up, click
+   **More info**, then **Run anyway**. Your browser may also ask whether to
+   keep the download; choose **Keep**.
+3. The installer puts Luka in your own user folder, so it doesn't need an
+   administrator password. Open it from the Start menu.
+
+If Windows doesn't see a cheap Uno or Nano clone, it probably has a CH340 USB
+chip; install the
+[CH340 driver](https://www.wch-ic.com/downloads/CH341SER_EXE.html) and plug it
+in again. Genuine Arduino boards work without it.
+
+### Linux: .deb (Ubuntu, Debian and friends)
+
+Install it from a terminal in the folder you downloaded it to, which also
+pulls in anything that's missing:
+
+```bash
+sudo apt install ./Luka_<version>_amd64.deb
+```
+
+Keep the `./` and use the file's real name. You can also right-click the file
+and choose **Open With → App Center** (or Software Install). Luka then shows
+up in your app grid, and it lives in `/usr/bin/Luka`. To remove it later, run
+`sudo apt remove luka`.
+
+### Linux: AppImage (any distro)
+
+An AppImage is the whole app in one file; there's nothing to install.
+
+1. Put it somewhere it will stay, such as `~/Applications` (make the folder if
+   it isn't there). Keeping it out of Downloads means it won't get cleaned up
+   by accident, and the path stays the same if you connect an AI app to it.
+2. Make it runnable, then open it:
+
+   ```bash
+   mkdir -p ~/Applications
+   mv ~/Downloads/Luka_*_amd64.AppImage ~/Applications/
+   chmod +x ~/Applications/Luka_*_amd64.AppImage
+   ~/Applications/Luka_*_amd64.AppImage
+   ```
+
+   Or right-click it, open **Properties → Permissions**, and tick
+   **Allow executing file as program**.
+
+To get Luka in your app menu with its icon, use
+[Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) or
+[AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher). They
+move the AppImage into a folder they manage and add a menu entry for you.
+
+### Linux: USB access
+
+To upload to a real board, your user has to be in the group that owns USB
+ports (`dialout`, or `uucp` on Arch). When you aren't, Luka says so as soon as
+the board is plugged in, and its **Allow** button adds you after asking for
+your password. By hand, that is:
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+Either way, restart (or log out and back in) once afterwards.
+
 ## Get started
 
-1. Download Luka from the [latest release](https://github.com/dejan/luka/releases/tag/latest)
-   (`.dmg` for Apple Silicon or Intel Macs, `.exe` for Windows, `.AppImage`
-   or `.deb` for 64-bit Linux) and install it.
-
-   The installers aren't signed yet, so the first launch needs one extra step.
-   On a Mac, if it says Apple could not verify Luka, open **System Settings →
-   Privacy & Security**, scroll down and click **Open Anyway**. On Windows, if
-   SmartScreen says it protected your PC, click **More info**, then **Run
-   anyway**.
-
-   On Linux, either make the AppImage runnable (`chmod +x Luka_*.AppImage`)
-   and open it, or install the `.deb` on Ubuntu or Debian with
-   `sudo apt install ./Luka_*.deb`. To upload to a real board, your user has
-   to be in the group that owns USB ports (`dialout`, or `uucp` on Arch).
-   When you aren't, Luka says so as soon as the board is plugged in, and its
-   **Allow** button adds you after asking for your password. By hand, that is
-   `sudo usermod -aG dialout $USER`. Either way, restart (or log out and back
-   in) once afterwards.
-2. Open it and pick an example from the project menu at the top:
+1. [Install Luka](#install) and open it.
+2. Pick an example from the project menu at the top:
    **New from an example**.
 3. Change a block and watch the virtual Arduino follow along.
 4. To use a real board, plug it in with its USB cable, choose it in the device
