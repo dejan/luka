@@ -9,7 +9,7 @@ import { parseDiagnostics } from '@/lib/cpp';
 import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
-import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
+import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, partName, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
 import { type LedColor, type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
@@ -187,13 +187,14 @@ function partInfo(part: CircuitPart) {
   return {
     id: part.id,
     kind: part.kind,
-    name: PART_NAMES[part.kind],
+    name: partName(part),
     ...(part.at ? { at: part.at } : {}),
     ...(part.to ? { to: part.to } : {}),
     ...(part.turned ? { turned: true } : {}),
     ...(part.color ? { color: part.color } : {}),
     ...(part.ohms ? { ohms: part.ohms } : {}),
     ...(part.pos ? { pos: part.pos } : {}),
+    ...(part.shape ? { shape: part.shape } : {}),
   };
 }
 
@@ -215,7 +216,7 @@ led: + (anode) at c, − at c+1 (color red|yellow|green|blue|white). ldr: c, c+2
 pot (knob): 1 c, wiper c+1, 3 c+2. tmp36: + c, out c+1, − c+2. ir: S c, + c+1, − c+2.
 button: straddles the gap: 1a at (c, 6), 1b (c, 7), 2a (c+2, 6), 2b (c+2, 7); place it with "at": {"c": n, "r": 6}.
 resistor: "at" and "to" holes, "ohms" (220 for LEDs).
-servo, lcd and pixels (an 8-LED WS2812 stick) sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
+servo, lcd and pixels (8 WS2812 color LEDs: a stick, or a ring with "shape": "ring") sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
 Pads: ${Object.entries(PADS).map(([k, v]) => `${k}: ${v!.join(' ')}`).join('; ')}.
 Wires: {"id", "a", "b", "color"} with ends "bb:<c>:<r>", "uno:<pin>" or "pad:<part id>:<pad>". "color" is optional (an RGB number, e.g. 16347926 for orange).
 Uno pins: ${Object.keys(UNO_PINS).join(' ')}.
@@ -566,7 +567,7 @@ export const TOOLS: Tool[] = [
     name: 'get_board_state',
     title: 'Look at the virtual Arduino',
     description:
-      'What the virtual Arduino is doing now: pins in use, which LEDs are lit, LED stick colors, servo angles, the LCD text, the sound playing, buttons held, knob and sensor values, and wiring problems.',
+      'What the virtual Arduino is doing now: pins in use, which LEDs are lit, LED stick and ring colors, servo angles, the LCD text, the sound playing, buttons held, knob and sensor values, and wiring problems.',
     inputSchema: obj(),
     annotations: readOnly,
     run: (_args, app) => boardState(app),

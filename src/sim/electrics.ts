@@ -4,7 +4,7 @@
  * full electrical simulation, just enough to behave like the kit and to
  * explain mistakes in words a kid understands.
  */
-import { type Circuit, type CircuitPart, holeRef, isDeskPart, legHoles, padRef, PART_NAMES, parseHole, PIXEL_COUNT, SIGNAL_PADS } from './circuit';
+import { type Circuit, type CircuitPart, holeRef, isDeskPart, legHoles, padRef, partName, parseHole, PIXEL_COUNT, SIGNAL_PADS } from './circuit';
 
 export type ChipState = {
   modes: string[];
@@ -89,7 +89,7 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
   const nets = new Nets();
   const off = chip.analogOffset;
   const issues: Issue[] = [];
-  const name = (p: CircuitPart) => (p.kind === 'led' ? `${p.color ?? 'red'} LED` : PART_NAMES[p.kind]);
+  const name = (p: CircuitPart) => (p.kind === 'led' ? `${p.color ?? 'red'} LED` : partName(p));
 
   for (const part of circuit.parts) {
     for (const leg of legHoles(part)) nets.join(legNode(part, leg.name), baseNode(holeRef(leg.hole), off));
@@ -258,7 +258,7 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     // A small resistor in the data line is fine, and good practice.
     const pins = pinsIn(reach(padNet(part, 'DIN')), 1);
     if (pins.length) wired.pixels.push(pins[0]);
-    else issues.push({ partId: part.id, level: 'warn', text: 'The LED stick\'s DIN pad needs a wire to a pin.' });
+    else issues.push({ partId: part.id, level: 'warn', text: `The ${name(part)}'s DIN pad needs a wire to a pin.` });
     const sent = pins.length ? chip.pixels?.get(pins[0]) : undefined;
     pixels.set(part.id, ok ? Array.from({ length: PIXEL_COUNT }, (_, i) => sent?.[i] ?? 0) : null);
   }

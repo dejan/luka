@@ -32,7 +32,7 @@ export const toolbox = {
     },
     {
       kind: 'category',
-      name: 'LED Stick',
+      name: 'Color LEDs',
       colour: COLORS.pixels,
       contents: [
         block('pixels_set', { INDEX: num(1), COLOR: color('0xFF0000') }),

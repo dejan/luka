@@ -5,7 +5,7 @@
 import type * as BlocklyTypes from 'blockly/core';
 import { DEFAULT_IR_PIN, DEFAULT_LCD_PINS } from '@/blockly/generator';
 import { MINI_REMOTE_BUTTONS, KIT_REMOTE_BUTTONS } from '@/blockly/blocks';
-import { analogPinOffset } from './circuit';
+import { analogPinOffset, type Circuit, type PixelShape } from './circuit';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue' | 'white';
 export type SensorKind = 'POT' | 'LIGHT' | 'TMP36';
@@ -19,7 +19,7 @@ export type Part =
   | { kind: 'buzzer'; pin: number }
   | { kind: 'lcd'; pins: LcdPins }
   | { kind: 'ir'; pin: number; remote: 'mini' | 'kit' }
-  | { kind: 'pixels'; pin: number };
+  | { kind: 'pixels'; pin: number; shape?: PixelShape };
 
 export type RemoteButton = { label: string; code: number };
 export const REMOTES: Record<'mini' | 'kit', RemoteButton[]> = {
@@ -135,6 +135,21 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
 export function withLedColors(parts: Part[], colors?: Record<number, LedColor>): Part[] {
   if (!colors) return parts;
   return parts.map((p) => (p.kind === 'led' && colors[p.pin] ? { ...p, color: colors[p.pin] } : p));
+}
+
+/**
+ * The program only says "color LEDs on pin 6", not whether they're on a stick or a ring.
+ * Keep the shape of the ones already on the desk, in order, so building the circuit
+ * again doesn't swap your ring for a stick.
+ */
+export function withPixelShapes(parts: Part[], circuit: Circuit): Part[] {
+  const shapes = circuit.parts.filter((p) => p.kind === 'pixels').map((p) => p.shape);
+  let i = 0;
+  return parts.map((p) => {
+    if (p.kind !== 'pixels') return p;
+    const shape = shapes[i++];
+    return shape === 'ring' ? { ...p, shape } : p;
+  });
 }
 
 /** A stable key, to tell when the parts really change. */

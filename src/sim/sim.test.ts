@@ -5,7 +5,8 @@ import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport } from './autowire';
 import { SimBoard } from './board';
 import { type Circuit, type CircuitPart, holeRef, legHoles } from './circuit';
-import { type Part, partsFromWorkspace, SENSOR_DEFAULTS } from './parts';
+import { type Part, partsFromWorkspace, SENSOR_DEFAULTS, withPixelShapes } from './parts';
+import { padPositions } from './draw';
 
 function loadWorkspace(json: object) {
   const ws = new Blockly.Workspace();
@@ -523,6 +524,35 @@ describe('LED stick', () => {
     const texts = board.electrics().issues.map((i) => i.text);
     expect(texts).toContain("The LED stick's DIN pad needs a wire to a pin.");
     expect(texts.some((t) => t.includes('5V to 5V'))).toBe(true);
+  });
+});
+
+describe('LED ring', () => {
+  test('building the circuit again keeps a ring a ring', () => {
+    const ringCircuit = autoCircuit([{ kind: 'pixels', pin: 6, shape: 'ring' }]);
+    const ring = find(ringCircuit, 'pixels');
+    expect(ring.shape).toBe('ring');
+    const parts = withPixelShapes(partsFromWorkspace(exampleWorkspace('led-stick')), ringCircuit);
+    expect(parts).toEqual([{ kind: 'pixels', pin: 6, shape: 'ring' }]);
+    expect(withPixelShapes(parts, { parts: [], wires: [] })).toEqual(parts);
+    expect(withPixelShapes([{ kind: 'pixels', pin: 6 }], { parts: [], wires: [] })).toEqual([{ kind: 'pixels', pin: 6 }]);
+  });
+
+  test('lights up and is called a ring in the hints', async () => {
+    const board = new SimBoard();
+    const circuit = autoCircuit([{ kind: 'pixels', pin: 6, shape: 'ring' }]);
+    board.setCircuit(circuit);
+    expect(board.electrics().issues).toEqual([]);
+    board.pixels.fill(6, 0x00ff00);
+    expect(board.electrics().pixels.get(find(circuit, 'pixels').id)).toEqual(Array(8).fill(0x00ff00));
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => !w.a.endsWith(':DIN')) });
+    expect(board.electrics().issues.map((i) => i.text)).toContain("The LED ring's DIN pad needs a wire to a pin.");
+  });
+
+  test('its plug has three pads, apart from each other', () => {
+    const pads = Object.values(padPositions(find(autoCircuit([{ kind: 'pixels', pin: 6, shape: 'ring' }]), 'pixels')));
+    expect(pads).toHaveLength(3);
+    expect(new Set(pads.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`)).size).toBe(3);
   });
 });
 
