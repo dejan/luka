@@ -39,6 +39,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
+import { matchWindowBackground, showWindow } from '@/lib/appWindow';
 import {
   BOARDS,
   buildSketch,
@@ -234,13 +235,21 @@ export default function App() {
   /** The width asked for, which a narrow window can shrink on screen without forgetting it. */
   const panelWidth = draggedPanelWidth ?? startPanelWidth;
   const shownPanelWidth = Math.max(Math.min(panelWidth, windowWidth - RIBBON - sidebarWidth - CANVAS_MIN), Math.min(PANEL_FLOOR, panelWidth));
-  // The window stays blank until the block list has its width and the program sits in the middle
+  // The page stays blank until the block list has its width and the program sits in the middle
   // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const giveUp = setTimeout(() => setReady(true), 1000);
     return () => clearTimeout(giveUp);
   }, []);
+  // The desktop window stays hidden until then, instead of showing a blank (or white) window.
+  useEffect(() => {
+    if (ready) void showWindow();
+  }, [ready]);
+  // Behind the page, the window is the page's colour: light or dark.
+  useEffect(() => {
+    void matchWindowBackground();
+  }, [dark]);
   // The block sidebar: hidden or shown (toggle in the window bar), and its width.
   const busy = status.kind === 'busy';
   /** Set while an upload runs, so a second one (from a click or an agent) waits its turn. */
@@ -1182,7 +1191,7 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className={cn('flex h-full transition-opacity duration-150', !ready && 'opacity-0')}>
+      <div className={cn('flex h-full', !isDesktop && 'transition-opacity duration-150', !ready && !isDesktop && 'opacity-0')}>
       <div className="flex min-w-0 flex-1 flex-col">
         {/* ── Top bar: one bar across, above the block list and the canvas alike, with the project
             switcher in its middle (the Settings view has its own name there instead). On macOS the window controls sit in its left end (titleBarStyle

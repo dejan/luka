@@ -50,6 +50,15 @@ type Props = {
 const CANVAS_PADDING = 28;
 
 /**
+ * Draws the blocks waiting to be drawn, now. Blockly would wait for the next frame, which a
+ * hidden page doesn't get: the desktop window stays hidden until the program is fitted in it.
+ */
+function drawn(): Promise<void> {
+  Blockly.renderManagement.triggerQueuedRenders();
+  return Promise.resolve();
+}
+
+/**
  * Puts the program in the middle of the canvas. A program too wide or too tall
  * to fit starts at the top left instead, so its beginning is what you see.
  *
@@ -57,7 +66,7 @@ const CANVAS_PADDING = 28;
  * they are, and would centre their top-left corner instead of the whole program.
  */
 function centerBlocks(workspace: Blockly.WorkspaceSvg) {
-  return Blockly.renderManagement.finishQueuedRenders().then(() => {
+  return drawn().then(() => {
     if (!workspace.getParentSvg()?.isConnected) return; // closed in the meantime
     const metrics = workspace.getMetricsManager();
     const view = metrics.getViewMetrics();
@@ -77,7 +86,7 @@ function centerBlocks(workspace: Blockly.WorkspaceSvg) {
 function fitBlocks(workspace: Blockly.WorkspaceSvg): Promise<unknown> {
   fitting.set(workspace, (fitting.get(workspace) ?? 0) + 1);
   const done = () => void fitting.set(workspace, (fitting.get(workspace) ?? 1) - 1);
-  return Blockly.renderManagement.finishQueuedRenders().then(() => {
+  return drawn().then(() => {
     if (!workspace.getParentSvg()?.isConnected) return done();
     const metrics = workspace.getMetricsManager();
     const view = metrics.getViewMetrics();
