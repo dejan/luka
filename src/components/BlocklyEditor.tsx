@@ -22,6 +22,11 @@ Blockly.dialog.setConfirm((message, callback) => void confirmDialog(message).the
 Blockly.dialog.setAlert((message, callback) => void alertDialog(message).then(() => callback?.()));
 
 const START_SCALE = 0.8;
+/**
+ * The block list starts this wide (the device panel then starts as wide as it and the ribbon).
+ * In the 1200 px window of a first start that leaves the canvas a little wider than either side.
+ */
+const SIDEBAR_START_WIDTH = 300;
 /** As far out as zooming goes: small enough to fit a big program on a small screen. */
 const MIN_SCALE = 0.1;
 
@@ -127,10 +132,10 @@ export const BlocklyEditor = forwardRef<BlocklyEditorHandle, Props>(function Blo
   const [fontVersion, setFontVersion] = useState(0);
   const [sidebarWidth, setSidebarWidth] = useState(0);
   /**
-   * The width asked for: 0 (as narrow as the blocks allow, the list starts so) until the person
-   * drags the edge, then theirs; null fits the blocks at their usual size.
+   * The width asked for: SIDEBAR_START_WIDTH until the person drags the edge, then theirs;
+   * null fits the blocks at their usual size.
    */
-  const [prefs, setPrefs] = useState<{ width: number | null }>({ width: 0 });
+  const [prefs, setPrefs] = useState<{ width: number | null }>({ width: SIDEBAR_START_WIDTH });
   /** The person has scrolled, zoomed or changed the blocks since they were put on screen. */
   const touched = useRef(false);
   const search = useRef<HTMLInputElement>(null);
