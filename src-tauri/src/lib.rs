@@ -26,12 +26,13 @@ pub fn run() {
         .manage(serial::SerialState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
-            // Windows: no title bar. The app draws minimise, maximise and close at the right end
-            // of its own top bar (WindowControls.tsx); the window keeps its shadow and resize edges.
-            #[cfg(target_os = "windows")]
+            // Windows and Linux: no title bar. The app draws minimise, maximise and close at the
+            // right end of its own top bar (WindowControls.tsx); the window keeps its resize edges.
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             if let Some(window) = app.get_webview_window("main") {
                 window.set_decorations(false)?;
                 // Hovering our maximise button opens Windows 11's Snap Layouts (see snap.rs).
+                #[cfg(target_os = "windows")]
                 snap::install(&window)?;
             }
             let saved = settings::load(app.handle());

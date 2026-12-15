@@ -3,12 +3,11 @@ import { cn } from '@/lib/utils';
 import { isDesktop } from '@/lib/backend';
 
 /**
- * On Windows the window has no title bar of its own (the app turns it off as it starts), so
- * its minimise, maximise and close buttons are drawn here, at the right end of the bar along
- * the top of the window. macOS keeps its own buttons over the window's top left corner, and
- * Linux keeps its title bar.
+ * On Windows and Linux the window has no title bar of its own (the app turns it off as it
+ * starts), so its minimise, maximise and close buttons are drawn here, at the right end of the
+ * bar along the top of the window. macOS keeps its own buttons over the window's top left corner.
  */
-export const isWindowsDesktop = isDesktop && navigator.userAgent.includes('Windows');
+export const drawsWindowControls = isDesktop && !navigator.userAgent.includes('Mac');
 
 /** Windows' own caption buttons: 46 pixels wide and as tall as the bar, close turns red under the pointer. */
 const BUTTON = 'flex h-full w-[46px] items-center justify-center text-foreground/80 transition-colors focus-visible:outline-none';
@@ -48,7 +47,7 @@ export function WindowControls({ className }: { className?: string }) {
           <path d="M0 5.5h10" stroke="currentColor" strokeWidth="1" />
         </svg>
       </button>
-      {/* A native window lies over this button (snap.rs): Windows takes it for a maximise
+      {/* On Windows a native window lies over this button (snap.rs): Windows takes it for a maximise
           button, so hovering opens Snap Layouts, and a click maximises or restores there. The
           page never sees the pointer here, so the hover comes from that window instead. The
           onClick is for the keyboard. Keep this the second button from the right, 46px wide. */}

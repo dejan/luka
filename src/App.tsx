@@ -26,7 +26,7 @@ import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
-import { isWindowsDesktop, WindowControls } from '@/components/WindowControls';
+import { drawsWindowControls, WindowControls } from '@/components/WindowControls';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -1202,7 +1202,7 @@ export default function App() {
           data-tauri-drag-region
           className={cn(
             'relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background',
-            isMacDesktop ? 'px-20' : isWindowsDesktop && view === 'settings' ? 'px-36' : 'px-1.5',
+            isMacDesktop ? 'px-20' : drawsWindowControls && view === 'settings' ? 'px-36' : 'px-1.5',
           )}
         >
           {view === 'settings' ? (
@@ -1225,8 +1225,8 @@ export default function App() {
               onDelete={deleteProject}
             />
           )}
-          {/* Settings hides the device panel, so on Windows the window's buttons move up here. */}
-          {isWindowsDesktop && view === 'settings' && <WindowControls className="absolute inset-y-0 right-0" />}
+          {/* Settings hides the device panel, so on Windows and Linux the window's buttons move up here. */}
+          {drawsWindowControls && view === 'settings' && <WindowControls className="absolute inset-y-0 right-0" />}
         </header>
 
         <div className="flex min-h-0 flex-1">
@@ -1327,12 +1327,12 @@ export default function App() {
         className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
       />
       <aside hidden={view === 'settings'} style={{ width: shownPanelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
-        <div data-tauri-drag-region className={cn('flex h-10 shrink-0 items-center gap-1 border-b px-1.5', isWindowsDesktop && 'pr-0')}>
+        <div data-tauri-drag-region className={cn('flex h-10 shrink-0 items-center gap-1 border-b px-1.5', drawsWindowControls && 'pr-0')}>
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* Windows: no title bar, so its buttons end this bar (Settings has them in the top bar). */}
-          {isWindowsDesktop && view !== 'settings' && <WindowControls />}
+          {/* Windows and Linux: no title bar, so the window's buttons end this bar (Settings has them in the top bar). */}
+          {drawsWindowControls && view !== 'settings' && <WindowControls />}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
