@@ -5,7 +5,7 @@
 <h1 align="center">Luka</h1>
 
 <p align="center">
-  Cross-platform desktop app for programming Arduino with blocks. Made for kids, and for anyone starting out.<br>
+  Desktop app for programming Arduino with blocks. Made for kids, and for anyone starting out.<br>
   <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS, Windows or Linux</b></a>
 </p>
 
