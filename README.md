@@ -54,11 +54,9 @@ nothing else to install.
    (`.dmg` for Apple Silicon or Intel Macs, `.exe` for Windows, `.AppImage`
    or `.deb` for 64-bit Linux) and install it.
 
-   The installers aren't signed yet, so the first launch needs one extra step.
-   On a Mac, if it says Apple could not verify Luka, open **System Settings →
-   Privacy & Security**, scroll down and click **Open Anyway**. On Windows, if
-   SmartScreen says it protected your PC, click **More info**, then **Run
-   anyway**.
+   The Mac app is signed and notarized by Apple, so it opens like any other
+   app. The Windows installer isn't signed yet: if SmartScreen says it
+   protected your PC, click **More info**, then **Run anyway**.
 
    On Linux, either make the AppImage runnable (`chmod +x Luka_*.AppImage`)
    and open it, or install the `.deb` on Ubuntu or Debian with
@@ -122,6 +120,9 @@ bun tauri dev           # runs the app
 computer (the `.deb` on Linux; `bun run build:appimage` makes the AppImage).
 On a Mac, `bun run reset` wipes Luka's settings, projects and caches (for both
 the installed app and `bun tauri dev`) so the next launch is a first start.
+
+The Build workflow signs and notarizes the Mac app when the Apple secrets are
+set; [docs/macos-signing.md](docs/macos-signing.md) explains how to set them up.
 
 ## Credits
 
