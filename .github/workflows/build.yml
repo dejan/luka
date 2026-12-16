@@ -130,13 +130,13 @@ jobs:
       # With APPLE_SIGNING_IDENTITY set, this signs the Arduino tools
       # (beforeBundleCommand), signs the app, and notarizes and staples it.
       - run: bun tauri build --target ${{ matrix.target }}
-      - name: Sign, notarize and check the disk image
+      # Tauri signs the .dmg but doesn't notarize it.
+      - name: Notarize and check the disk image
         if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
         run: |
           bundle=src-tauri/target/${{ matrix.target }}/release/bundle
           app=$(ls -d $bundle/macos/*.app)
           dmg=$(ls $bundle/dmg/*.dmg)
-          codesign --sign "$APPLE_SIGNING_IDENTITY" --timestamp "$dmg"
           if [ -n "$APPLE_API_KEY" ]; then
             auth=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
           else

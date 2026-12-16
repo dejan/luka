@@ -14,7 +14,7 @@ What the workflow does on the macOS jobs:
    if any of them is unsigned.
 3. `bun tauri build` signs `arduino-cli` and the app with the hardened
    runtime, sends the app to Apple's notary service and staples the ticket.
-4. Signs the `.dmg`, notarizes and staples it, then checks both the way
+4. Notarizes and staples the `.dmg` (Tauri has signed it), then checks both the way
    Gatekeeper will.
 
 Notarizing usually takes a few minutes per job, sometimes longer.
