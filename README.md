@@ -55,27 +55,14 @@ Download the file for your computer from the
 | Ubuntu, Debian, Mint, Pop!_OS | `Luka_<version>_amd64.deb` |
 | Any other 64-bit Linux | `Luka_<version>_amd64.AppImage` |
 
-Luka isn't signed or notarized yet, so macOS and Windows warn you the first
-time you open it. The steps below get you past that once; after that it opens
-like any other app.
+The Mac app is signed and notarized by Apple. The Windows installer isn't
+signed yet, so Windows warns you the first time you open it; the steps below
+get you past that once.
 
 ### macOS
 
 1. Open the `.dmg` and drag **Luka** into **Applications**.
-2. Open **Terminal** and run:
-
-   ```bash
-   xattr -cr /Applications/Luka.app
-   ```
-
-   This removes the "downloaded from the internet" mark that makes macOS say
-   Luka is damaged or can't be opened.
-3. Open Luka from Applications or Launchpad.
-
-If you'd rather not use Terminal: open Luka once, close the warning, then go
-to **System Settings → Privacy & Security**, scroll down and click
-**Open Anyway**. This works when the warning says Apple could not verify Luka,
-but not when it says Luka is damaged; then use the Terminal step above.
+2. Open Luka from Applications or Launchpad.
 
 Luka needs macOS 11 (Big Sur) or newer.
 
@@ -255,6 +242,9 @@ don't have to run that again.
 computer (the `.deb` on Linux; `bun run build:appimage` makes the AppImage).
 On a Mac, `bun run reset` wipes Luka's settings, projects and caches (for both
 the installed app and `bun tauri dev`) so the next launch is a first start.
+
+The Build workflow signs and notarizes the Mac app when the Apple secrets are
+set; [docs/macos-signing.md](docs/macos-signing.md) explains how to set them up.
 
 ## Credits
 

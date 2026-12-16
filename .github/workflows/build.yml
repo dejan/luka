@@ -77,7 +77,83 @@ jobs:
       - run: bun install --frozen-lockfile
       # Bundles arduino-cli, the AVR core and libraries, then compiles every example.
       - run: bun run setup:arduino --target ${{ matrix.target }} --verify
+      # Signs and notarizes the Mac app when the Apple secrets are set (see
+      # docs/macos-signing.md). Without them the Mac app is built unsigned.
+      - name: Set up macOS signing
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning::No APPLE_CERTIFICATE secret, so the Mac app is not signed or notarized."
+            exit 0
+          fi
+          # Only the variables that are set reach Tauri: it treats an empty one as given.
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_PRIVATE_KEY" ]; then
+            key="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+            printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+            { echo "APPLE_API_KEY=$APPLE_API_KEY"; echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"; echo "APPLE_API_KEY_PATH=$key"; } >> "$GITHUB_ENV"
+          elif [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            { echo "APPLE_ID=$APPLE_ID"; echo "APPLE_PASSWORD=$APPLE_PASSWORD"; echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"; } >> "$GITHUB_ENV"
+          else
+            echo "::error::APPLE_CERTIFICATE is set but the notarization secrets are not (an App Store Connect API key, or an Apple ID). A signed app that isn't notarized is still blocked by macOS."
+            exit 1
+          fi
+
+          # A keychain of its own, so the build's signing steps (ours and Tauri's) find the certificate.
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(uuidgen)
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -f pkcs12 -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          if [ -z "$identity" ]; then
+            echo "::error::APPLE_CERTIFICATE holds no Developer ID Application certificate."
+            security find-identity -v -p codesigning "$keychain"
+            exit 1
+          fi
+          echo "Signing as $identity"
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      # With APPLE_SIGNING_IDENTITY set, this signs the Arduino tools
+      # (beforeBundleCommand), signs the app, and notarizes and staples it.
       - run: bun tauri build --target ${{ matrix.target }}
+      # Tauri signs the .dmg but doesn't notarize it.
+      - name: Notarize and check the disk image
+        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+        run: |
+          bundle=src-tauri/target/${{ matrix.target }}/release/bundle
+          app=$(ls -d $bundle/macos/*.app)
+          dmg=$(ls $bundle/dmg/*.dmg)
+          if [ -n "$APPLE_API_KEY" ]; then
+            auth=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          else
+            auth=(--apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID")
+          fi
+          xcrun notarytool submit "$dmg" "${auth[@]}" --wait --output-format json | tee "$RUNNER_TEMP/notary.json"
+          if ! grep -q '"status" *: *"Accepted"' "$RUNNER_TEMP/notary.json"; then
+            id=$(grep -o '"id" *: *"[^"]*"' "$RUNNER_TEMP/notary.json" | head -1 | cut -d'"' -f4)
+            [ -n "$id" ] && xcrun notarytool log "$id" "${auth[@]}"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+          # What Gatekeeper will check when someone downloads and opens it.
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose "$app"
+          spctl --assess --type open --context context:primary-signature --verbose "$dmg"
       # The AppImage is made apart, so linuxdeploy leaves the Arduino tools alone.
       - if: runner.os == 'Linux'
         run: bun run build:appimage --target ${{ matrix.target }}
