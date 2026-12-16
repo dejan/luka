@@ -25,11 +25,14 @@ import {
   holeExists,
   type PartKind,
   holeRef,
+  isDeskPart,
   legHoles,
   PADS,
   padRef,
   parseHole,
   PITCH,
+  pixelBar,
+  PIXEL_COUNT,
   POWER_Z,
   ROW_COUNT,
   ROW_NAMES,
@@ -427,8 +430,8 @@ type Built = {
   group: THREE.Group;
   pads?: Record<string, THREE.Vector3>;
   update?: (s: SimSnapshot, t: number) => void;
-  /** An LED's light on its surroundings: where it shines from, its colour and how bright (0–1) it is now. */
-  glow?: { at: THREE.Vector3; color: number; level: { v: number } };
+  /** An LED's light on its surroundings: where it shines from, its colour (which may change) and how bright (0–1) it is now. */
+  glow?: { at: THREE.Vector3; color: number | THREE.Color; level: { v: number } };
 };
 
 function buildLed(part: CircuitPart): Built {
@@ -814,6 +817,151 @@ function buildLcd(part: CircuitPart): Built {
   return { group: g, pads, update: (s, t) => draw(s, Math.floor(t / 500) % 2 === 0) };
 }
 
+const RING_R = 1.6;
+const PIXELS_D = 1.0;
+/** The WS2812 stick: 8 colour LEDs on a black strip of board, lying on the desk. */
+function buildPixels(part: CircuitPart): Built {
+  const g = new THREE.Group();
+  const { x, z } = part.pos ?? { x: BB_X + BB_W - 1.6, z: BB_D + 3.6 };
+  const top = 0.3;
+  const ring = part.shape === 'ring';
+  const names = PADS.pixels!;
+  const pads: Record<string, THREE.Vector3> = {};
+  /** Where each LED sits, LED 1 first. */
+  const leds: THREE.Vector3[] = [];
+  const legend = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.42, 0.9),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      map: canvasTexture(96, 192, (ctx) => {
+        ctx.fillStyle = ring || part.shape === 'strip' ? '#5b6170' : '#e6e8ee';
+        ctx.font = 'bold 26px Nunito Variable, system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        names.filter((n) => n !== 'DOUT').forEach((n, i) => ctx.fillText(n, 6, 96 + (i - 1) * 61));
+      }),
+    }),
+  );
+  legend.rotation.x = -Math.PI / 2;
+  if (ring) {
+    // The ring (32 mm across) lies flat; its 3-wire lead ends in a plug at the left.
+    const cx = x + 0.8;
+    const shape = new THREE.Shape().absarc(0, 0, RING_R, 0, Math.PI * 2, false);
+    shape.holes.push(new THREE.Path().absarc(0, 0, RING_R - 0.84, 0, Math.PI * 2, true));
+    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false, curveSegments: 48 }), mat(0x1b1d22, { roughness: 0.5 }));
+    body.rotation.x = -Math.PI / 2;
+    body.position.set(cx, top - 0.12, z);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    g.add(body);
+    for (let i = 0; i < PIXEL_COUNT; i++) {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / PIXEL_COUNT;
+      // LED 1 at the far end, then round the way it looks clockwise from above in 2D
+      leds.push(new THREE.Vector3(cx + Math.cos(a) * (RING_R - 0.42), 0, z - Math.sin(a) * (RING_R - 0.42)));
+    }
+    // DOUT: a pad on the ring between LEDs 3 and 4, to chain more color LEDs after it
+    const outA = -Math.PI / 2 + (2.5 * 2 * Math.PI) / PIXEL_COUNT;
+    pads.DOUT = new THREE.Vector3(cx + Math.cos(outA) * (RING_R - 0.42), top + 0.02, z - Math.sin(outA) * (RING_R - 0.42));
+    g.add(padMesh(padRef(part.id, 'DOUT'), pads.DOUT));
+    const plugX = x - 2.3;
+    const plug = box(0.4, 0.22, 0.84, mat(0xf2f2ee, { roughness: 0.5 }));
+    plug.position.set(plugX, 0.11, z);
+    g.add(plug);
+    const leadColor: Record<string, number> = { GND: 0x1b1b1b, DIN: 0x22c55e, '5V': 0xd62828 };
+    names.filter((n) => n !== 'DOUT').forEach((name, i) => {
+      const at = new THREE.Vector3(plugX, 0.26, z + (i - 1) * PITCH);
+      pads[name] = at;
+      g.add(padMesh(padRef(part.id, name), at, 0x333333));
+      const path = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(plugX + 0.2, 0.11, at.z),
+        new THREE.Vector3(plugX + 0.9, 0.08, at.z),
+        new THREE.Vector3(cx - RING_R - 0.2, 0.1, z + (i - 1) * 0.12),
+        new THREE.Vector3(cx - RING_R + 0.3, top - 0.13, z + (i - 1) * 0.12),
+      ]);
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(path, 16, 0.035, 6, false), mat(leadColor[name], { roughness: 0.4 })));
+    });
+    legend.position.set(plugX - 0.45, 0.005, z);
+  } else {
+    // a stick, or a strip of any length (see pixelBar in circuit.ts)
+    const bar = pixelBar(part);
+    const W = bar.w;
+    const strip = part.shape === 'strip';
+    const pcb = box(W, strip ? 0.06 : 0.12, PIXELS_D, mat(strip ? 0xf1f0ea : 0x1b1d22, { roughness: 0.5 }));
+    pcb.position.set(x, top - (strip ? 0.03 : 0.06), z);
+    // little feet, so it sits a bit off the desk like a stick with its pins soldered on
+    for (const dx of [-W / 2 + 0.3, W / 2 - 0.3]) {
+      const foot = box(0.3, top - 0.12, PIXELS_D * 0.8, mat(0x111111));
+      foot.position.set(x + dx, (top - 0.12) / 2, z);
+      g.add(foot);
+    }
+    g.add(pcb);
+    names.forEach((name, i) => {
+      const at = name === 'DOUT' ? new THREE.Vector3(x + W / 2 - 0.25, top + 0.02, z) : new THREE.Vector3(x - W / 2 + 0.25, top + 0.02, z + (i - 1) * 0.3);
+      pads[name] = at;
+      g.add(padMesh(padRef(part.id, name), at));
+    });
+    legend.position.set(x - W / 2 + 0.6, top + 0.005, z);
+    for (let i = 0; i < bar.count; i++) leds.push(new THREE.Vector3(x + bar.x(i), 0, z));
+  }
+  g.add(legend);
+
+  const lenses: THREE.MeshStandardMaterial[] = [];
+  const halos: THREE.Sprite[] = [];
+  for (const at of leds) {
+    const chip = box(0.5, 0.14, 0.5, mat(0xeceae2, { roughness: 0.4 }));
+    chip.position.set(at.x, top + 0.07, at.z);
+    const lens = new THREE.MeshStandardMaterial({ color: 0xd8d4c6, emissive: 0x000000, emissiveIntensity: 1.6, roughness: 0.25, toneMapped: false });
+    const disc = cyl(0.21, 0.03, lens);
+    disc.position.set(at.x, top + 0.155, at.z);
+    const halo = glowSprite(0xffffff);
+    halo.scale.set(1.1, 1.1, 1);
+    halo.position.set(at.x, top + 0.35, at.z);
+    lenses.push(lens);
+    halos.push(halo);
+    g.add(chip, disc, halo);
+  }
+  const middle = centerOf(leds.map((p) => p.clone()));
+  const level = { v: 0 };
+  const tint = new THREE.Color(0xffffff);
+  const hue = new THREE.Color();
+  return {
+    group: g,
+    pads,
+    glow: { at: new THREE.Vector3(middle.x, top + 1.2, middle.z), color: tint, level },
+    update: (s) => {
+      const colors = s.electrics.pixels.get(part.id) ?? null;
+      let sum = 0;
+      const mix = new THREE.Color(0, 0, 0);
+      for (let i = 0; i < leds.length; i++) {
+        const c = colors?.[i] ?? 0;
+        const r = (c >> 16) & 0xff;
+        const gr = (c >> 8) & 0xff;
+        const b = c & 0xff;
+        const top = Math.max(r, gr, b) / 255;
+        // A dim LED looks brighter than its share of the light (see pixelLook in draw.tsx).
+        const peak = Math.sqrt(top);
+        sum += peak;
+        if (top > 0) {
+          hue.setRGB(r / 255 / top, gr / 255 / top, b / 255 / top, THREE.SRGBColorSpace);
+          mix.add(hue.clone().multiplyScalar(peak));
+          // Its own light, not the room's: the scene's lights would wash the colour out to white.
+          lenses[i].color.copy(hue).multiplyScalar(0.15);
+          lenses[i].emissive.copy(hue);
+          lenses[i].emissiveIntensity = 0.35 + 0.65 * peak;
+        } else {
+          lenses[i].color.set(0xd8d4c6);
+          lenses[i].emissive.set(0x000000);
+        }
+        const m = halos[i].material as THREE.SpriteMaterial;
+        m.color.copy(peak > 0 ? hue : tint);
+        m.opacity = peak * 0.9;
+      }
+      level.v = Math.min(1, sum / 3);
+      if (sum > 0) tint.copy(mix.multiplyScalar(1 / sum));
+    },
+  };
+}
+
 function buildPart(part: CircuitPart): Built {
   switch (part.kind) {
     case 'led':
@@ -826,6 +974,8 @@ function buildPart(part: CircuitPart): Built {
       return buildServo(part);
     case 'lcd':
       return buildLcd(part);
+    case 'pixels':
+      return buildPixels(part);
     default:
       return buildInline(part);
   }
@@ -851,7 +1001,7 @@ function disposeTree(root: THREE.Object3D) {
 
 /** One of every kind of part, plain and as a see-through ghost, to compile their shaders ahead of time. */
 function warmParts(): THREE.Object3D[] {
-  const kinds: PartKind[] = ['led', 'resistor', 'button', 'pot', 'ldr', 'tmp36', 'buzzer', 'ir', 'servo', 'lcd'];
+  const kinds: PartKind[] = ['led', 'resistor', 'button', 'pot', 'ldr', 'tmp36', 'buzzer', 'ir', 'servo', 'lcd', 'pixels'];
   const at = { c: 10, r: 3 };
   const groups: THREE.Object3D[] = [];
   for (const kind of kinds) {
@@ -1191,8 +1341,11 @@ export class SimScene {
         const { at, color, level } = built.glow;
         light.position.copy(at);
         light.color.set(color);
-        // After the LED's own update, which works out its level.
-        this.updates.push(() => (light.intensity = level.v * 2.5));
+        // After the LED's own update, which works out its level (and, for an LED stick, its colour).
+        this.updates.push(() => {
+          light.intensity = level.v * 2.5;
+          if (typeof color !== 'number') light.color.copy(color);
+        });
       }
       for (const [name, at] of Object.entries(built.pads ?? {})) this.pads.set(padRef(part.id, name), at);
     }
@@ -1261,7 +1414,7 @@ export class SimScene {
   private placement(): CircuitPart | null {
     if (this.tool.kind !== 'place') return null;
     const p = this.tool.part;
-    if (p.kind === 'servo' || p.kind === 'lcd') {
+    if (isDeskPart(p.kind)) {
       return this.hoverDesk ? { ...p, id: 'ghost', pos: { x: this.hoverDesk.x, z: this.hoverDesk.z } } : null;
     }
     const hole = this.hoverEnd ? parseHole(this.hoverEnd) : null;
@@ -1269,7 +1422,7 @@ export class SimScene {
   }
 
   private canDrop(part: CircuitPart, ignoreId?: string) {
-    return part.kind === 'servo' || part.kind === 'lcd' || canPlace(this.circuit, part, ignoreId);
+    return isDeskPart(part.kind) || canPlace(this.circuit, part, ignoreId);
   }
 
   // ── Pointer ────────────────────────────────────────────────────────
@@ -1506,7 +1659,7 @@ export class SimScene {
       for (const u of this.updates) u(s, t);
       const l = this.boardLeds;
       const set = (m: THREE.Mesh, on: number) => ((m.material as THREE.MeshStandardMaterial).emissiveIntensity = on * 2.5);
-      set(l.ON, 1);
+      set(l.ON, s.power ? 1 : 0);
       // the L LED is wired to pin 13 on the board itself
       set(l.L, s.modes[13] === 'output' || s.modes[13] === 'pwm' ? (s.levels[13] ?? 0) / 255 : 0);
     }

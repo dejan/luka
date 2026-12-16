@@ -24,7 +24,10 @@ import {
   legHoles,
   PADS,
   parseHole,
+  PIXEL_COUNT,
+  pixelBar,
   PITCH,
+  RING,
   ROW_COUNT,
   ROW_NAMES,
   ROW_Z,
@@ -48,29 +51,53 @@ export const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 // ── Off-breadboard parts ──────────────────────────────────────────────
 export const SERVO = { w: 2.3, h: 1.2 };
 export const LCD = { w: 8, h: 3.6 };
+/** The WS2812 stick: a strip of board 53 mm by 10 mm with 8 LEDs along it. */
+/** The 8-LED ring, 32 mm across, with its 3-wire lead ending in a plug at the left. */
+const RING_C = { x: 0.8, y: 0 };
+const RING_R = 1.6;
+/** A point around the ring, in 8ths of a turn from the top, clockwise. LED 1 is at 0. */
+const onRing = (eighths: number): Pt => {
+  const a = -Math.PI / 2 + (eighths * 2 * Math.PI) / PIXEL_COUNT;
+  return { x: RING_C.x + Math.cos(a) * (RING_R - 0.42), y: RING_C.y + Math.sin(a) * (RING_R - 0.42) };
+};
+type DeskShape = 'servo' | 'lcd' | 'pixels' | 'ring';
+const deskShape = (part: Pick<CircuitPart, 'kind' | 'shape'>): DeskShape =>
+  part.kind === 'pixels' && part.shape === 'ring' ? 'ring' : (part.kind as DeskShape);
+const deskSize = (part: Pick<CircuitPart, 'kind' | 'shape' | 'count'>) => {
+  const kind = deskShape(part);
+  return kind === 'pixels' ? pixelBar(part) : kind === 'ring' ? RING : kind === 'servo' ? SERVO : LCD;
+};
 
 /**
- * A servo or LCD is drawn around its own middle, the right way up on screen:
+ * A servo, LCD or LED stick is drawn around its own middle, the right way up on screen:
  * x to the right, y down. In circuit coordinates that is a quarter turn back.
  */
 const deskTurn = (part: CircuitPart) => `translate(${part.pos!.x} ${part.pos!.z}) rotate(-90)`;
 const fromDesk = (part: CircuitPart, p: Pt): Pt => ({ x: part.pos!.x + p.y, y: part.pos!.z - p.x });
 
-/** Where each wire pad of a servo or LCD is, measured from the part's middle (see deskTurn). */
-function deskPads(kind: CircuitPart['kind']): Record<string, Pt> {
+/** Where each wire pad of a desk part is, measured from the part's middle (see deskTurn). */
+function deskPads(part: Pick<CircuitPart, 'kind' | 'shape' | 'count'>): Record<string, Pt> {
   const out: Record<string, Pt> = {};
-  const pads = PADS[kind] ?? [];
+  const kind = deskShape(part);
+  const pads = PADS[part.kind] ?? [];
   if (kind === 'servo') pads.forEach((pad, i) => (out[pad] = { x: -SERVO.w / 2 + 0.35 + i * PITCH, y: -SERVO.h / 2 - 0.3 }));
+  // a column at the stick's or strip's left end, as on the real one, and DOUT at the other end
+  else if (kind === 'pixels') {
+    const { w } = pixelBar(part);
+    pads.forEach((pad, i) => (out[pad] = pad === 'DOUT' ? { x: w / 2 - 0.25, y: 0 } : { x: -w / 2 + 0.28, y: (i - 1) * 0.3 }));
+  }
+  // the ring's lead ends in a 3-pin plug; DOUT is a pad on the ring, between LEDs 3 and 4
+  else if (kind === 'ring') pads.forEach((pad, i) => (out[pad] = pad === 'DOUT' ? onRing(2.5) : { x: -RING.w / 2 + 0.2, y: (i - 1) * PITCH }));
   // along the LCD's top edge, nearest the Uno, so wires don't cross the screen
   else pads.forEach((pad, i) => (out[pad] = { x: -LCD.w / 2 + 0.6 + i * 0.381, y: -LCD.h / 2 + 0.25 }));
   return out;
 }
 
-/** Where each wire pad of a servo or LCD is, in circuit coordinates. */
+/** Where each wire pad of a desk part is, in circuit coordinates. */
 export function padPositions(part: CircuitPart): Record<string, Pt> {
   const out: Record<string, Pt> = {};
   if (!PADS[part.kind] || !part.pos) return out;
-  for (const [pad, p] of Object.entries(deskPads(part.kind))) out[pad] = fromDesk(part, p);
+  for (const [pad, p] of Object.entries(deskPads(part))) out[pad] = fromDesk(part, p);
   return out;
 }
 
@@ -104,7 +131,7 @@ export function allEnds(circuit: Circuit): { ref: string; at: Pt }[] {
 /** The area a part covers, for picking it and drawing the selection. */
 export function partBounds(part: CircuitPart): Box | null {
   if (part.pos) {
-    const s = part.kind === 'servo' ? SERVO : LCD;
+    const s = deskSize(part);
     const extra = part.kind === 'servo' ? 0.45 : 0; // the servo's plug sticks out of its top
     // Upright on screen means a quarter turn in circuit coordinates: width and height swap.
     return { x: part.pos.x - s.h / 2 - extra, y: part.pos.z - s.w / 2, w: s.h + extra, h: s.w };
@@ -289,11 +316,16 @@ export type PartState = {
   lcd?: LcdView;
   lcdRows?: [string, string];
   irFlash?: boolean;
+  /** An LED stick's colours (0xRRGGBB), or null with no power. */
+  pixels?: number[] | null;
 };
 
 export function PartShape({ part, state = {} }: { part: CircuitPart; state?: PartState }) {
   if (part.kind === 'servo' && part.pos) return <Servo part={part} angle={state.servo} />;
   if (part.kind === 'lcd' && part.pos) return <Lcd part={part} view={state.lcd} rows={state.lcdRows} />;
+  if (part.kind === 'pixels' && part.pos) {
+    return part.shape === 'ring' ? <PixelRing part={part} colors={state.pixels} /> : <PixelStick part={part} colors={state.pixels} />;
+  }
 
   const legs = legHoles(part).map((l) => ({ name: l.name, at: holePos(l.hole) }));
   if (legs.length === 0) return null;
@@ -429,7 +461,7 @@ function Servo({ part, angle }: { part: CircuitPart; angle?: number | null }) {
         SERVO
       </text>
       <rect x={-SERVO.w / 2 + 0.2} y={-SERVO.h / 2 - 0.45} width={3 * PITCH + 0.1} height={0.3} rx={0.03} fill="#1c1c1c" />
-      {Object.entries(deskPads('servo')).map(([pad, p]) => (
+      {Object.entries(deskPads({ kind: 'servo' })).map(([pad, p]) => (
         <g key={pad}>
           <line x1={p.x} y1={p.y} x2={p.x} y2={-SERVO.h / 2} stroke={padColor[pad]} strokeWidth={0.06} />
           <circle cx={p.x} cy={p.y} r={0.06} fill="#000" />
@@ -461,7 +493,7 @@ function Lcd({ part, view, rows }: { part: CircuitPart; view?: LcdView; rows?: [
           ))}
         </g>
       )}
-      {Object.entries(deskPads('lcd')).map(([pad, p]) => (
+      {Object.entries(deskPads({ kind: 'lcd' })).map(([pad, p]) => (
         <g key={pad}>
           <circle cx={p.x} cy={p.y} r={0.09} fill="#d9b44a" />
           <circle cx={p.x} cy={p.y} r={0.045} fill="#222" />
@@ -469,6 +501,108 @@ function Lcd({ part, view, rows }: { part: CircuitPart; view?: LcdView; rows?: [
             {pad}
           </text>
         </g>
+      ))}
+    </g>
+  );
+}
+
+/**
+ * How a colour LED looks: its hue at full strength, and how bright it looks (0–1).
+ * A dim red is still red, just less of it.
+ */
+export function pixelLook(color: number): { hue: string; level: number } {
+  const r = (color >> 16) & 0xff;
+  const g = (color >> 8) & 0xff;
+  const b = color & 0xff;
+  const top = Math.max(r, g, b);
+  if (top === 0) return { hue: '#000000', level: 0 };
+  const k = 255 / top;
+  // The eye sees a dim LED as brighter than its share of the light: 20 % looks about half as bright.
+  return { hue: hex((Math.round(r * k) << 16) | (Math.round(g * k) << 8) | Math.round(b * k)), level: Math.sqrt(top / 255) };
+}
+
+/** One 5050 colour LED, lit in its colour. */
+function Pixel({ at, color }: { at: Pt; color: number }) {
+  const { hue, level } = pixelLook(color);
+  const { x, y } = at;
+  return (
+    <g>
+      <rect x={x - 0.25} y={y - 0.25} width={0.5} height={0.5} rx={0.04} fill="#eceae2" stroke="#b9b6ac" strokeWidth={0.02} />
+      <circle cx={x} cy={y} r={0.17} fill="#d8d4c6" />
+      {level > 0 && (
+        <>
+          <circle cx={x} cy={y} r={0.5} fill={hue} opacity={0.15 + 0.45 * level} filter="url(#pixel-glow)" />
+          <circle cx={x} cy={y} r={0.19} fill={hue} opacity={0.55 + 0.45 * level} />
+          <circle cx={x - 0.05} cy={y - 0.05} r={0.06} fill="#fff" opacity={0.25 + 0.5 * level} />
+        </>
+      )}
+    </g>
+  );
+}
+
+function PixelRing({ part, colors }: { part: CircuitPart; colors?: number[] | null }) {
+  const { DOUT: out, ...lead } = deskPads(part);
+  const leadColor: Record<string, string> = { GND: '#1b1b1b', DIN: '#22c55e', '5V': '#d62828' };
+  const plug = -RING.w / 2 + 0.2;
+  return (
+    <g transform={deskTurn(part)}>
+      {/* the lead, from the back of the ring to its plug */}
+      {Object.entries(lead).map(([pad, p]) => (
+        <path key={pad} d={`M${plug + 0.15} ${p.y} C${plug + 0.9} ${p.y} ${RING_C.x - RING_R - 0.3} ${p.y * 0.5} ${RING_C.x - RING_R + 0.25} ${p.y * 0.5}`} fill="none" stroke={leadColor[pad]} strokeWidth={0.07} />
+      ))}
+      <rect x={plug - 0.2} y={-0.42} width={0.4} height={0.84} rx={0.05} fill="#f2f2ee" stroke="#b9b6ac" strokeWidth={0.02} />
+      {Object.entries(lead).map(([pad, p]) => (
+        <g key={pad}>
+          <circle cx={p.x} cy={p.y} r={0.07} fill="#222" />
+          <text x={p.x - 0.28} y={p.y + 0.01} fontSize={0.12} textAnchor="end" fill="currentColor" className="text-muted-foreground" dominantBaseline="middle" fontFamily="ui-sans-serif, system-ui">
+            {pad}
+          </text>
+        </g>
+      ))}
+      <circle cx={RING_C.x} cy={RING_C.y} r={RING_R - 0.42} fill="none" stroke="#1b1d22" strokeWidth={0.84} />
+      <circle cx={RING_C.x} cy={RING_C.y} r={RING_R} fill="none" stroke="#0c0d10" strokeWidth={0.03} />
+      <circle cx={RING_C.x} cy={RING_C.y} r={RING_R - 0.84} fill="none" stroke="#0c0d10" strokeWidth={0.03} />
+      {Array.from({ length: PIXEL_COUNT }, (_, i) => (
+        <Pixel key={i} at={onRing(i)} color={colors?.[i] ?? 0} />
+      ))}
+      <PixelPad at={out} name="DO" />
+    </g>
+  );
+}
+
+/** A gold solder pad with its name beside it, on a stick, strip or ring. */
+function PixelPad({ at, name, left, ink = '#c9ccd3' }: { at: Pt; name: string; left?: boolean; ink?: string }) {
+  return (
+    <g>
+      <rect x={at.x - 0.1} y={at.y - 0.09} width={0.2} height={0.18} rx={0.03} fill="#d9b44a" />
+      <circle cx={at.x} cy={at.y} r={0.045} fill="#222" />
+      <text x={at.x + (left ? -0.17 : 0.17)} y={at.y + 0.01} fontSize={0.11} fill={ink} textAnchor={left ? 'end' : 'start'} dominantBaseline="middle" fontFamily="ui-sans-serif, system-ui">
+        {name}
+      </text>
+    </g>
+  );
+}
+
+/** A stick, or a strip of any length. */
+function PixelStick({ part, colors }: { part: CircuitPart; colors?: number[] | null }) {
+  const pads = deskPads(part);
+  const bar = pixelBar(part);
+  const strip = part.shape === 'strip';
+  return (
+    <g transform={deskTurn(part)}>
+      <rect x={-bar.w / 2} y={-bar.h / 2} width={bar.w} height={bar.h} rx={0.06} fill={strip ? '#f1f0ea' : '#1b1d22'} stroke={strip ? '#c9c6bb' : '#0c0d10'} strokeWidth={0.03} />
+      {strip && (
+        <>
+          {/* the copper tracks a strip has along each edge */}
+          <rect x={-bar.w / 2 + 0.5} y={-bar.h / 2 + 0.08} width={bar.w - 1} height={0.06} fill="#d9b44a" opacity={0.6} />
+          <rect x={-bar.w / 2 + 0.5} y={bar.h / 2 - 0.14} width={bar.w - 1} height={0.06} fill="#d9b44a" opacity={0.6} />
+        </>
+      )}
+      {Object.entries(pads).map(([pad, p]) => (
+        <PixelPad key={pad} at={p} name={pad === 'DOUT' ? 'DO' : pad} left={pad === 'DOUT'} ink={strip ? '#4a4d55' : undefined} />
+      ))}
+      {Array.from({ length: bar.count }, (_, i) => (
+        <Pixel key={i} at={{ x: bar.x(i), y: 0 }} color={colors?.[i] ?? 0} />
       ))}
     </g>
   );
@@ -496,6 +630,9 @@ export function GlowDefs() {
           <stop offset="100%" stopColor={c.on} stopOpacity={0} />
         </radialGradient>
       ))}
+      <filter id="pixel-glow" x="-1" y="-1" width="3" height="3">
+        <feGaussianBlur stdDeviation={0.14} />
+      </filter>
     </defs>
   );
 }

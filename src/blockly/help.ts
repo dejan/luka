@@ -129,6 +129,71 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
     code: '#include <Servo.h>\nServo servo_9;\nservo_9.attach(9);  // in setup\nservo_9.write(90);',
   },
 
+  // ── Color LEDs ──────────────────────────────────────────────────────
+  pixels_setup: {
+    title: 'color LEDs on pin … : … LEDs in all',
+    about: 'Says how many color LEDs are on the pin, for a strip, or for a ring and a strip chained together. Without it, the pin has 8 LEDs: one stick or ring.',
+    how: [
+      'Put it in "when Arduino starts", before the other color LED blocks.',
+      'To chain them, wire the DOUT (data out, sometimes DO) pad of the first to the DIN pad of the next. Count every LED in the chain: an 8-LED ring and a 30-LED strip make 38.',
+      'The LEDs are numbered along the chain: 1 to 8 on the ring, then 9 to 38 on the strip.',
+      'A long strip needs more power than the Arduino gives. Up to about 30 LEDs is fine at low brightness; for more, use a separate 5V supply and join its GND to the Arduino\'s GND.',
+    ],
+    example: '"when Arduino starts": color LEDs on pin 6: 38 LEDs in all. "forever": "count with i from 1 to 38": set LED i to blue, wait 30 milliseconds. Blue runs round the ring and on along the strip.',
+    code: 'Adafruit_NeoPixel pixels_6(38, 6, NEO_GRB + NEO_KHZ800);',
+  },
+  pixels_set: {
+    title: 'color LEDs on pin … set LED … to …',
+    about: 'Lights one LED of an 8-LED stick or ring (WS2812, also called NeoPixel) in a color. Each LED can be any color, and only one pin is needed for all eight.',
+    how: [
+      'Wire GND to GND, 5V to 5V, and DIN (data in, sometimes just IN) to the pin. Some boards say VCC or 4-7VDC instead of 5V. A ring with a 3-wire cable is usually black GND, red 5V and the third wire DIN, but check the label on the back.',
+      'The LEDs are numbered 1 to 8: on a stick from the end with the DIN pad, on a ring around the circle. Numbers outside 1 to 8 do nothing.',
+      'For a strip, or a ring and a strip chained together, say how many LEDs there are with "color LEDs on pin … : … LEDs in all".',
+      'An LED keeps its color until you change it. To turn one off, set it to the "off" color.',
+      'Plug in a color block, or "color red green blue" to mix your own.',
+    ],
+    example: '"count with i from 1 to 8": set LED i to red, wait 100 milliseconds, set LED i to off. A red dot runs along the stick, or round the ring.',
+    code: '#include <Adafruit_NeoPixel.h>\nAdafruit_NeoPixel pixels_6(8, 6, NEO_GRB + NEO_KHZ800);\npixels_6.begin();  // in setup\npixels_6.setPixelColor(0, 0xFF0000);  // LED 1\npixels_6.show();',
+  },
+  pixels_fill: {
+    title: 'color LEDs on pin … set all to …',
+    about: 'Lights all the LEDs on the pin in the same color: the stick or ring, or the whole chain.',
+    how: ['Use the "off" color, or "color LEDs all off", to turn them all off.'],
+    example: 'In "forever": set all LEDs to red, wait 1 second, set all LEDs to blue, wait 1 second. A police light!',
+    code: 'pixels_6.fill(0x0000FF);\npixels_6.show();',
+  },
+  pixels_clear: {
+    title: 'color LEDs on pin … all off',
+    about: 'Turns off all eight LEDs of the stick or ring.',
+    code: 'pixels_6.clear();\npixels_6.show();',
+  },
+  pixels_brightness: {
+    title: 'color LEDs on pin … brightness … %',
+    about: 'Sets how bright the whole stick or ring is, from 0 to 100 %. Colors set before and after are both dimmed.',
+    how: [
+      'These LEDs are very bright, and eight of them in white take a lot of power from the USB port. 10 to 30 % is plenty on a desk.',
+      'Put it in "when Arduino starts". Turning the brightness up and down a lot makes colors less exact, because dimming rounds them off.',
+    ],
+    example: 'In "when Arduino starts": brightness 20 %. Then the rest of the program uses colors as usual.',
+    code: 'pixels_6.setBrightness(51);  // 20 % of 255\npixels_6.show();',
+  },
+  pixels_color: {
+    title: 'color',
+    about: 'A color for the color LEDs: pick one from the list. "off" is no light at all.',
+    how: ['Store a color in a variable to use it in many places, or pass it from one block to another.'],
+    code: '0xFF0000  // red: red, green and blue, two hex digits each',
+  },
+  pixels_rgb: {
+    title: 'color red … green … blue …',
+    about: 'Mixes a color from red, green and blue light, each from 0 (none) to 255 (full).',
+    how: [
+      'Light mixes differently from paint: red and green make yellow, red and blue make purple, all three make white.',
+      'Plug in a knob or a sensor (with "map" to turn 0–1023 into 0–255) to change the color by hand.',
+    ],
+    example: 'set all LEDs to color red "map read knob on pin A0 from 0–1023 to 0–255" green 0 blue 255. The knob fades the LEDs from blue to purple.',
+    code: 'Adafruit_NeoPixel::Color(255, 128, 0)  // orange',
+  },
+
   // ── LCD ─────────────────────────────────────────────────────────────
   lcd_print: {
     title: 'LCD write …',

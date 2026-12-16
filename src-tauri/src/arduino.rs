@@ -1,7 +1,8 @@
 //! Talks to the bundled arduino-cli: finding boards, compiling and uploading.
 //!
 //! arduino-cli ships as a Tauri sidecar. Its data directory (the AVR core and
-//! toolchain) and user directory (Servo, LiquidCrystal) are bundled as app
+//! toolchain) and user directory (Servo, LiquidCrystal, IRremote, Adafruit
+//! NeoPixel) are bundled as app
 //! resources, so nothing is downloaded at run time and the app works offline.
 
 use serde::Serialize;

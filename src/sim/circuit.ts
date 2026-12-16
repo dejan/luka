@@ -54,8 +54,9 @@ export const UNO_PINS: Record<string, { x: number; z: number; label: string }> =
 export const unoPinName = (pin: number, analogOffset = 14) => (pin >= analogOffset ? `A${pin - analogOffset}` : `D${pin}`);
 
 // ── Parts ─────────────────────────────────────────────────────────────
-export type PartKind = 'led' | 'resistor' | 'button' | 'pot' | 'ldr' | 'tmp36' | 'buzzer' | 'ir' | 'servo' | 'lcd';
+export type PartKind = 'led' | 'resistor' | 'button' | 'pot' | 'ldr' | 'tmp36' | 'buzzer' | 'ir' | 'servo' | 'lcd' | 'pixels';
 export type Hole = { c: number; r: number };
+export type PixelShape = 'stick' | 'ring' | 'strip';
 
 export type CircuitPart = {
   id: string;
@@ -68,8 +69,12 @@ export type CircuitPart = {
   to?: Hole;
   color?: LedColor;
   ohms?: number;
-  /** Servo and LCD sit on the desk, with wire pads: where they are (cm). */
+  /** Servo, LCD and LED stick or ring sit on the desk, with wire pads: where they are (cm). */
   pos?: { x: number; z: number };
+  /** Color LEDs: 8 in a row on a stick (the default), 8 around a ring, or a strip of any length. */
+  shape?: PixelShape;
+  /** An LED strip: how many LEDs it has. */
+  count?: number;
 };
 
 export type Wire = { id: string; a: string; b: string; color: number };
@@ -94,7 +99,29 @@ export const TURNABLE: PartKind[] = ['led', 'ldr', 'buzzer'];
 export const PADS: Partial<Record<PartKind, string[]>> = {
   servo: ['signal', '+', '−'],
   lcd: ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'],
+  // DOUT passes the data on, so more color LEDs can be chained after these.
+  pixels: ['GND', 'DIN', '5V', 'DOUT'],
 };
+
+/** Parts that sit on the desk next to the breadboard, wired by their pads, not pushed into holes. */
+export const DESK_KINDS: PartKind[] = ['servo', 'lcd', 'pixels'];
+export const isDeskPart = (kind: PartKind) => DESK_KINDS.includes(kind);
+
+/** The pads a program's pins go to, for each desk part. */
+export const SIGNAL_PADS: Partial<Record<PartKind, string[]>> = {
+  servo: ['signal'],
+  lcd: ['RS', 'E', 'D4', 'D5', 'D6', 'D7'],
+  pixels: ['DIN'],
+};
+
+/** How many colour LEDs the LED stick or ring (WS2812 "NeoPixels") has, and a new program's color LEDs. */
+export const PIXEL_COUNT = 8;
+/** A new LED strip's length, and the most LEDs a strip, or a pin's chain, can have. */
+export const STRIP_COUNT = 30;
+export const MAX_PIXELS = 300;
+/** How many LEDs a color LED part has. */
+export const pixelCount = (part: Pick<CircuitPart, 'shape' | 'count'>) =>
+  part.shape === 'strip' ? Math.max(1, Math.min(MAX_PIXELS, Math.round(part.count ?? STRIP_COUNT))) : PIXEL_COUNT;
 
 /** Where each leg of a breadboard part goes. */
 export function legHoles(part: CircuitPart): { name: string; hole: Hole }[] {
@@ -129,7 +156,7 @@ export function describeEnd(ref: string, circuit?: Circuit): string {
   if (ref.startsWith('pad:')) {
     const [, id, pad] = ref.split(':');
     const part = circuit?.parts.find((p) => p.id === id);
-    return `${part ? PART_NAMES[part.kind] : 'part'} ${pad}`;
+    return `${part ? partName(part) : 'part'} ${pad}`;
   }
   return ref;
 }
@@ -145,7 +172,12 @@ export const PART_NAMES: Record<PartKind, string> = {
   ir: 'IR receiver',
   servo: 'servo',
   lcd: 'LCD screen',
+  pixels: 'LED stick',
 };
+
+/** A part's name: like PART_NAMES, but an LED ring is called a ring. */
+export const partName = (part: Pick<CircuitPart, 'kind' | 'shape'>) =>
+  part.kind === 'pixels' && part.shape === 'ring' ? 'LED ring' : part.kind === 'pixels' && part.shape === 'strip' ? 'LED strip' : PART_NAMES[part.kind];
 
 let counter = 0;
 export const newId = (kind: string) => `${kind}-${Date.now().toString(36)}-${(counter++).toString(36)}`;
@@ -175,3 +207,20 @@ export function parseCircuit(data: unknown): Circuit | undefined {
     wires: c.wires.filter((w) => w && typeof w.a === 'string' && typeof w.b === 'string'),
   };
 }
+
+/** The size of a color LED stick, which a strip shares the width of. */
+export const PIXELS = { w: 6.2, h: 1.0 };
+/**
+ * A stick or a strip: a bar with its input pads at the left end, DOUT at the right
+ * and the LEDs in between. A real strip's LEDs are 1.7 cm apart (60 a metre); here
+ * they are drawn closer, so a long one still fits on the desk.
+ */
+export function pixelBar(part: Pick<CircuitPart, 'shape' | 'count'>) {
+  const strip = part.shape === 'strip';
+  const count = pixelCount(part);
+  const step = strip ? 0.7 : 0.62;
+  const w = strip ? count * step + 1.5 : PIXELS.w;
+  return { w, h: PIXELS.h, count, x: (i: number) => -w / 2 + 1.05 + i * step };
+}
+/** The 8-LED ring, 32 mm across, with its 3-wire lead ending in a plug at the left. */
+export const RING = { w: 5.0, h: 3.4 };

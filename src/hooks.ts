@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 const THEME_KEY = 'luka.theme';
 const query = '(prefers-color-scheme: dark)';
@@ -22,8 +22,18 @@ export function useTheme() {
   }, []);
 
   const dark = saved ? saved === 'dark' : systemDark;
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (root.classList.contains('dark') === dark) return;
+    // Switch every colour at once. Elements with a colour transition (the
+    // sidebar's search row, buttons, dividers) would otherwise fade into the new
+    // theme over 150ms while everything around them has already changed.
+    const still = document.createElement('style');
+    still.textContent = '*,*::before,*::after{transition:none!important}';
+    document.head.appendChild(still);
+    root.classList.toggle('dark', dark);
+    void getComputedStyle(root).color; // apply the new colours while transitions are off
+    requestAnimationFrame(() => requestAnimationFrame(() => still.remove()));
   }, [dark]);
 
   function toggle() {

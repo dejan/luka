@@ -5,7 +5,7 @@
  */
 import type { SimPins } from './pins';
 import { DEFAULT_LCD_PINS } from '@/blockly/generator';
-import { analogPinOffset, type Circuit, emptyCircuit } from './circuit';
+import { analogPinOffset, type Circuit, emptyCircuit, MAX_PIXELS, PIXEL_COUNT } from './circuit';
 import { type Electrics, evaluate } from './electrics';
 
 export type PinMode = 'unset' | 'output' | 'pwm' | 'servo' | 'input' | 'pullup' | 'analog';
@@ -24,6 +24,17 @@ export type SimSnapshot = {
   pressed: Set<string>;
   values: Map<string, number>;
   electrics: Electrics;
+  /** The power switch is on: the green ON light is lit. */
+  power: boolean;
+  /** The colours an LED stick on each pin is showing (0xRRGGBB, first LED first). */
+  pixels: Map<number, number[]>;
+};
+
+/** A colour at a brightness from 0 to 255, the way the Adafruit library scales it. */
+export const dimColor = (color: number, level: number) => {
+  if (level >= 255) return color;
+  const ch = (shift: number) => ((((color >> shift) & 0xff) * (level + 1)) >> 8) << shift;
+  return ch(16) | ch(8) | ch(0);
 };
 
 const LCD_COLS = 16;
@@ -42,6 +53,10 @@ export class SimBoard implements SimPins {
   private levels: number[];
   private modes: PinMode[];
   private servos = new Map<number, number>();
+  /** What the program has set each LED stick's LEDs to, and its brightness. */
+  private pixelData = new Map<number, { colors: number[]; level: number }>();
+  /** What each LED stick shows. */
+  private pixelShown = new Map<number, number[]>();
   private lcdRows: [string, string] = [blankRow(), blankRow()];
   private cursor = { col: 0, row: 0 };
   private lcdPins = lcdDefaults();
@@ -58,6 +73,7 @@ export class SimBoard implements SimPins {
   private listeners = new Set<() => void>();
   private remoteListeners = new Set<(code: number) => void>();
   private serialInputListeners = new Set<(text: string) => void>();
+  private power = true;
   private snap: SimSnapshot | null = null;
   private elec: Electrics | null = null;
   readonly analogOffset: number;
@@ -88,6 +104,7 @@ export class SimBoard implements SimPins {
         modes: this.modes,
         levels: this.levels,
         servos: this.servos,
+        pixels: this.pixelShown,
         tone: this.currentTone,
         irPin: this.irPin,
         lcdPins: this.lcdPins,
@@ -111,6 +128,8 @@ export class SimBoard implements SimPins {
       pressed: new Set(this.pressed),
       values: new Map(this.values),
       electrics: this.electrics(),
+      power: this.power,
+      pixels: new Map(this.pixelShown),
     };
     return this.snap;
   };
@@ -122,10 +141,19 @@ export class SimBoard implements SimPins {
     this.lcdRows = [blankRow(), blankRow()];
     this.cursor = { col: 0, row: 0 };
     this.lcdPins = lcdDefaults();
+    this.pixelData.clear();
+    this.pixelShown.clear();
     this.irState.fresh = false;
     this.serialQueue = [];
     this.serialLast = '';
     this.stopTone();
+    this.changed();
+  }
+
+  /** The power switch, for the board's ON light. What runs is up to the app. */
+  setPower(on: boolean) {
+    if (on === this.power) return;
+    this.power = on;
     this.changed();
   }
 
@@ -194,6 +222,11 @@ export class SimBoard implements SimPins {
     if (!tone ? !now : now && now.pin === tone.pin && now.hz === tone.hz) return;
     this.stopTone();
     this.currentTone = tone && { ...tone, until: Infinity };
+    this.changed();
+  }
+  /** The colours an LED stick took in, read off its data line. */
+  drivePixels(pin: number, colors: number[]) {
+    this.pixelShown.set(pin, [...colors]);
     this.changed();
   }
   /** What the LCD's own chip shows, worked out from its pins. */
@@ -266,6 +299,41 @@ export class SimBoard implements SimPins {
       this.lcdRows = [blankRow(), blankRow()];
       this.cursor = { col: 0, row: 0 };
       this.changed();
+    },
+  };
+
+  // Each change shows straight away: the blocks have no separate "show" step.
+  private pixelsOf(pin: number) {
+    let d = this.pixelData.get(pin);
+    if (!d) this.pixelData.set(pin, (d = { colors: Array(PIXEL_COUNT).fill(0), level: 255 }));
+    return d;
+  }
+  private showPixels(pin: number) {
+    const d = this.pixelsOf(pin);
+    this.drivePixels(pin, d.colors.map((c) => dimColor(c, d.level)));
+  }
+
+  pixels = {
+    setup: (pin: number, count: number) => {
+      const d = this.pixelsOf(pin);
+      const n = Math.max(1, Math.min(MAX_PIXELS, Math.round(count)));
+      if (n === d.colors.length) return;
+      d.colors = Array.from({ length: n }, (_, i) => d.colors[i] ?? 0);
+      this.showPixels(pin);
+    },
+    set: (pin: number, index: number, color: number) => {
+      const d = this.pixelsOf(pin);
+      if (index < 0 || index >= d.colors.length) return; // like the library, LEDs past the end are left alone
+      d.colors[index] = color & 0xffffff;
+      this.showPixels(pin);
+    },
+    fill: (pin: number, color: number) => {
+      this.pixelsOf(pin).colors.fill(color & 0xffffff);
+      this.showPixels(pin);
+    },
+    brightness: (pin: number, level: number) => {
+      this.pixelsOf(pin).level = Math.max(0, Math.min(255, Math.round(level)));
+      this.showPixels(pin);
     },
   };
 

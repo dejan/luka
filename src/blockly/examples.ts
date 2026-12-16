@@ -193,7 +193,7 @@ const jingleBells = program(
 export const firstProject: Example = {
   id: 'hello-world',
   name: 'Hello World',
-  description: 'Say hello on the LCD screen and on the Serial tab.',
+  description: 'Blink a hello on the LCD screen.',
   workspace: {
     blocks: {
       languageVersion: 0,
@@ -204,11 +204,13 @@ export const firstProject: Example = {
           x: 40,
           y: 40,
           inputs: {
+            // The greeting blinks: on for a second, off for half a second.
             DO: chain(
               { type: 'lcd_set_cursor', inputs: { COL: n(0), ROW: n(0) } },
               { type: 'lcd_print', inputs: { TEXT: t('Hello, world!') } },
-              { type: 'serial_print', inputs: { TEXT: t('Hello, world!') } },
               wait(1),
+              { type: 'lcd_clear' },
+              wait(0.5),
             )!,
           },
         },
@@ -333,6 +335,53 @@ export const examples: Example[] = [
                 DO0: chain(led('13', 'LOW'))!,
               },
             } as BlockJson,
+          ],
+        ),
+      },
+    },
+  },
+  {
+    id: 'led-stick',
+    name: 'Color LEDs rainbow',
+    description: 'An 8-LED color stick or ring on pin 6 fills up with random colors, one LED at a time.',
+    workspace: {
+      variables: [{ name: 'i', id: 'var-i' }],
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [{ type: 'pixels_brightness', fields: { PIN: '6' }, inputs: { VALUE: n(20) } }],
+          [
+            {
+              type: 'controls_for',
+              fields: { VAR: { id: 'var-i' } },
+              inputs: {
+                FROM: n(1),
+                TO: n(8),
+                BY: n(1),
+                DO: chain(
+                  {
+                    type: 'pixels_set',
+                    fields: { PIN: '6' },
+                    inputs: {
+                      INDEX: { ...n(1), ...v('var-i') },
+                      COLOR: {
+                        shadow: { type: 'pixels_color', fields: { COLOR: '0xFF0000' } },
+                        block: {
+                          type: 'pixels_rgb',
+                          inputs: Object.fromEntries(
+                            ['R', 'G', 'B'].map((c) => [c, { ...n(0), block: { type: 'math_random_int', inputs: { FROM: n(0), TO: n(255) } } }]),
+                          ),
+                        },
+                      },
+                    },
+                  },
+                  { type: 'time_wait', inputs: { AMOUNT: n(150) }, fields: { UNIT: 'MS' } },
+                )!,
+              },
+            } as BlockJson,
+            wait(1),
+            { type: 'pixels_clear', fields: { PIN: '6' } },
+            { type: 'time_wait', inputs: { AMOUNT: n(300) }, fields: { UNIT: 'MS' } },
           ],
         ),
       },

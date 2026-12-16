@@ -1,6 +1,7 @@
 import { COLORS } from './blocks';
 
 const num = (n: number) => ({ shadow: { type: 'math_number', fields: { NUM: n } } });
+const color = (c: string) => ({ shadow: { type: 'pixels_color', fields: { COLOR: c } } });
 const txt = (t: string) => ({ shadow: { type: 'text', fields: { TEXT: t } } });
 
 const block = (type: string, inputs?: Record<string, unknown>, fields?: Record<string, unknown>) => ({
@@ -27,6 +28,20 @@ export const toolbox = {
         block('led_set'),
         block('led_set', undefined, { STATE: 'LOW' }),
         block('led_brightness', { VALUE: num(50) }),
+      ],
+    },
+    {
+      kind: 'category',
+      name: 'Color LEDs',
+      colour: COLORS.pixels,
+      contents: [
+        block('pixels_set', { INDEX: num(1), COLOR: color('0xFF0000') }),
+        block('pixels_fill', { COLOR: color('0x0000FF') }),
+        block('pixels_clear'),
+        block('pixels_brightness', { VALUE: num(20) }),
+        block('pixels_color'),
+        block('pixels_rgb', { R: num(255), G: num(128), B: num(0) }),
+        block('pixels_setup'),
       ],
     },
     {

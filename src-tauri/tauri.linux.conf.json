@@ -1,0 +1,16 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "Luka",
+        "width": 1200,
+        "height": 760,
+        "center": true,
+        "minWidth": 640,
+        "minHeight": 640,
+        "visible": false,
+        "transparent": true
+      }
+    ]
+  }
+}

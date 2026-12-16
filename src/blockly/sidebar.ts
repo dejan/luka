@@ -57,6 +57,8 @@ const GAP = {
 // their text and corner radius, in pixels on screen.
 const BUTTON = { marginX: 8, marginY: 5, radius: 6 };
 
+const NBSP = '\u00a0';
+
 /** The icon before a section's name: this many pixels square, then a gap before the name. */
 const ICON = { size: 16, gap: 8 };
 /**
@@ -307,11 +309,23 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
     if (this.rescale()) this.resize();
   }
 
-  /** buildSidebar() gives separator gaps in pixels on screen: convert them to sidebar units. */
+  /**
+   * buildSidebar() gives separator gaps in pixels on screen: convert them to sidebar units.
+   * Also joins the words of button and label text with no-break spaces. Blockly
+   * finds a button's height by putting its text in a page element with no set
+   * width, and some Linux WebKits (at fractional display scaling) make that
+   * element a hair too narrow, so a two-word name wrapped and its row came out
+   * twice as tall, name at the top and icon in the middle.
+   */
   private inUnits(def: Blockly.utils.toolbox.FlyoutDefinition | string): Blockly.utils.toolbox.FlyoutDefinition | string {
-    type Entry = { kind?: string; gap?: unknown };
+    type Entry = { kind?: string; gap?: unknown; text?: unknown };
     const convert = (items: Entry[]) =>
-      items.map((it) => (it.kind === 'sep' && typeof it.gap === 'number' ? { ...it, gap: Math.round(this.px(it.gap)) } : it));
+      items.map((it) => {
+        if (it.kind === 'sep' && typeof it.gap === 'number') return { ...it, gap: Math.round(this.px(it.gap)) };
+        if ((it.kind === 'button' || it.kind === 'label') && typeof it.text === 'string')
+          return { ...it, text: it.text.replace(/ /g, NBSP) };
+        return it;
+      });
     if (Array.isArray(def)) return convert(def as Entry[]) as Blockly.utils.toolbox.FlyoutDefinition;
     const contents = (def as { contents?: unknown }).contents;
     if (!Array.isArray(contents)) return def;
@@ -351,7 +365,8 @@ export class SidebarFlyout extends Blockly.VerticalFlyout {
 
     if (header) {
       const margin = this.px(BUTTON.marginX);
-      const category = categories.find((c) => c.name === button.getButtonText());
+      const name = button.getButtonText().replaceAll(NBSP, ' ');
+      const category = categories.find((c) => c.name === name);
       const text = fixed.querySelector('text');
       text?.setAttribute('text-anchor', 'start');
       text?.setAttribute('x', String(margin + this.px(SIDEBAR_INDENT)));

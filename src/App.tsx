@@ -17,7 +17,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { arduinoGenerator, Blockly, defaultWorkspace, emptyWorkspace, examples, firstProject } from '@/blockly';
-import { BlocklyEditor, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
+import { BlocklyEditor, SIDEBAR_START_WIDTH, type BlocklyEditorHandle } from '@/components/BlocklyEditor';
 import { CodePanel } from '@/components/CodePanel';
 import { CppEditor } from '@/components/CppEditor';
 import { BoardInfo } from '@/components/BoardInfo';
@@ -26,7 +26,7 @@ import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
-import { isWindowsDesktop, WindowControls } from '@/components/WindowControls';
+import { drawsWindowControls, WindowControls } from '@/components/WindowControls';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -40,6 +40,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { type Status, UploadStatus } from '@/components/UploadStatus';
 import { useTheme } from '@/hooks';
 import { matchWindowBackground, showWindow } from '@/lib/appWindow';
+import { isLinuxDesktop } from '@/lib/linuxWindow';
 import {
   BOARDS,
   buildSketch,
@@ -50,8 +51,10 @@ import {
   isDesktop,
   listPorts,
   measureSketch,
+  grantPortAccess,
   openUrl,
   type Port,
+  portAccess,
   serialClose,
   serialOpen,
   serialWrite,
@@ -60,6 +63,7 @@ import { type MemoryUse, parseMemoryUse } from '@/lib/boards';
 import { boardDidNotAnswer, boardKnown, likelyBoard, loadRemembered, remember, uploadCandidates } from '@/lib/detect';
 import { useMemoryUse } from '@/lib/useMemoryUse';
 import { explainFailure } from '@/lib/messages';
+import { accessMessage, grantFailedMessage, grantedMessage, joinCommand } from '@/lib/portAccess';
 import { type Diagnostic, firstError, parseDiagnostics, partsFromCode } from '@/lib/cpp';
 import { type Language, parseProject, type Program, programOf, serializeProject } from '@/lib/project';
 import { byName, newProjectId, type ProjectMeta, projectStore, uniqueName } from '@/lib/projects';
@@ -70,7 +74,7 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
-import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors } from '@/sim/parts';
+import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors, withPixelChains } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
 import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
@@ -187,11 +191,9 @@ export default function App() {
   const [scanning, setScanning] = useState(false);
 
   // ── The virtual Arduino ───────────────────────────────────────────
-  /** Upload goes to the virtual Arduino next to the blocks instead of a USB board. */
-  const [virtual, setVirtual] = useState(() => {
-    const saved = localStorage.getItem(DEVICE_KEY);
-    return saved ? saved === 'virtual' : !isDesktop;
-  });
+  /** Upload goes to the virtual Arduino next to the blocks instead of a USB board.
+   *  A first start picks the virtual Arduino, so the program runs without any hardware. */
+  const [virtual, setVirtual] = useState(() => localStorage.getItem(DEVICE_KEY) !== 'usb');
   useEffect(() => localStorage.setItem(DEVICE_KEY, virtual ? 'virtual' : 'usb'), [virtual]);
   const [simBoard] = useState(() => new SimBoard());
   const [circuit, setCircuit] = useState<Circuit>(() => autosave?.circuit ?? emptyCircuit());
@@ -204,6 +206,8 @@ export default function App() {
   /** The virtual Arduino's power switch. While it's on, the board runs the blocks as they are, live. */
   const [power, setPower] = useState(() => localStorage.getItem(SIM_POWER_KEY) !== 'off');
   useEffect(() => localStorage.setItem(SIM_POWER_KEY, power ? 'on' : 'off'), [power]);
+  // The board's green ON light follows the switch.
+  useEffect(() => simBoard.setPower(power), [simBoard, power]);
   /** How much of the device panel's height the device view takes; messages get the rest. */
   const [deviceSplit, setDeviceSplit] = useState(() => Number(localStorage.getItem(DEVICE_SPLIT_KEY)) || deviceSplitFor(window.innerHeight));
   const [simSound, setSimSound] = useState(() => localStorage.getItem(SIM_SOUND_KEY) !== 'off');
@@ -220,21 +224,22 @@ export default function App() {
   const [log, setLog] = useState<string[]>([]);
   // The device panel on the right: the board, then its messages. Open unless closed.
   const [serialConnected, setSerialConnected] = useState(false);
-  // The app starts with the block list as narrow as it goes and the device panel as wide as the
-  // ribbon and the block list together, so the two sides match and the canvas gets the rest.
-  // The device panel follows the block list until the person drags the panel's own edge.
-  const [sidebarWidth, setSidebarWidth] = useState(0);
-  const [draggedPanelWidth, setPanelWidth] = useState<number | null>(null);
-  const startPanelWidth = sidebarWidth ? RIBBON + sidebarWidth : PANEL_MIN;
+  // The device panel starts as wide as the ribbon and the block list's starting width together,
+  // so the two sides match and the canvas gets the rest. From then on the two are independent:
+  // dragging the block list's edge doesn't move the panel's, and the panel's width is fixed from
+  // the first frame, so it doesn't change as the app starts.
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_START_WIDTH);
+  const [panelWidth, setPanelWidth] = useState(RIBBON + SIDEBAR_START_WIDTH);
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
   useEffect(() => {
     const resized = () => setWindowWidth(window.innerWidth);
     window.addEventListener('resize', resized);
     return () => window.removeEventListener('resize', resized);
   }, []);
-  /** The width asked for, which a narrow window can shrink on screen without forgetting it. */
-  const panelWidth = draggedPanelWidth ?? startPanelWidth;
-  const shownPanelWidth = Math.max(Math.min(panelWidth, windowWidth - RIBBON - sidebarWidth - CANVAS_MIN), Math.min(PANEL_FLOOR, panelWidth));
+  /** On screen: a narrow window can shrink the panel without it forgetting the width asked for. */
+  // A window with no width yet (on Linux, until it is shown) squeezes nothing.
+  const room = windowWidth ? windowWidth - RIBBON - sidebarWidth - CANVAS_MIN : Infinity;
+  const shownPanelWidth = Math.max(Math.min(panelWidth, room), Math.min(PANEL_FLOOR, panelWidth));
   // The page stays blank until the block list has its width and the program sits in the middle
   // of the canvas, so the panels don't visibly settle as the app starts. A second at most.
   const [ready, setReady] = useState(false);
@@ -243,8 +248,15 @@ export default function App() {
     return () => clearTimeout(giveUp);
   }, []);
   // The desktop window stays hidden until then, instead of showing a blank (or white) window.
+  // Not on Linux: there a hidden window has no size, so nothing in it can be laid out. Its window
+  // is see-through, so it is shown at once with the page hidden in it, and the page is revealed
+  // once it is ready (index.css: html.linux-starting).
+  useEffect(() => {
+    if (isLinuxDesktop) void showWindow();
+  }, []);
   useEffect(() => {
     if (ready) void showWindow();
+    if (ready) document.documentElement.classList.remove('linux-starting');
   }, [ready]);
   // Behind the page, the window is the page's colour: light or dark.
   useEffect(() => {
@@ -297,6 +309,36 @@ export default function App() {
     } finally {
       setScanning(false);
     }
+  }, []);
+
+  /**
+   * Linux opens USB ports only to one group (dialout, or uucp on Arch). When this port is
+   * kept from Luka, says so with a button that asks for the password and joins the group,
+   * and returns what it said; null when the port can be opened. `quiet`: only if nothing
+   * else is being said, for a board that was just plugged in.
+   */
+  const portProblem = useCallback(async (address: string, quiet = false): Promise<string | null> => {
+    const access = await portAccess(address);
+    if (access.ok) return null;
+    const group = access.group ?? 'dialout';
+    const allow = async () => {
+      try {
+        await grantPortAccess(group);
+        setStatus({ kind: 'notice', message: grantedMessage });
+      } catch (e) {
+        setStatus({ kind: 'error', message: grantFailedMessage(String(e)), command: joinCommand(group) });
+      }
+    };
+    const message = accessMessage(access);
+    const next: Status = {
+      kind: quiet ? 'notice' : 'error',
+      message,
+      // The other way, for someone who'd rather not give Luka their password: the same thing by hand.
+      command: access.needsRestart ? undefined : joinCommand(group),
+      actions: access.needsRestart ? undefined : [{ label: 'Allow…', run: () => void allow() }],
+    };
+    setStatus((st) => (quiet && st.kind !== 'idle' ? st : next));
+    return message;
   }, []);
 
   useEffect(() => {
@@ -747,6 +789,11 @@ export default function App() {
     // Look again right before uploading, in case the board was just plugged in.
     const target = await refreshPorts();
     if (!target) setStatus({ kind: 'busy', message: 'Checking your program…' });
+    const denied = target ? await portProblem(target) : null;
+    if (denied) {
+      busyRef.current = false;
+      return { ok: false, message: denied, log: [] };
+    }
     const reopenSerial = !!target && serialConnected;
     if (reopenSerial) {
       await serialClose();
@@ -858,7 +905,7 @@ export default function App() {
     const startX = e.clientX;
     const startWidth = shownPanelWidth;
     const move = (ev: PointerEvent) =>
-      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), Math.min(PANEL_MIN, startPanelWidth)), window.innerWidth * 0.65));
+      setPanelWidth(Math.min(Math.max(startWidth - (ev.clientX - startX), PANEL_MIN), window.innerWidth * 0.65));
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
@@ -896,6 +943,11 @@ export default function App() {
   }
 
   const selectedPort = ports.find((p) => p.address === port);
+  // A board that was just plugged in or chosen, on a computer that keeps its port from Luka:
+  // said before Upload is pressed, so the first try isn't a failure.
+  useEffect(() => {
+    if (port && !virtual) void portProblem(port, true);
+  }, [port, virtual, portProblem]);
   /** A clone whose board isn't known yet (no upload to it has worked): it is plainly "Arduino" until one does. */
   const boardUnsure = boardAuto && !!selectedPort && !boardKnown(selectedPort, remembered);
   const shownBoardName = boardUnsure ? 'Arduino' : boardName;
@@ -934,7 +986,7 @@ export default function App() {
     const ws = editor.current?.workspace();
     const now = projectNow.current;
     const found = now.language === 'cpp' ? partsFromCode(now.code, simBoard.analogOffset) : ws ? partsFromWorkspace(ws) : blockParts;
-    const parts = withLedColors(found, ledColors);
+    const parts = withPixelChains(withLedColors(found, ledColors), circuitNow.current);
     const { circuit: c, leftOut } = autoCircuitReport(parts, simBoard.analogOffset);
     leftOutNow.current = leftOut;
     agentSetCircuit(c);
@@ -942,6 +994,8 @@ export default function App() {
   };
   const listenToBoard = async () => {
     if (virtualNow.current || serialNow.current || !portRef.current) return;
+    const denied = await portProblem(portRef.current);
+    if (denied) throw new Error(denied);
     await serialOpen(portRef.current, 9600);
     serialNow.current = true;
     setSerialConnected(true);
@@ -1202,7 +1256,7 @@ export default function App() {
           data-tauri-drag-region
           className={cn(
             'relative z-10 flex h-10 shrink-0 items-center justify-center border-b bg-background',
-            isMacDesktop ? 'px-20' : isWindowsDesktop && view === 'settings' ? 'px-36' : 'px-1.5',
+            isMacDesktop ? 'px-20' : drawsWindowControls && view === 'settings' ? 'px-36' : 'px-1.5',
           )}
         >
           {view === 'settings' ? (
@@ -1225,8 +1279,8 @@ export default function App() {
               onDelete={deleteProject}
             />
           )}
-          {/* Settings hides the device panel, so on Windows the window's buttons move up here. */}
-          {isWindowsDesktop && view === 'settings' && <WindowControls className="absolute inset-y-0 right-0" />}
+          {/* Settings hides the device panel, so on Windows and Linux the window's buttons move up here. */}
+          {drawsWindowControls && view === 'settings' && <WindowControls className="absolute inset-y-0 right-0" />}
         </header>
 
         <div className="flex min-h-0 flex-1">
@@ -1327,12 +1381,12 @@ export default function App() {
         className="relative z-20 w-px shrink-0 cursor-col-resize bg-border transition-colors before:absolute before:inset-y-0 before:-mx-1 before:w-2 hover:bg-ring"
       />
       <aside hidden={view === 'settings'} style={{ width: shownPanelWidth }} className="flex shrink-0 flex-col bg-background" aria-label="Device">
-        <div data-tauri-drag-region className={cn('flex h-10 shrink-0 items-center gap-1 border-b px-1.5', isWindowsDesktop && 'pr-0')}>
+        <div data-tauri-drag-region className={cn('flex h-10 shrink-0 items-center gap-1 border-b px-1.5', drawsWindowControls && 'pr-0')}>
           <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
             {devicePicker}
           </div>
-          {/* Windows: no title bar, so its buttons end this bar (Settings has them in the top bar). */}
-          {isWindowsDesktop && view !== 'settings' && <WindowControls />}
+          {/* Windows and Linux: no title bar, so the window's buttons end this bar (Settings has them in the top bar). */}
+          {drawsWindowControls && view !== 'settings' && <WindowControls />}
         </div>
         <div ref={splitHost} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 shrink-0" style={{ height: showMessages ? `${deviceSplit * 100}%` : '100%' }}>
@@ -1427,6 +1481,7 @@ export default function App() {
               connected={serialConnected}
               setConnected={setSerialConnected}
               virtual={virtual}
+              portUsable={async (p) => !(await portProblem(p))}
             />
           </div>
         </div>

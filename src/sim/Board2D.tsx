@@ -10,7 +10,7 @@
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { SimBoard, SimSnapshot } from './board';
-import { canPlace, type Circuit, type CircuitPart, type Hole, parseHole } from './circuit';
+import { canPlace, type Circuit, type CircuitPart, type Hole, isDeskPart, parseHole } from './circuit';
 import {
   allEnds,
   Breadboard,
@@ -34,7 +34,8 @@ export type Tool =
   | { kind: 'wire'; color: number }
   | { kind: 'resistor'; ohms: number };
 
-export type Board2DHandle = { fit: () => void; cancelPending: () => void };
+/** fit shows the whole circuit: the one given, when it has just been set and isn't drawn yet. */
+export type Board2DHandle = { fit: (next?: Circuit) => void; cancelPending: () => void };
 
 type Props = {
   board: SimBoard;
@@ -56,7 +57,7 @@ type Drag =
 const SNAP = 0.2; // how near (cm) the pointer must be to a hole or pin
 
 const canDrop = (circuit: Circuit, part: CircuitPart, ignoreId?: string) =>
-  part.kind === 'servo' || part.kind === 'lcd' || canPlace(circuit, part, ignoreId);
+  isDeskPart(part.kind) || canPlace(circuit, part, ignoreId);
 
 export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
   { board, snap, circuit, tool, selected, onChange, onSelect, onHover, onPending },
@@ -73,7 +74,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
 
   const ends = useMemo(() => allEnds(circuit), [circuit]);
 
-  const fit = useCallback(() => setView(viewBox(circuitBounds(circuit))), [circuit]);
+  const fit = useCallback((next?: Circuit) => setView(viewBox(circuitBounds(next ?? circuit))), [circuit]);
   const cancelPending = useCallback(() => {
     setPending(null);
     onPending(false);
@@ -115,7 +116,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
   const placement = (): CircuitPart | null => {
     if (tool.kind !== 'place' || !pointer) return null;
     const p = tool.part;
-    if (p.kind === 'servo' || p.kind === 'lcd') return { ...p, id: 'ghost', pos: { x: pointer.x, z: pointer.y } };
+    if (isDeskPart(p.kind)) return { ...p, id: 'ghost', pos: { x: pointer.x, z: pointer.y } };
     const hole = hoverEnd ? parseHole(hoverEnd) : null;
     return hole ? { ...p, id: 'ghost', at: hole } : null;
   };
@@ -276,6 +277,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
     servo: el.servo.get(p.id),
     lcd: el.lcd.get(p.id),
     lcdRows: snap.lcd.rows,
+    pixels: el.pixels.get(p.id),
     irFlash: false,
   });
   const draft = drag.current?.kind === 'move' ? drag.current.moved : null;
@@ -310,7 +312,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
       <GlowDefs />
       {/* circuit coordinates, turned upright */}
       <g ref={world} transform={VIEW_TURN}>
-        <Uno led13={(snap.levels[13] ?? 0) / 255} power />
+        <Uno led13={(snap.levels[13] ?? 0) / 255} power={snap.power} />
         <Breadboard />
 
         {order.map((p) => (

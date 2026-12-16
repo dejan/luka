@@ -1,5 +1,6 @@
 import * as Blockly from 'blockly/core';
 import { parseMelody } from '@/lib/melody';
+import { MAX_PIXELS, PIXEL_COUNT } from '@/sim/circuit';
 
 /** C++ operator precedence, lowest number binds tightest. */
 export const Order = {
@@ -23,7 +24,7 @@ const RESERVED =
   'word,void,unsigned,signed,const,static,volatile,String,string,sizeof,new,delete,class,' +
   'struct,union,enum,public,private,protected,this,auto,register,typedef,namespace,using,' +
   'pinMode,digitalWrite,digitalRead,analogRead,analogWrite,delay,millis,micros,tone,noTone,' +
-  'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,' +
+  'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,Adafruit_NeoPixel,' +
   'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature,' +
   'serialMessage,serialReceived,melodyNote,melodyPitch,melodyStep,melodyMs,pgm_read_word,PROGMEM';
 
@@ -205,6 +206,56 @@ g.forBlock['servo_write'] = (block: B) => {
   g.addGlobal(`servo_${pin}`, `Servo servo_${pin};`);
   g.addSetup(`servo_${pin}`, `servo_${pin}.attach(${pin});`);
   return `servo_${pin}.write(constrain(${value(block, 'ANGLE', Order.NONE, '90')}, 0, 180));\n`;
+};
+
+// ── Color LEDs (WS2812 stick or ring) ──────────────────────────────────
+/** How many color LEDs are on a pin: a "LEDs in all" block for it says, else 8 (one stick or ring). */
+export function pixelCountOn(workspace: Blockly.Workspace, pin: string) {
+  const setup = workspace.getBlocksByType('pixels_setup', false).find((b) => b.isEnabled() && b.getFieldValue('PIN') === pin);
+  const n = Math.round(Number(setup?.getFieldValue('COUNT') ?? PIXEL_COUNT));
+  return Math.max(1, Math.min(MAX_PIXELS, n || PIXEL_COUNT));
+}
+
+/** The color LEDs on this block's pin, set up once. Returns their name. */
+function usePixels(block: B) {
+  const pin = block.getFieldValue('PIN');
+  const name = `pixels_${pin}`;
+  g.addInclude('Adafruit_NeoPixel.h');
+  g.addGlobal(name, `Adafruit_NeoPixel ${name}(${pixelCountOn(block.workspace, pin)}, ${pin}, NEO_GRB + NEO_KHZ800);`);
+  g.addSetup(name, `${name}.begin();`);
+  return name;
+}
+const pixelColor = (block: B) => value(block, 'COLOR', Order.NONE, '0');
+// Each block shows its change straight away, so there is no separate "show" block to forget.
+g.forBlock['pixels_set'] = (block: B) => {
+  const name = usePixels(block);
+  // Kids count the LEDs from 1; the library counts from 0.
+  const n = value(block, 'INDEX', Order.ADDITIVE, '1');
+  const index = /^-?\d+$/.test(n) ? String(Number(n) - 1) : `${n} - 1`;
+  return `${name}.setPixelColor(${index}, ${pixelColor(block)});\n${name}.show();\n`;
+};
+g.forBlock['pixels_setup'] = (block: B) => {
+  usePixels(block);
+  return '';
+};
+g.forBlock['pixels_fill'] = (block: B) => {
+  const name = usePixels(block);
+  return `${name}.fill(${pixelColor(block)});\n${name}.show();\n`;
+};
+g.forBlock['pixels_clear'] = (block: B) => {
+  const name = usePixels(block);
+  return `${name}.clear();\n${name}.show();\n`;
+};
+g.forBlock['pixels_brightness'] = (block: B) => {
+  const name = usePixels(block);
+  const v = value(block, 'VALUE', Order.NONE, '100');
+  return `${name}.setBrightness(map(constrain(${v}, 0, 100), 0, 100, 0, 255));\n${name}.show();\n`;
+};
+g.forBlock['pixels_color'] = (block: B) => [String(block.getFieldValue('COLOR')), Order.ATOMIC];
+g.forBlock['pixels_rgb'] = (block: B) => {
+  g.addInclude('Adafruit_NeoPixel.h');
+  const ch = (input: string) => `constrain(${value(block, input, Order.NONE)}, 0, 255)`;
+  return [`Adafruit_NeoPixel::Color(${ch('R')}, ${ch('G')}, ${ch('B')})`, Order.POSTFIX];
 };
 
 // ── LCD ────────────────────────────────────────────────────────────────

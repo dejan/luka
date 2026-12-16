@@ -3,6 +3,7 @@
  * use (for "Wire it for me"), and the compiler's complaints as places in the text.
  */
 import type { LcdPins, Part } from '@/sim/parts';
+import { MAX_PIXELS, PIXEL_COUNT } from '@/sim/circuit';
 
 const LED_COLORS = ['red', 'yellow', 'green', 'blue', 'white'] as const;
 
@@ -16,7 +17,7 @@ function stripped(code: string) {
 
 /**
  * The parts a sketch uses, read off its calls: pinMode, digitalWrite, analogRead, tone,
- * Servo attach, LiquidCrystal and IrReceiver. A guess from the text, good enough to build
+ * Servo attach, LiquidCrystal, IrReceiver and Adafruit_NeoPixel. A guess from the text, good enough to build
  * a starting circuit; pins worked out while the program runs can't be seen here.
  */
 export function partsFromCode(source: string, analogOffset = 14): Part[] {
@@ -55,7 +56,17 @@ export function partsFromCode(source: string, analogOffset = 14): Part[] {
     }
   }
   const irPin = pinsOf(/\bIrReceiver\s*\.\s*begin\s*\(\s*(\w+)/g)[0] ?? pinsOf(/\bIRrecv\s+\w+\s*\(\s*(\w+)/g)[0] ?? null;
-  const taken = new Set<number>([...servos, ...buzzers, ...(lcd ? Object.values(lcd) : []), ...(irPin !== null ? [irPin] : [])]);
+  // Adafruit_NeoPixel strip(8, 6, NEO_GRB + NEO_KHZ800); or ... = Adafruit_NeoPixel(8, 6, ...);
+  // The first number is how many LEDs are chained on the pin.
+  const pixelCounts = new Map<number, number>();
+  for (const m of code.matchAll(/\bAdafruit_NeoPixel\s+\w+\s*(?:=\s*Adafruit_NeoPixel\s*)?\(\s*([^,()]+),\s*(\w+)/g)) {
+    const pin = literal(m[2]);
+    if (!ok(pin)) continue;
+    const count = literal(m[1]);
+    pixelCounts.set(pin, count && count > 0 ? Math.min(count, MAX_PIXELS) : PIXEL_COUNT);
+  }
+  const pixels = new Set(pixelCounts.keys());
+  const taken = new Set<number>([...servos, ...buzzers, ...pixels, ...(lcd ? Object.values(lcd) : []), ...(irPin !== null ? [irPin] : [])]);
 
   const buttons = new Map<number, boolean>();
   for (const pin of pinsOf(/\bpinMode\s*\(\s*(\w+)\s*,\s*INPUT_PULLUP\b/g)) buttons.set(pin, true);
@@ -80,6 +91,10 @@ export function partsFromCode(source: string, analogOffset = 14): Part[] {
   }
   for (const pin of [...servos].sort((a, b) => a - b)) parts.push({ kind: 'servo', pin });
   for (const pin of [...buzzers].sort((a, b) => a - b)) parts.push({ kind: 'buzzer', pin });
+  for (const pin of [...pixels].sort((a, b) => a - b)) {
+    const count = pixelCounts.get(pin)!;
+    parts.push(count !== PIXEL_COUNT ? { kind: 'pixels', pin, count } : { kind: 'pixels', pin });
+  }
   if (lcd) parts.push({ kind: 'lcd', pins: lcd });
   if (irPin !== null) parts.push({ kind: 'ir', pin: irPin, remote: 'mini' });
   return parts;

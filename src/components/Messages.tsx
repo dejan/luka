@@ -20,10 +20,12 @@ type Props = {
   virtual: boolean;
   /** The tab switcher, shown at the left of the header. */
   tabs?: React.ReactNode;
+  /** False when the computer keeps Luka from the port (Linux); the app then says why. */
+  portUsable?: (port: string) => Promise<boolean>;
 };
 
 /** The bottom of the device panel: what the board sends, and a box to send it a message (read with the "message from computer" blocks). */
-export function Messages({ port, connected, setConnected, virtual, tabs }: Props) {
+export function Messages({ port, connected, setConnected, virtual, tabs, portUsable }: Props) {
   const [baud, setBaud] = useState(9600);
   const [text, setText] = useState('');
   const [input, setInput] = useState('');
@@ -51,6 +53,7 @@ export function Messages({ port, connected, setConnected, virtual, tabs }: Props
   async function connect() {
     if (!port) return false;
     setError(null);
+    if (portUsable && !(await portUsable(port))) return false;
     try {
       await serialOpen(port, baud);
       setConnected(true);

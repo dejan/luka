@@ -11,6 +11,8 @@ export const COLORS = {
   program: '#CF8634',
   pins: '#5182C1',
   lights: '#B96462',
+  /** Color LEDs (a stick or ring) are lights too. */
+  pixels: '#B96462',
   time: '#8572BB',
   inputs: '#009589',
   motors: '#B56A42',
@@ -57,6 +59,27 @@ const pin = (name = 'PIN', options = DIGITAL_PINS) => ({
   options,
 });
 
+/** The colours on the colour LEDs' colour block, as 0xRRGGBB. */
+export const PIXEL_COLORS: [name: string, rgb: number][] = [
+  ['red', 0xff0000],
+  ['orange', 0xff6000],
+  ['yellow', 0xffc000],
+  ['green', 0x00ff00],
+  ['cyan', 0x00ffff],
+  ['blue', 0x0000ff],
+  ['purple', 0x8000ff],
+  ['pink', 0xff2080],
+  ['white', 0xffffff],
+  ['off', 0x000000],
+];
+const hex6 = (n: number) => n.toString(16).padStart(6, '0');
+/** A round swatch for the colour dropdown, so kids pick by looking. "off" is drawn as an empty ring. */
+const swatch = ([name, rgb]: [string, number]) => {
+  const fill = rgb ? `%23${hex6(rgb)}` : 'none';
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18'><circle cx='9' cy='9' r='7.5' fill='${fill}' stroke='%23ffffff' stroke-width='1.5'/>${rgb ? '' : "<path d='M4 14 14 4' stroke='%23ffffff' stroke-width='1.5'/>"}</svg>`;
+  return [{ src: `data:image/svg+xml;utf8,${svg}`, width: 18, height: 18, alt: name }, `0x${hex6(rgb).toUpperCase()}`];
+};
+
 /** Default pin selection applied after JSON init (dropdowns default to the first option). */
 const DEFAULT_PINS: Record<string, Record<string, string>> = {
   led_set: { PIN: '13' },
@@ -71,6 +94,11 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   tone_melody_each: { PIN: '8' },
   lcd_setup: { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' },
   ir_setup: { PIN: '11' },
+  pixels_setup: { PIN: '6' },
+  pixels_set: { PIN: '6' },
+  pixels_fill: { PIN: '6' },
+  pixels_clear: { PIN: '6' },
+  pixels_brightness: { PIN: '6' },
 };
 
 /** The tune's text. Spell-checking would underline every note. */
@@ -240,6 +268,78 @@ const definitions = [
     nextStatement: null,
     colour: COLORS.motors,
     tooltip: 'Moves a servo motor to an angle from 0 to 180 degrees.',
+  },
+
+  // ── Color LEDs (WS2812 stick or ring) ─────────────────────────────────────────────────────
+  {
+    type: 'pixels_setup',
+    message0: 'color LEDs on pin %1 : %2 LEDs in all',
+    args0: [pin(), { type: 'field_number', name: 'COUNT', value: 8, min: 1, max: 300, precision: 1 }],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip:
+      'Optional: how many color LEDs are chained on the pin, counting every stick, ring and strip. Without it, 8 (one stick or ring).',
+  },
+  {
+    type: 'pixels_set',
+    message0: 'color LEDs on pin %1 set LED %2 to %3',
+    args0: [pin(), { type: 'input_value', name: 'INDEX', check: 'Number' }, { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip: 'Lights one color LED (WS2812, NeoPixel) in a color. The LEDs are numbered from 1, along the chain if there are several sticks, rings or strips.',
+  },
+  {
+    type: 'pixels_fill',
+    message0: 'color LEDs on pin %1 set all to %2',
+    args0: [pin(), { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip: 'Lights all the color LEDs on the pin in the same color.',
+  },
+  {
+    type: 'pixels_clear',
+    message0: 'color LEDs on pin %1 all off',
+    args0: [pin()],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip: 'Turns all the color LEDs on the pin off.',
+  },
+  {
+    type: 'pixels_brightness',
+    message0: 'color LEDs on pin %1 brightness %2 %%',
+    args0: [pin(), { type: 'input_value', name: 'VALUE', check: 'Number' }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip: 'How bright the color LEDs are, from 0 to 100 %. These LEDs are very bright: 20 % is plenty indoors.',
+  },
+  {
+    type: 'pixels_color',
+    message0: '%1',
+    args0: [{ type: 'field_dropdown', name: 'COLOR', options: PIXEL_COLORS.map(swatch) }],
+    output: 'Colour',
+    colour: COLORS.pixels,
+    tooltip: 'A color for the color LEDs.',
+  },
+  {
+    type: 'pixels_rgb',
+    message0: 'color red %1 green %2 blue %3',
+    args0: [
+      { type: 'input_value', name: 'R', check: 'Number' },
+      { type: 'input_value', name: 'G', check: 'Number' },
+      { type: 'input_value', name: 'B', check: 'Number' },
+    ],
+    inputsInline: true,
+    output: 'Colour',
+    colour: COLORS.pixels,
+    tooltip: 'Mixes a color from red, green and blue light, each from 0 (none) to 255 (full).',
   },
 
   // ── LCD screen ────────────────────────────────────────────────────

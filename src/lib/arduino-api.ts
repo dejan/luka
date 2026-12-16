@@ -65,6 +65,9 @@ export const ARDUINO_GLOBALS: ApiEntry[] = [
   { label: 'IrReceiver', type: 'variable', info: 'The IR receiver (#include <IRremote.hpp>).' },
   { label: 'Servo', type: 'class', info: 'A servo motor (#include <Servo.h>).' },
   { label: 'LiquidCrystal', type: 'class', detail: '(rs, enable, d4, d5, d6, d7)', info: 'A 16×2 LCD screen (#include <LiquidCrystal.h>).' },
+  { label: 'Adafruit_NeoPixel', type: 'class', detail: '(8, pin, NEO_GRB + NEO_KHZ800)', info: 'A strip or stick of WS2812 color LEDs (#include <Adafruit_NeoPixel.h>).' },
+  constant('NEO_GRB'),
+  constant('NEO_KHZ800'),
   { label: 'String', type: 'class' },
   ...['void', 'int', 'long', 'unsigned', 'float', 'double', 'bool', 'boolean', 'byte', 'char', 'const', 'static', 'return', 'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'break', 'continue', 'true', 'false', 'struct', 'class', 'uint8_t', 'uint16_t', 'uint32_t', 'int16_t', 'int32_t'].map(
     (label): ApiEntry => ({ label, type: 'keyword' }),
@@ -112,6 +115,18 @@ export const ARDUINO_MEMBERS: Record<string, ApiEntry[]> = {
     method('scrollDisplayLeft', '()', 'Slides everything one place left.'),
     method('scrollDisplayRight', '()', 'Slides everything one place right.'),
     method('createChar', '(number, pixels)', 'Makes your own character.'),
+  ],
+  Adafruit_NeoPixel: [
+    method('begin', '()', 'Gets the data pin ready. Call it in setup().'),
+    method('setPixelColor', '(n, color)', 'Sets LED n (0 is the first) to a color. Shows after show().'),
+    method('fill', '(color)', 'Sets every LED to a color.'),
+    method('clear', '()', 'Sets every LED to off.'),
+    method('show', '()', 'Sends the colors to the LEDs: nothing changes until you call it.'),
+    method('setBrightness', '(0..255)', 'How bright all the LEDs are.'),
+    method('Color', '(r, g, b)', 'A color from red, green and blue, each 0 to 255.'),
+    method('ColorHSV', '(hue)', 'A color from a hue, 0 to 65535 around the rainbow.'),
+    method('numPixels', '()', 'How many LEDs there are.'),
+    method('getPixelColor', '(n)', 'The color LED n was set to.'),
   ],
   IrReceiver: [
     method('begin', '(pin, DISABLE_LED_FEEDBACK)', 'Starts listening on a pin.'),

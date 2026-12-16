@@ -9,7 +9,7 @@ import { parseDiagnostics } from '@/lib/cpp';
 import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
-import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, parseCircuit, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
+import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, partName, parseCircuit, pixelCount, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
 import { type LedColor, type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
@@ -187,13 +187,15 @@ function partInfo(part: CircuitPart) {
   return {
     id: part.id,
     kind: part.kind,
-    name: PART_NAMES[part.kind],
+    name: partName(part),
     ...(part.at ? { at: part.at } : {}),
     ...(part.to ? { to: part.to } : {}),
     ...(part.turned ? { turned: true } : {}),
     ...(part.color ? { color: part.color } : {}),
     ...(part.ohms ? { ohms: part.ohms } : {}),
     ...(part.pos ? { pos: part.pos } : {}),
+    ...(part.shape ? { shape: part.shape } : {}),
+    ...(part.shape === 'strip' ? { count: pixelCount(part) } : {}),
   };
 }
 
@@ -215,7 +217,8 @@ led: + (anode) at c, − at c+1 (color red|yellow|green|blue|white). ldr: c, c+2
 pot (knob): 1 c, wiper c+1, 3 c+2. tmp36: + c, out c+1, − c+2. ir: S c, + c+1, − c+2.
 button: straddles the gap: 1a at (c, 6), 1b (c, 7), 2a (c+2, 6), 2b (c+2, 7); place it with "at": {"c": n, "r": 6}.
 resistor: "at" and "to" holes, "ohms" (220 for LEDs).
-servo and lcd sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}); wire to their pads.
+servo, lcd and pixels (WS2812 color LEDs: an 8-LED stick, a ring with "shape": "ring", or a strip with "shape": "strip" and "count": 1–300 LEDs, default 30) sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
+Color LEDs chain: wire one's DOUT pad to the next one's DIN; the next shows the LEDs after the first's. Blocks: pixels_setup gives the pin's total LED count (e.g. ring + 30-LED strip = 38).
 Pads: ${Object.entries(PADS).map(([k, v]) => `${k}: ${v!.join(' ')}`).join('; ')}.
 Wires: {"id", "a", "b", "color"} with ends "bb:<c>:<r>", "uno:<pin>" or "pad:<part id>:<pad>". "color" is optional (an RGB number, e.g. 16347926 for orange).
 Uno pins: ${Object.keys(UNO_PINS).join(' ')}.
@@ -259,6 +262,10 @@ function boardState(app: AppControl) {
     if (p.kind === 'button') s.pressed = snap.pressed.has(p.id);
     if (snap.values.has(p.id)) s.value = snap.values.get(p.id);
     if (e.lcd.has(p.id)) s.screen = e.lcd.get(p.id);
+    if (e.pixels.has(p.id)) {
+      const colors = e.pixels.get(p.id);
+      s.colors = colors ? colors.map((c) => `#${c.toString(16).padStart(6, '0')}`) : null;
+    }
     return s;
   });
   return {
@@ -562,7 +569,7 @@ export const TOOLS: Tool[] = [
     name: 'get_board_state',
     title: 'Look at the virtual Arduino',
     description:
-      'What the virtual Arduino is doing now: pins in use, which LEDs are lit, servo angles, the LCD text, the sound playing, buttons held, knob and sensor values, and wiring problems.',
+      'What the virtual Arduino is doing now: pins in use, which LEDs are lit, LED stick and ring colors, servo angles, the LCD text, the sound playing, buttons held, knob and sensor values, and wiring problems.',
     inputSchema: obj(),
     annotations: readOnly,
     run: (_args, app) => boardState(app),

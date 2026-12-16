@@ -62,11 +62,12 @@ describe('arduino generator', () => {
     });
   }
 
-  test('hello world: the first start says hello on the LCD and the Serial tab', () => {
+  test('hello world: the first start blinks a hello on the LCD', () => {
     expect(firstProject.name).toBe('Hello World');
     const code = sketchFor(firstProject.workspace);
     expect(code).toContain('lcd.print("Hello, world!");');
-    expect(code).toContain('Serial.println("Hello, world!");');
+    expect(code).toContain('lcd.clear();');
+    expect(code).not.toContain('Serial');
   });
 
   test('jingle bells: the tune plays and the lights follow each note', () => {
@@ -324,5 +325,66 @@ describe('play melody', () => {
     ws.dispose();
     expect(code).toContain('long melodyNote2 = 0;');
     expect(code).toContain('int melodyNote = 0;');
+  });
+});
+
+describe('LED stick', () => {
+  test('a chain of color LEDs gets the count from the setup block', () => {
+    const code = sketchFor({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'arduino_setup',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'pixels_setup',
+                  fields: { PIN: '6', COUNT: 38 },
+                  next: { block: { type: 'pixels_fill', fields: { PIN: '6' }, inputs: { COLOR: { block: { type: 'pixels_color' } } } } },
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(code).toContain('Adafruit_NeoPixel pixels_6(38, 6, NEO_GRB + NEO_KHZ800);');
+  });
+
+  test('uses the Adafruit NeoPixel library, counts LEDs from 1 and shows each change', () => {
+    const code = sketchFor(examples.find((e) => e.id === 'led-stick')!.workspace);
+    expect(code).toContain('#include <Adafruit_NeoPixel.h>');
+    expect(code).toContain('Adafruit_NeoPixel pixels_6(8, 6, NEO_GRB + NEO_KHZ800);');
+    expect(code).toContain('  pixels_6.begin();');
+    expect(code).toContain('pixels_6.setBrightness(map(constrain(20, 0, 100), 0, 100, 0, 255));\n  pixels_6.show();');
+    expect(code).toContain('pixels_6.setPixelColor(i - 1, Adafruit_NeoPixel::Color(constrain(random(0, 255 + 1), 0, 255)');
+    expect(code).toContain('pixels_6.clear();');
+  });
+
+  test('a plain LED number is worked out in the code, a color is a number', () => {
+    const code = sketchFor({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'arduino_setup',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'pixels_set',
+                  fields: { PIN: '5' },
+                  inputs: {
+                    INDEX: { shadow: { type: 'math_number', fields: { NUM: 3 } } },
+                    COLOR: { shadow: { type: 'pixels_color', fields: { COLOR: '0x00FFFF' } } },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(code).toContain('pixels_5.setPixelColor(2, 0x00FFFF);');
   });
 });

@@ -1,10 +1,14 @@
+#[cfg(target_os = "linux")]
+mod appimage_entry;
 mod arduino;
 pub mod mcp;
+mod port_access;
 mod projects;
 mod serial;
 mod settings;
 #[cfg(target_os = "windows")]
 mod snap;
+mod window_drag;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -12,6 +16,9 @@ use tauri_plugin_window_state::StateFlags;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Run as an AppImage: a menu entry, so GNOME shows Luka's icon rather than a gear.
+    #[cfg(target_os = "linux")]
+    appimage_entry::install();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -26,12 +33,13 @@ pub fn run() {
         .manage(serial::SerialState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
-            // Windows: no title bar. The app draws minimise, maximise and close at the right end
-            // of its own top bar (WindowControls.tsx); the window keeps its shadow and resize edges.
-            #[cfg(target_os = "windows")]
+            // Windows and Linux: no title bar. The app draws minimise, maximise and close at the
+            // right end of its own top bar (WindowControls.tsx); the window keeps its resize edges.
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             if let Some(window) = app.get_webview_window("main") {
                 window.set_decorations(false)?;
                 // Hovering our maximise button opens Windows 11's Snap Layouts (see snap.rs).
+                #[cfg(target_os = "windows")]
                 snap::install(&window)?;
             }
             let saved = settings::load(app.handle());
@@ -61,6 +69,8 @@ pub fn run() {
             arduino::measure_sketch,
             arduino::build_sketch,
             arduino::arduino_cli_version,
+            port_access::port_access,
+            port_access::grant_port_access,
             serial::serial_open,
             serial::serial_close,
             serial::serial_write,
@@ -71,6 +81,7 @@ pub fn run() {
             settings::set_mcp_enabled,
             settings::set_last_project,
             settings::show_projects_folder,
+            window_drag::drag_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Luka");

@@ -123,6 +123,42 @@ pattern[id^='blocklyGridPattern'] line {
   }
 }
 
+/* Linux: the window is see-through and has no frame (src/lib/linuxWindow.ts), so the page
+   rounds its corners like the desktop's own windows (12px, GNOME's) and draws a hairline
+   round its edge, over everything and in the way of nothing. Square when maximised.
+   The page's colour moves from <body> to #root: CSS paints a body's background over the
+   whole window whenever <html> has none, which would fill the corners in again. */
+html.linux-window,
+html.linux-window body {
+  background: transparent;
+}
+html.linux-window #root {
+  border-radius: 12px;
+  background-color: var(--background);
+}
+html.linux-window body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18);
+  pointer-events: none;
+}
+html.linux-window.dark body::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+/* Laid out but not drawn while the app starts: the window is already shown (App.tsx). */
+html.linux-starting {
+  visibility: hidden;
+}
+html.linux-window.window-filled #root {
+  border-radius: 0;
+}
+html.linux-window.window-filled body::after {
+  content: none;
+}
+
 /* While a panel divider is dragged (App.tsx), the pointer selects nothing,
    not even the code view, which otherwise lets its text be selected. */
 .resizing,
