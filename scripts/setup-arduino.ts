@@ -119,4 +119,19 @@ try {
 if (!existsSync(path.join(dataRoot, 'data', 'packages', 'arduino', 'hardware', 'avr'))) {
   throw new Error('The AVR core did not install.');
 }
+
+// arduinoOTA uploads over Wi-Fi, which Luka doesn't use. Its macOS build is
+// made with an SDK older than 10.9, so Apple's notary service rejects any app
+// that contains it, and it can't be fixed by signing. A stand-in script keeps
+// the tool "installed" for arduino-cli.
+if (target.includes('apple-darwin')) {
+  const otaDir = path.join(dataRoot, 'data', 'packages', 'arduino', 'tools', 'arduinoOTA');
+  for (const version of existsSync(otaDir) ? readdirSync(otaDir) : []) {
+    const bin = path.join(otaDir, version, 'bin', 'arduinoOTA');
+    if (!existsSync(bin)) continue;
+    await Bun.write(bin, '#!/bin/sh\necho "Luka does not support uploading over the network." >&2\nexit 1\n');
+    chmodSync(bin, 0o755);
+    console.log(`  → replaced ${path.relative(root, bin)} with a stand-in`);
+  }
+}
 console.log('✔ Arduino tools are ready to bundle.');
