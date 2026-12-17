@@ -97,6 +97,7 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   pixels_setup: { PIN: '6' },
   pixels_set: { PIN: '6' },
   pixels_fill: { PIN: '6' },
+  pixels_fill_range: { PIN: '6' },
   pixels_clear: { PIN: '6' },
   pixels_brightness: { PIN: '6' },
 };
@@ -279,7 +280,7 @@ const definitions = [
     nextStatement: null,
     colour: COLORS.pixels,
     tooltip:
-      'Optional: how many color LEDs are chained on the pin, counting every stick, ring and strip. Without it, 8 (one stick or ring).',
+      'Optional: how many color LEDs are chained on the pin, counting every stick, ring and strip (two rings: 16). Without it, 8 (one stick or ring).',
   },
   {
     type: 'pixels_set',
@@ -300,6 +301,21 @@ const definitions = [
     nextStatement: null,
     colour: COLORS.pixels,
     tooltip: 'Lights all the color LEDs on the pin in the same color.',
+  },
+  {
+    type: 'pixels_fill_range',
+    message0: 'color LEDs on pin %1 set LEDs %2 through %3 to %4',
+    args0: [
+      pin(),
+      { type: 'input_value', name: 'FROM', check: 'Number' },
+      { type: 'input_value', name: 'TO', check: 'Number' },
+      { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.pixels,
+    tooltip: 'Lights a run of color LEDs in one color, counted from 1 along the chain: 9 to 16 is the second ring or stick.',
   },
   {
     type: 'pixels_clear',

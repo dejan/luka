@@ -1,10 +1,10 @@
-import { Cable, ChevronUp, Hand, Moon, MousePointer2, RotateCw, Sparkles, Sun, Trash2, TriangleAlert } from 'lucide-react';
+import { Cable, ChevronUp, Hand, Link2, Moon, MousePointer2, RotateCw, Sparkles, Sun, Trash2, TriangleAlert } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { confirmDialog } from '@/lib/backend';
 import { cn } from '@/lib/utils';
-import { autoCircuitReport, WIRE } from './autowire';
+import { autoCircuitReport, chainAnother, WIRE } from './autowire';
 import { Board2D, type Board2DHandle, type Tool } from './Board2D';
 import type { SimBoard } from './board';
 import { type Circuit, type CircuitPart, describeEnd, MAX_PIXELS, padRef, partName, pixelCount, STRIP_COUNT, TURNABLE } from './circuit';
@@ -157,6 +157,16 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
     setCircuit({ ...c, parts: c.parts.map((p) => (p.id === id ? { ...p, count: n } : p)) });
   };
 
+  /** Another ring (stick, strip) wired on after the end of this one's chain, sharing its pin. */
+  const chain = (id: string) => {
+    const next = chainAnother(circuitRef.current, id);
+    if (!next) return;
+    setCircuit(next.circuit);
+    setSelected(next.added);
+    // the new one may be past the edge of the view
+    setTimeout(() => view.current?.fit(next.circuit));
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -208,7 +218,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 
   return {
     board, circuit, setCircuit, blockParts, view, snap, tool, setTool, wireColor, setWireColor,
-    selected, hover, setHover, setSelected, setPending, remove, turn, setCount, wireForMe, clearAll, mode3d, setMode3d,
+    selected, hover, setHover, setSelected, setPending, remove, turn, setCount, chain, wireForMe, clearAll, mode3d, setMode3d,
     parts, buttons, sensors, ir, hasControls, remote, issues, selectedPart, selectedWire, numbered,
   };
 }
@@ -448,7 +458,7 @@ function Row({ name, top, children }: { name: string; top?: boolean; children: R
 
 /** The picked part or wire, and what can be done with it. Floats over the board, where the part is. */
 function Picked({ ed }: { ed: SimEditor }) {
-  const { circuit, selected, selectedPart, selectedWire, turn, remove, setCount } = ed;
+  const { circuit, selected, selectedPart, selectedWire, turn, remove, setCount, chain } = ed;
   if (!selectedPart && !selectedWire) return null;
   let name: string;
   if (selectedPart) {
@@ -488,6 +498,13 @@ function Picked({ ed }: { ed: SimEditor }) {
           />
           LEDs
         </label>
+      )}
+      {selectedPart?.kind === 'pixels' && selectedPart.pos && (
+        <Tip label={`Add another ${partName(selectedPart).replace('LED ', '')} after this one, on the same data pin`}>
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => chain(selectedPart.id)}>
+            <Link2 /> Chain {partName(selectedPart).replace('LED ', 'a ')}
+          </Button>
+        </Tip>
       )}
       <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => remove(selected!)}>
         <Trash2 /> Remove

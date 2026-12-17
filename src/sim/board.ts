@@ -331,6 +331,12 @@ export class SimBoard implements SimPins {
       this.pixelsOf(pin).colors.fill(color & 0xffffff);
       this.showPixels(pin);
     },
+    /** LEDs `first` to `last`, counted from 0; like the library, the ones past the end are left alone. */
+    fillRange: (pin: number, first: number, last: number, color: number) => {
+      const d = this.pixelsOf(pin);
+      for (let i = Math.max(0, first); i <= Math.min(last, d.colors.length - 1); i++) d.colors[i] = color & 0xffffff;
+      this.showPixels(pin);
+    },
     brightness: (pin: number, level: number) => {
       this.pixelsOf(pin).level = Math.max(0, Math.min(255, Math.round(level)));
       this.showPixels(pin);

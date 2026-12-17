@@ -132,10 +132,10 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
   // ── Color LEDs ──────────────────────────────────────────────────────
   pixels_setup: {
     title: 'color LEDs on pin … : … LEDs in all',
-    about: 'Says how many color LEDs are on the pin, for a strip, or for a ring and a strip chained together. Without it, the pin has 8 LEDs: one stick or ring.',
+    about: 'Says how many color LEDs are on the pin, for a strip, or for rings, sticks and strips chained together. Without it, the pin has 8 LEDs: one stick or ring.',
     how: [
       'Put it in "when Arduino starts", before the other color LED blocks.',
-      'To chain them, wire the DOUT (data out, sometimes DO) pad of the first to the DIN pad of the next. Count every LED in the chain: an 8-LED ring and a 30-LED strip make 38.',
+      'To chain them, wire the DOUT (data out, sometimes DO) pad of the first to the DIN pad of the next. Count every LED in the chain: two 8-LED rings make 16, and an 8-LED ring and a 30-LED strip make 38.',
       'The LEDs are numbered along the chain: 1 to 8 on the ring, then 9 to 38 on the strip.',
       'A long strip needs more power than the Arduino gives. Up to about 30 LEDs is fine at low brightness; for more, use a separate 5V supply and join its GND to the Arduino\'s GND.',
     ],
@@ -161,6 +161,16 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
     how: ['Use the "off" color, or "color LEDs all off", to turn them all off.'],
     example: 'In "forever": set all LEDs to red, wait 1 second, set all LEDs to blue, wait 1 second. A police light!',
     code: 'pixels_6.fill(0x0000FF);\npixels_6.show();',
+  },
+  pixels_fill_range: {
+    title: 'color LEDs on pin … set LEDs … through … to …',
+    about: 'Lights a run of LEDs in one color, from the first number to the second. With rings or sticks chained on one pin, it colors one of them and leaves the others as they are.',
+    how: [
+      'The LEDs are counted from 1 along the chain, 8 to a ring or stick: 1 to 8 is the first ring, 9 to 16 the second, 17 to 24 the third.',
+      'Say how many LEDs the pin has with "color LEDs on pin … : … LEDs in all". LEDs past the end are left alone.',
+    ],
+    example: 'Two rings on pin 6: "when Arduino starts": color LEDs on pin 6: 16 LEDs in all. "forever": set LEDs 1 through 8 to red, set LEDs 9 through 16 to purple.',
+    code: 'fillLeds(pixels_6, 9, 16, 0x8000FF);  // LEDs 9 to 16, the second ring',
   },
   pixels_clear: {
     title: 'color LEDs on pin … all off',

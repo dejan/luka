@@ -49,6 +49,7 @@ const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound' | 'pixels'; what: str
   pixels_setup: { part: 'pixels', what: 'The color LEDs' },
   pixels_set: { part: 'pixels', what: 'The color LEDs' },
   pixels_fill: { part: 'pixels', what: 'The color LEDs' },
+  pixels_fill_range: { part: 'pixels', what: 'The color LEDs' },
   pixels_clear: { part: 'pixels', what: 'The color LEDs' },
   pixels_brightness: { part: 'pixels', what: 'The color LEDs' },
   tone_play: { part: 'sound', what: 'Sound' },
@@ -232,6 +233,12 @@ export class BlockRunner {
       case 'pixels_fill':
         board.pixels!.fill(pin(), Math.trunc(await this.num(b, 'COLOR')));
         return;
+      case 'pixels_fill_range': {
+        const from = Math.trunc(await this.num(b, 'FROM', 1));
+        const to = Math.trunc(await this.num(b, 'TO', 8));
+        board.pixels!.fillRange(pin(), from - 1, to - 1, Math.trunc(await this.num(b, 'COLOR')));
+        return;
+      }
       case 'pixels_clear':
         board.pixels!.fill(pin(), 0);
         return;
