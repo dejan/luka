@@ -8,6 +8,7 @@ mod serial;
 mod settings;
 #[cfg(target_os = "windows")]
 mod snap;
+mod updates;
 mod window_drag;
 
 use std::sync::Arc;
@@ -30,7 +31,9 @@ pub fn run() {
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN)
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(serial::SerialState::default())
+        .manage(updates::UpdateState::default())
         .manage(Arc::new(mcp::McpState::default()))
         .setup(|app| {
             // Windows and Linux: no title bar. The app draws minimise, maximise and close at the
@@ -47,6 +50,9 @@ pub fn run() {
             state.enabled.store(saved.mcp_enabled, std::sync::atomic::Ordering::SeqCst);
             app.manage(settings::SettingsState(std::sync::Mutex::new(saved)));
             mcp::start(app.handle().clone(), state);
+            updates::start(app.handle().clone(), |app| {
+                app.state::<settings::SettingsState>().0.lock().unwrap().auto_update
+            });
             // The window plugin has put it back where it was left by now. The page shows it once
             // it has laid itself out (src/lib/appWindow.ts); should it never say so, it is shown anyway.
             if let Some(window) = app.get_webview_window("main") {
@@ -79,8 +85,12 @@ pub fn run() {
             settings::get_settings,
             settings::set_projects_dir,
             settings::set_mcp_enabled,
+            settings::set_auto_update,
             settings::set_last_project,
             settings::show_projects_folder,
+            updates::update_status,
+            updates::check_for_update,
+            updates::restart_to_update,
             window_drag::drag_window,
         ])
         .run(tauri::generate_context!())
