@@ -84,12 +84,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            bun scripts/release.ts version ${{ github.run_number }} --write --updater
+            version=$(bun scripts/release.ts version ${{ github.run_number }} --write --updater)
             echo "LUKA_UPDATES=1" >> "$GITHUB_ENV"
           else
             echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret, so this build can't update itself or be offered as an update."
-            bun scripts/release.ts version ${{ github.run_number }} --write
+            version=$(bun scripts/release.ts version ${{ github.run_number }} --write)
           fi
+          echo "Version $version"
+          echo "LUKA_VERSION=$version" >> "$GITHUB_ENV"
       # Bundles arduino-cli, the AVR core and libraries, then compiles every example.
       - run: bun run setup:arduino --target ${{ matrix.target }} --verify
       # Signs and notarizes the Mac app when the Apple secrets are set (see
@@ -187,7 +189,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           for deb in src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb; do
-            [ -f "$deb.sig" ] || bun tauri signer sign "$deb"
+            [ -f "$deb.sig" ] || bun tauri signer sign --app-version "$LUKA_VERSION" "$deb"
           done
       # Both Macs' update bundles are called Luka.app.tar.gz; name them like the disk images.
       - name: Name the Mac update bundle

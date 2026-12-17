@@ -27,7 +27,7 @@ const APPIMAGETOOL = 'https://github.com/AppImage/appimagetool/releases/download
 const root = path.resolve(import.meta.dir, '..');
 const tauriDir = path.join(root, 'src-tauri');
 const arduinoData = path.join(tauriDir, 'resources', 'arduino-data');
-const productName: string = (await Bun.file(path.join(tauriDir, 'tauri.conf.json')).json()).productName;
+const { productName, version }: { productName: string; version: string } = await Bun.file(path.join(tauriDir, 'tauri.conf.json')).json();
 
 const args = process.argv.slice(2);
 const targetArg = args.indexOf('--target');
@@ -86,6 +86,7 @@ try {
 // ── 4. Sign it for the updater (docs/updates.md), when the release build has the key ──
 if (process.env.TAURI_SIGNING_PRIVATE_KEY) {
   console.log('▸ Signing the AppImage for the updater');
-  await $`bun tauri signer sign ${imagePath}`.cwd(root).quiet();
+  // Bound to the version, so a tampered latest.json can't offer it as another one.
+  await $`bun tauri signer sign --app-version ${version} ${imagePath}`.cwd(root).quiet();
 }
 console.log(`✔ ${path.relative(root, imagePath)}`);

@@ -38,7 +38,10 @@ update themselves; only the release build is made to (it sets `LUKA_UPDATES`).
    the app checks the signature with the public key in tauri.conf.json
    (`plugins.updater.pubkey`) before installing anything. Tauri signs the Mac's
    `.app.tar.gz` and the Windows installer itself; the workflow signs the
-   AppImage (after `build-appimage.ts` repacks it) and the `.deb`.
+   AppImage (after `build-appimage.ts` repacks it) and the `.deb`. Every
+   signature names the version it is for, and the app turns down a download
+   whose signature doesn't match the version latest.json announces
+   (`requireSignedVersion`), so an old build can't be passed off as a new one.
 3. **latest.json.** When every platform's files are on the release, the
    `finalize-release` job writes `latest.json` (`bun scripts/release.ts
    manifest`) with each file's address and signature, then removes the older
