@@ -293,7 +293,21 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     pixels.set(part.id, ok ? Array.from({ length: pixelCount(part) }, (_, i) => sent?.[from + i] ?? 0) : null);
   }
   for (const pin of wired.pixels) {
-    wired.chains.push({ pin, ids: order.filter((o) => o.pin === pin).sort((a, b) => a.offset - b.offset).map((o) => o.id) });
+    const ids = order.filter((o) => o.pin === pin).sort((a, b) => a.offset - b.offset).map((o) => o.id);
+    wired.chains.push({ pin, ids });
+    // A chained ring the program doesn't know about stays dark: say how to reach it.
+    const sent = chip.pixels?.get(pin)?.length ?? 0;
+    const parts = ids.map((id) => pixelParts.find((p) => p.id === id)!);
+    const total = parts.reduce((sum, p) => sum + pixelCount(p), 0);
+    if (sent > 0 && sent < total) {
+      let upTo = 0;
+      const dark = parts.find((p) => (upTo += pixelCount(p)) > sent);
+      issues.push({
+        partId: dark?.id,
+        level: 'warn',
+        text: `The program drives ${sent} color LEDs on ${pinName(pin)}, but ${total} are chained there, so the rest stay dark. Make it ${total} with "color LEDs on pin … : … LEDs in all" (in C++, the first number of Adafruit_NeoPixel).`,
+      });
+    }
   }
 
   // ── IR receiver ─────────────────────────────────────────────────────

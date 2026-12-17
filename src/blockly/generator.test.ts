@@ -352,6 +352,34 @@ describe('LED stick', () => {
     expect(code).toContain('Adafruit_NeoPixel pixels_6(38, 6, NEO_GRB + NEO_KHZ800);');
   });
 
+  test('a run of LEDs, such as the second of two rings, is colored with fillLeds', () => {
+    const code = sketchFor({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'arduino_loop',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'pixels_fill_range',
+                  fields: { PIN: '6' },
+                  inputs: {
+                    FROM: { shadow: { type: 'math_number', fields: { NUM: 9 } } },
+                    TO: { shadow: { type: 'math_number', fields: { NUM: 16 } } },
+                    COLOR: { shadow: { type: 'pixels_color', fields: { COLOR: '0x8000FF' } } },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(code).toContain('void fillLeds(Adafruit_NeoPixel &leds, long from, long to, uint32_t color) {');
+    expect(code).toContain('  fillLeds(pixels_6, 9, 16, 0x8000FF);');
+  });
+
   test('uses the Adafruit NeoPixel library, counts LEDs from 1 and shows each change', () => {
     const code = sketchFor(examples.find((e) => e.id === 'led-stick')!.workspace);
     expect(code).toContain('#include <Adafruit_NeoPixel.h>');

@@ -31,6 +31,8 @@ export interface SimPins {
     setup(pin: number, count: number): void;
     set(pin: number, index: number, color: number): void;
     fill(pin: number, color: number): void;
+    /** LEDs `first` to `last` (from 0) in one color, like the uploaded program's fillLeds. */
+    fillRange(pin: number, first: number, last: number, color: number): void;
     /** 0–255, like the Adafruit library's setBrightness. */
     brightness(pin: number, level: number): void;
   };

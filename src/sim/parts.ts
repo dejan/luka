@@ -88,6 +88,7 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
         break;
       case 'pixels_set':
       case 'pixels_fill':
+      case 'pixels_fill_range':
       case 'pixels_clear':
       case 'pixels_brightness':
         pixels.add(pinOf(b));
@@ -174,16 +175,22 @@ export function withPixelChains(parts: Part[], circuit: Circuit): Part[] {
 
 /**
  * Makes a chain as long as the program says: the strip at its end is cut to fit,
- * or, if it ends in a stick or ring, a strip is added for the LEDs it is short of.
+ * or, if it ends in a stick or ring, more of the same are added when the LEDs it is
+ * short of fill whole ones (16 on a ring is two rings), and a strip for them otherwise.
  */
 function fitChain(chain: PixelLink[], count: number) {
   const total = chain.reduce((sum, link) => sum + pixelCount(link), 0);
   const last = chain[chain.length - 1];
+  const short = Math.min(count, MAX_PIXELS) - total;
   if (last.shape === 'strip') {
     const fits = count - (total - pixelCount(last));
     if (fits >= 1) chain[chain.length - 1] = { shape: 'strip', count: Math.min(fits, MAX_PIXELS) };
-  } else if (count > total) chain.push({ shape: 'strip', count: Math.min(count - total, MAX_PIXELS) });
+  } else if (short > 0 && short % PIXEL_COUNT === 0 && short <= MAX_SAME * PIXEL_COUNT) {
+    for (let i = 0; i < short / PIXEL_COUNT; i++) chain.push({ ...last });
+  } else if (short > 0) chain.push({ shape: 'strip', count: short });
 }
+/** The most rings or sticks "Assemble it for me" lines up in a row; past that, it adds a strip. */
+const MAX_SAME = 4;
 
 const linkOf = (p: CircuitPart): PixelLink =>
   p.shape === 'strip' ? { shape: 'strip', count: pixelCount(p) } : p.shape ? { shape: p.shape } : {};

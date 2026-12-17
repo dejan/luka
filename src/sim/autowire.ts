@@ -245,3 +245,40 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
 }
 
 const legHolesOf = (p: CircuitPart) => legHoles(p).map((l) => l.hole);
+
+/**
+ * One more of a color LED part (a ring after a ring), put down beside the end of its chain
+ * and wired on, the way you'd solder a second ring on: its DIN to the last one's DOUT, its
+ * 5V and GND to the last one's. Returns the new circuit and the new part's id.
+ */
+export function chainAnother(circuit: Circuit, id: string): { circuit: Circuit; added: string } | null {
+  const byId = new Map(circuit.parts.map((p) => [p.id, p]));
+  let last = byId.get(id);
+  if (last?.kind !== 'pixels' || !last.pos) return null;
+  // Walk to the end of the chain: from each DOUT, the wire to the next one's DIN.
+  const seen = new Set<string>();
+  for (;;) {
+    seen.add(last.id);
+    const out = padRef(last.id, 'DOUT');
+    const next = circuit.wires
+      .map((w) => (w.a === out ? w.b : w.b === out ? w.a : null))
+      .map((end) => (end?.startsWith('pad:') && end.endsWith(':DIN') ? byId.get(end.split(':')[1]) : undefined))
+      .find((p) => p?.kind === 'pixels' && p.pos && !seen.has(p.id));
+    if (!next) break;
+    last = next;
+  }
+  const from = last;
+  const step = from.shape === 'ring' ? RING.h + 0.2 : 1.6;
+  const pos = { x: from.pos!.x - step, z: from.pos!.z };
+  // Step past anything already on the desk there.
+  for (let i = 0; i < 40 && circuit.parts.some((p) => p.pos && Math.abs(p.pos.x - pos.x) < step - 0.1 && Math.abs(p.pos.z - pos.z) < 2); i++) pos.x -= step;
+  const added: CircuitPart = { id: newId('pixels'), kind: 'pixels', pos, ...(from.shape ? { shape: from.shape } : {}), ...(from.count ? { count: from.count } : {}) };
+  const din = padRef(from.id, 'DIN');
+  const dataColor = circuit.wires.find((w) => w.a === din || w.b === din)?.color ?? WIRE.signal[1];
+  const wires: Wire[] = [
+    { id: newId('wire'), a: padRef(added.id, 'DIN'), b: padRef(from.id, 'DOUT'), color: dataColor },
+    { id: newId('wire'), a: padRef(added.id, '5V'), b: padRef(from.id, '5V'), color: WIRE.red },
+    { id: newId('wire'), a: padRef(added.id, 'GND'), b: padRef(from.id, 'GND'), color: WIRE.black },
+  ];
+  return { circuit: { parts: [...circuit.parts, added], wires: [...circuit.wires, ...wires] }, added: added.id };
+}

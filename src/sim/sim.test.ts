@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Blockly, examples } from '@/blockly';
 import { knobServoWorkspace, serialChatWorkspace } from '@/blockly/examples';
 import { BlockRunner } from './interpreter';
-import { autoCircuit, autoCircuitReport } from './autowire';
+import { autoCircuit, autoCircuitReport, chainAnother } from './autowire';
 import { SimBoard } from './board';
 import { type Circuit, type CircuitPart, holeRef, legHoles, padRef } from './circuit';
 import { type Part, partsFromWorkspace, SENSOR_DEFAULTS, withPixelChains } from './parts';
@@ -622,6 +622,83 @@ describe('LED strip chained after a ring', () => {
     const setup = { type: 'pixels_setup', fields: { PIN: '6', COUNT: 38 } };
     Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{ type: 'arduino_setup', inputs: { DO: chainOf([setup, { type: 'pixels_clear', fields: { PIN: '6' } }]) } }] } }, ws);
     expect(partsFromWorkspace(ws)).toEqual([{ kind: 'pixels', pin: 6, count: 38 }]);
+  });
+});
+
+describe('two LED rings on one pin', () => {
+  const oneRing = () => autoCircuit([{ kind: 'pixels', pin: 6, chain: [{ shape: 'ring' }] }]);
+  const rings = (c: Circuit) => c.parts.filter((p) => p.kind === 'pixels');
+  const twoRings = () => {
+    const c = oneRing();
+    return chainAnother(c, find(c, 'pixels').id)!;
+  };
+
+  test('"Chain a ring" puts a second ring beside the first and wires it on', () => {
+    const before = oneRing();
+    const first = find(before, 'pixels');
+    const { circuit, added } = chainAnother(before, first.id)!;
+    const second = circuit.parts.find((p) => p.id === added)!;
+    expect(second.shape).toBe('ring');
+    expect(second.pos!.x).toBeLessThan(first.pos!.x);
+    const board = new SimBoard();
+    board.setCircuit(circuit);
+    expect(board.electrics().wired.chains).toEqual([{ pin: 6, ids: [first.id, second.id] }]);
+    // a third goes after the second, not beside the first
+    const third = chainAnother(circuit, first.id)!;
+    board.setCircuit(third.circuit);
+    expect(board.electrics().wired.chains).toEqual([{ pin: 6, ids: [first.id, second.id, third.added] }]);
+  });
+
+  test('each ring can be colored on its own, and the second shows LEDs 9 to 16', async () => {
+    const { circuit, added } = twoRings();
+    const first = rings(circuit).find((p) => p.id !== added)!;
+    const board = new SimBoard();
+    board.setCircuit(circuit);
+    const color = (c: string) => ({ shadow: { type: 'pixels_color', fields: { COLOR: c } } });
+    const num = (v: number) => ({ shadow: { type: 'math_number', fields: { NUM: v } } });
+    const ws = loadWorkspace({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'arduino_setup',
+            x: 0,
+            y: 0,
+            inputs: {
+              DO: chainOf([
+                { type: 'pixels_setup', fields: { PIN: '6', COUNT: 16 } },
+                { type: 'pixels_fill_range', fields: { PIN: '6' }, inputs: { FROM: num(1), TO: num(8), COLOR: color('0xFF0000') } },
+                { type: 'pixels_fill_range', fields: { PIN: '6' }, inputs: { FROM: num(9), TO: num(20), COLOR: color('0x8000FF') } },
+              ]),
+            },
+          },
+        ],
+      },
+    });
+    expect(partsFromWorkspace(ws)).toEqual([{ kind: 'pixels', pin: 6, count: 16 }]);
+    await runFor(board, ws, 10);
+    const e = board.electrics();
+    expect(e.pixels.get(first.id)).toEqual(Array(8).fill(0xff0000));
+    expect(e.pixels.get(added)).toEqual(Array(8).fill(0x8000ff));
+    expect(e.issues.map((i) => i.text).filter((t) => t.includes('chained'))).toEqual([]);
+  });
+
+  test('a program that drives only 8 LEDs says how to reach the second ring', () => {
+    const { circuit, added } = twoRings();
+    const board = new SimBoard();
+    board.setCircuit(circuit);
+    board.pixels.fill(6, 0x0000ff);
+    const issue = board.electrics().issues.find((i) => i.text.includes('chained'))!;
+    expect(issue.partId).toBe(added);
+    expect(issue.text).toStartWith('The program drives 8 color LEDs on pin 6, but 16 are chained there');
+  });
+
+  test('"Assemble it for me" keeps two rings, and makes 16 LEDs on a ring into two rings', () => {
+    const { circuit } = twoRings();
+    const two: { shape: 'ring' }[] = [{ shape: 'ring' }, { shape: 'ring' }];
+    expect(withPixelChains([{ kind: 'pixels', pin: 6, count: 16 }], circuit)).toEqual([{ kind: 'pixels', pin: 6, count: 16, chain: two }]);
+    expect(withPixelChains([{ kind: 'pixels', pin: 6, count: 16 }], oneRing())).toEqual([{ kind: 'pixels', pin: 6, count: 16, chain: two }]);
+    expect(rings(autoCircuit([{ kind: 'pixels', pin: 6, count: 16, chain: two }])).length).toBe(2);
   });
 });
 

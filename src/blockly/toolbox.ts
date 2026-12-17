@@ -37,6 +37,7 @@ export const toolbox = {
       contents: [
         block('pixels_set', { INDEX: num(1), COLOR: color('0xFF0000') }),
         block('pixels_fill', { COLOR: color('0x0000FF') }),
+        block('pixels_fill_range', { FROM: num(9), TO: num(16), COLOR: color('0x8000FF') }),
         block('pixels_clear'),
         block('pixels_brightness', { VALUE: num(20) }),
         block('pixels_color'),

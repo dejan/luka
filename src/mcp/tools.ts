@@ -218,7 +218,7 @@ pot (knob): 1 c, wiper c+1, 3 c+2. tmp36: + c, out c+1, − c+2. ir: S c, + c+1,
 button: straddles the gap: 1a at (c, 6), 1b (c, 7), 2a (c+2, 6), 2b (c+2, 7); place it with "at": {"c": n, "r": 6}.
 resistor: "at" and "to" holes, "ohms" (220 for LEDs).
 servo, lcd and pixels (WS2812 color LEDs: an 8-LED stick, a ring with "shape": "ring", or a strip with "shape": "strip" and "count": 1–300 LEDs, default 30) sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
-Color LEDs chain: wire one's DOUT pad to the next one's DIN; the next shows the LEDs after the first's. Blocks: pixels_setup gives the pin's total LED count (e.g. ring + 30-LED strip = 38).
+Color LEDs chain: wire one's DOUT pad to the next one's DIN; the next shows the LEDs after the first's. Blocks: pixels_setup gives the pin's total LED count (e.g. two rings = 16, ring + 30-LED strip = 38); pixels_fill_range (FROM, TO, counted from 1) colors one ring of a chain, e.g. 9–16 for the second.
 Pads: ${Object.entries(PADS).map(([k, v]) => `${k}: ${v!.join(' ')}`).join('; ')}.
 Wires: {"id", "a", "b", "color"} with ends "bb:<c>:<r>", "uno:<pin>" or "pad:<part id>:<pad>". "color" is optional (an RGB number, e.g. 16347926 for orange).
 Uno pins: ${Object.keys(UNO_PINS).join(' ')}.

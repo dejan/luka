@@ -26,7 +26,7 @@ const RESERVED =
   'pinMode,digitalWrite,digitalRead,analogRead,analogWrite,delay,millis,micros,tone,noTone,' +
   'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,Adafruit_NeoPixel,' +
   'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature,' +
-  'serialMessage,serialReceived,melodyNote,melodyPitch,melodyStep,melodyMs,pgm_read_word,PROGMEM';
+  'serialMessage,serialReceived,fillLeds,melodyNote,melodyPitch,melodyStep,melodyMs,pgm_read_word,PROGMEM';
 
 export const DEFAULT_IR_PIN = '11';
 export const DEFAULT_LCD_PINS = { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' };
@@ -241,6 +241,18 @@ g.forBlock['pixels_setup'] = (block: B) => {
 g.forBlock['pixels_fill'] = (block: B) => {
   const name = usePixels(block);
   return `${name}.fill(${pixelColor(block)});\n${name}.show();\n`;
+};
+/** LEDs `from` to `to`, counted from 1, in one color: a ring or stick further down the chain, or part of a strip. */
+const FILL_LEDS = `void fillLeds(Adafruit_NeoPixel &leds, long from, long to, uint32_t color) {
+  for (long i = max(from, 1L); i <= to && i <= (long)leds.numPixels(); i++) leds.setPixelColor(i - 1, color);
+  leds.show();
+}`;
+g.forBlock['pixels_fill_range'] = (block: B) => {
+  const name = usePixels(block);
+  g.addGlobal('fillLeds', FILL_LEDS);
+  const from = value(block, 'FROM', Order.NONE, '1');
+  const to = value(block, 'TO', Order.NONE, String(PIXEL_COUNT));
+  return `fillLeds(${name}, ${from}, ${to}, ${pixelColor(block)});\n`;
 };
 g.forBlock['pixels_clear'] = (block: B) => {
   const name = usePixels(block);
