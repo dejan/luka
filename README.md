@@ -9,7 +9,7 @@
   <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS, Windows or Linux</b></a>
 </p>
 
-![Luka playing Jingle Bells on the virtual Arduino, with the tune lighting up the LEDs and the LCD](docs/screenshots/readme/jingle-bells.png)
+![Starting a blank project, wiring two LEDs on the virtual Arduino, then adding blocks that blink them in turn](docs/screenshots/readme/demo.gif)
 
 Snap blocks together, watch them run on a virtual Arduino right next to them,
 then send them to a real board with one click.
