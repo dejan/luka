@@ -18,6 +18,8 @@ export type AppSettings = {
   /** The app's own program: what Claude Desktop runs with `--mcp`. */
   mcpCommand: string;
   version: string;
+  /** The app looks for a newer version by itself now and then (src/lib/updates.ts). */
+  autoUpdate: boolean;
   /** The project that was open last, so the next start opens it again. */
   lastProject: string | null;
 };
@@ -31,6 +33,7 @@ export const getSettings = () => invoke<AppSettings>('get_settings');
 /** Keeps projects in another folder from now on; null goes back to the app's own. */
 export const setProjectsDir = (path: string | null) => invoke<AppSettings>('set_projects_dir', { path });
 export const setMcpEnabled = (enabled: boolean) => invoke<AppSettings>('set_mcp_enabled', { enabled });
+export const setAutoUpdate = (enabled: boolean) => invoke<AppSettings>('set_auto_update', { enabled });
 /** Remembers the project on screen for the next start. */
 export const setLastProject = (id: string) => invoke<void>('set_last_project', { id });
 export const showProjectsFolder = () => invoke<void>('show_projects_folder');

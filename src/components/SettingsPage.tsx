@@ -1,9 +1,10 @@
-import { Bot, Check, Copy, Cpu, Folder, FolderOpen, Info } from 'lucide-react';
+import { Bot, Check, Copy, Cpu, Folder, FolderOpen, Info, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { arduinoVersion, BOARDS, isDesktop } from '@/lib/backend';
-import { type AppSettings, getSettings, mcpClients, pickFolder, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
+import { type AppSettings, getSettings, mcpClients, pickFolder, setAutoUpdate, setMcpEnabled, showProjectsFolder } from '@/lib/settings';
+import { checkForUpdate, describeUpdate, restartToUpdate, useUpdateStatus } from '@/lib/updates';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -173,16 +174,58 @@ export function SettingsPage({ board, onBoard, onProjectsDir }: Props) {
             ))}
 
           {section === 'about' && settings && (
-            <dl className="grid grid-cols-[9rem_1fr] gap-y-1.5 py-3 select-text">
-              <dt className="text-muted-foreground">Luka</dt>
-              <dd>{settings.version}</dd>
-              <dt className="text-muted-foreground">arduino-cli</dt>
-              <dd>{cli ?? 'not found'}</dd>
-            </dl>
+            <div className="divide-y">
+              <dl className="grid grid-cols-[9rem_1fr] gap-y-1.5 py-3 select-text">
+                <dt className="text-muted-foreground">Luka</dt>
+                <dd>{settings.version}</dd>
+                <dt className="text-muted-foreground">arduino-cli</dt>
+                <dd>{cli ?? 'not found'}</dd>
+              </dl>
+              <Updates settings={settings} busy={busy} onAuto={(on) => change(() => setAutoUpdate(on))} />
+            </div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+/** Keeping Luka up to date: by itself or not, and where that stands. */
+function Updates({ settings, busy, onAuto }: { settings: AppSettings; busy: boolean; onAuto: (on: boolean) => void }) {
+  const status = useUpdateStatus();
+  const [error, setError] = useState<string | null>(null);
+  if (status.state === 'unavailable') return <Note>{describeUpdate(status)}</Note>;
+  const working = status.state === 'checking' || status.state === 'downloading';
+  const ready = status.state === 'ready';
+  return (
+    <>
+      <Row name="Keep Luka up to date" about="Luka looks for a newer version now and then and downloads it while you work.">
+        <Switch label="Keep Luka up to date" checked={settings.autoUpdate} disabled={busy} onChange={onAuto} />
+      </Row>
+      <div className="flex items-center gap-6 py-3">
+        <p role="status" className="min-w-0 flex-1 text-muted-foreground">
+          {error ?? describeUpdate(status)}
+        </p>
+        {ready ? (
+          <Button size="sm" onClick={() => restartToUpdate().catch((e) => setError(message(e)))}>
+            <RefreshCw />
+            Restart now
+          </Button>
+        ) : (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={working}
+            onClick={() => {
+              setError(null);
+              void checkForUpdate();
+            }}
+          >
+            Check for updates
+          </Button>
+        )}
+      </div>
+    </>
   );
 }
 

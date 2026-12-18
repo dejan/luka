@@ -1,5 +1,5 @@
 //! The app's own settings: where projects are kept, whether AI agents may
-//! drive the app, and which project was open last. They live in `<app data>/settings.json`, are read once at
+//! drive the app, whether it keeps itself up to date, and which project was open last. They live in `<app data>/settings.json`, are read once at
 //! the start and written whenever one changes. The Settings page shows them.
 
 use crate::mcp::McpState;
@@ -20,11 +20,13 @@ pub struct Saved {
     pub mcp_enabled: bool,
     /// The project that was open when the app was last used, so it opens again.
     pub last_project: Option<String>,
+    /// Look for a newer version now and then and download it (src/updates.rs).
+    pub auto_update: bool,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { projects_dir: None, mcp_enabled: true, last_project: None }
+        Saved { projects_dir: None, mcp_enabled: true, last_project: None, auto_update: true }
     }
 }
 
@@ -110,6 +112,7 @@ pub struct Settings {
     /// This program's own path: what a stdio MCP client runs with `--mcp`.
     mcp_command: String,
     version: String,
+    auto_update: bool,
     /// The project that was open last. None before any was.
     last_project: Option<String>,
 }
@@ -127,7 +130,9 @@ fn describe(app: &AppHandle) -> Result<Settings, String> {
         mcp_listening: mcp.listening.load(Ordering::SeqCst),
         mcp_url: format!("http://127.0.0.1:{}/mcp", crate::mcp::port()),
         mcp_command: crate::mcp::program_path().map(|p| p.display().to_string()).unwrap_or_default(),
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        // tauri.conf.json's, which the release build stamps (scripts/release-version.ts).
+        version: app.package_info().version.to_string(),
+        auto_update: saved.auto_update,
         last_project: saved.last_project,
     })
 }
@@ -159,6 +164,13 @@ pub fn set_projects_dir(app: AppHandle, path: Option<String>) -> Result<Settings
 pub fn set_mcp_enabled(app: AppHandle, enabled: bool) -> Result<Settings, String> {
     update(&app, |s| s.mcp_enabled = enabled)?;
     app.state::<Arc<McpState>>().enabled.store(enabled, Ordering::SeqCst);
+    describe(&app)
+}
+
+/// Lets the app look for updates by itself, or stops it. "Check for updates" still works.
+#[tauri::command(async)]
+pub fn set_auto_update(app: AppHandle, enabled: bool) -> Result<Settings, String> {
+    update(&app, |s| s.auto_update = enabled)?;
     describe(&app)
 }
 
@@ -205,11 +217,18 @@ mod tests {
             Saved { projects_dir: Some("/home/kid/Arduino".into()), ..Saved::default() }
         );
         assert_eq!(parse(r#"{"lastProject":"blink"}"#), Saved { last_project: Some("blink".into()), ..Saved::default() });
+        assert!(Saved::default().auto_update, "updates are on until turned off");
+        assert_eq!(parse(r#"{"autoUpdate":false}"#), Saved { auto_update: false, ..Saved::default() });
     }
 
     #[test]
     fn written_settings_read_back() {
-        let saved = Saved { projects_dir: Some("/tmp/projects".into()), mcp_enabled: false, last_project: Some("blink".into()) };
+        let saved = Saved {
+            projects_dir: Some("/tmp/projects".into()),
+            mcp_enabled: false,
+            last_project: Some("blink".into()),
+            auto_update: false,
+        };
         assert_eq!(parse(&serde_json::to_string_pretty(&saved).unwrap()), saved);
     }
 

@@ -75,6 +75,23 @@ jobs:
         with:
           workspaces: src-tauri
       - run: bun install --frozen-lockfile
+      # Every build gets its own version, newer than the last (0.1.<run number>), so installed
+      # copies can tell there is an update. With the updater key (docs/updates.md), Tauri also
+      # signs update bundles, and the app is built to look for updates (LUKA_UPDATES).
+      - name: Set the version
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            version=$(bun scripts/release.ts version ${{ github.run_number }} --write --updater)
+            echo "LUKA_UPDATES=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret, so this build can't update itself or be offered as an update."
+            version=$(bun scripts/release.ts version ${{ github.run_number }} --write)
+          fi
+          echo "Version $version"
+          echo "LUKA_VERSION=$version" >> "$GITHUB_ENV"
       # Bundles arduino-cli, the AVR core and libraries, then compiles every example.
       - run: bun run setup:arduino --target ${{ matrix.target }} --verify
       # Signs and notarizes the Mac app when the Apple secrets are set (see
@@ -130,6 +147,9 @@ jobs:
       # With APPLE_SIGNING_IDENTITY set, this signs the Arduino tools
       # (beforeBundleCommand), signs the app, and notarizes and staples it.
       - run: bun tauri build --target ${{ matrix.target }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       # Tauri signs the .dmg but doesn't notarize it.
       - name: Notarize and check the disk image
         if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
@@ -157,6 +177,28 @@ jobs:
       # The AppImage is made apart, so linuxdeploy leaves the Arduino tools alone.
       - if: runner.os == 'Linux'
         run: bun run build:appimage --target ${{ matrix.target }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # Tauri signs the update bundles it makes: the Mac's .app.tar.gz and the Windows
+      # installer. The Debian package is signed here, so a .deb install can update too.
+      - name: Sign the Debian package for the updater
+        if: runner.os == 'Linux' && env.LUKA_UPDATES == '1'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for deb in src-tauri/target/${{ matrix.target }}/release/bundle/deb/*.deb; do
+            [ -f "$deb.sig" ] || bun tauri signer sign --app-version "$LUKA_VERSION" "$deb"
+          done
+      # Both Macs' update bundles are called Luka.app.tar.gz; name them like the disk images.
+      - name: Name the Mac update bundle
+        if: runner.os == 'macOS' && env.LUKA_UPDATES == '1'
+        run: |
+          bundle=src-tauri/target/${{ matrix.target }}/release/bundle
+          name=$(basename $bundle/dmg/*.dmg .dmg)
+          mv $bundle/macos/Luka.app.tar.gz "$bundle/macos/$name.app.tar.gz"
+          mv $bundle/macos/Luka.app.tar.gz.sig "$bundle/macos/$name.app.tar.gz.sig"
       # On main, installers go straight to the "latest" release. Release assets
       # don't count toward the Actions storage quota; workflow artifacts do.
       - name: Upload to the latest release
@@ -170,6 +212,8 @@ jobs:
           bundle=src-tauri/target/${{ matrix.target }}/release/bundle
           files=($bundle/dmg/*.dmg $bundle/nsis/*.exe $bundle/deb/*.deb $bundle/appimage/*.AppImage)
           [ ${#files[@]} -gt 0 ] || { echo "No installers found"; exit 1; }
+          # What the updater downloads, and the signatures that go in latest.json.
+          files+=($bundle/macos/*.app.tar.gz $bundle/macos/*.sig $bundle/nsis/*.sig $bundle/deb/*.sig $bundle/appimage/*.sig)
           gh release upload latest "${files[@]}" --clobber
       # Manual runs on other branches keep a short-lived artifact instead.
       - uses: actions/upload-artifact@v4
@@ -184,8 +228,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Points the release at this commit and removes installers left from older
-  # builds (for example after a version bump changes the file names).
+  # Writes latest.json, which installed copies read to find the update (docs/updates.md),
+  # points the release at this commit and removes the files of older builds.
   finalize-release:
     needs: desktop
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
@@ -197,7 +241,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - run: |
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      # Only once every installer of this build is up, so no copy is sent to a missing file.
+      - name: Publish latest.json
+        run: |
+          version=$(bun scripts/release.ts version ${{ github.run_number }})
+          mkdir -p "$RUNNER_TEMP/sigs"
+          gh release download latest --pattern "*_${version}_*.sig" --dir "$RUNNER_TEMP/sigs" || true
+          if [ -z "$(ls -A "$RUNNER_TEMP/sigs")" ]; then
+            echo "::warning::This build has no signed updates (no TAURI_SIGNING_PRIVATE_KEY secret), so latest.json is left out."
+            exit 0
+          fi
+          bun scripts/release.ts manifest "$version" "$RUNNER_TEMP/sigs" \
+            "https://github.com/$GH_REPO/releases/download/latest" \
+            "Built from ${GITHUB_SHA::7} on main." > "$RUNNER_TEMP/latest.json"
+          cat "$RUNNER_TEMP/latest.json"
+          gh release upload latest "$RUNNER_TEMP/latest.json" --clobber
+      - name: Remove older builds' files
+        run: |
           started=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
           gh api "repos/$GH_REPO/releases/tags/latest" \
             --jq ".assets[] | select(.updated_at < \"$started\") | .id" |
