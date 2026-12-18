@@ -9,10 +9,8 @@
   <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS, Windows or Linux</b></a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme/demo-dark.gif">
-  <img src="docs/screenshots/readme/demo-light.gif" width="768" alt="Starting a blank project, wiring two LEDs on the virtual Arduino, then adding blocks that blink them in turn">
-</picture>
+<img src="docs/screenshots/readme/demo-light.gif#gh-light-mode-only" width="768" alt="Starting a blank project, wiring two LEDs on the virtual Arduino, then adding blocks that blink them in turn">
+<img src="docs/screenshots/readme/demo-dark.gif#gh-dark-mode-only" width="768" alt="Starting a blank project, wiring two LEDs on the virtual Arduino, then adding blocks that blink them in turn">
 
 Snap blocks together, watch them run on a virtual Arduino right next to them,
 then send them to a real board with one click.
