@@ -9,7 +9,7 @@
   <a href="https://github.com/dejan/luka/releases/tag/latest"><b>Download for macOS, Windows or Linux</b></a>
 </p>
 
-![Starting a blank project, wiring two LEDs on the virtual Arduino, then adding blocks that blink them in turn](docs/screenshots/readme/demo.gif)
+<img src="docs/screenshots/readme/demo.gif" width="960" alt="Starting a blank project, wiring two LEDs on the virtual Arduino, then adding blocks that blink them in turn">
 
 Snap blocks together, watch them run on a virtual Arduino right next to them,
 then send them to a real board with one click.
