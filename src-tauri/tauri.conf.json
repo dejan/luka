@@ -68,7 +68,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ4NTA1QUNBQzIwNzI3MzUKUldRMUp3ZkN5bHBRU0RxVEZqWng4bWxiWXBpZUw3VzY5d1d0VnhCdDd4R0IydmM2UndhMGVqdWcK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYzRkMyNDQ0MEU5RTM4M0UKUldRK09KNE9SQ1Q4ODlRQTFLWDlHRWhPOFNMZWNJZDZBRHF2Y2tZME1Lb3BRL2I3T1FPdWlSNy8K",
       "endpoints": [
         "https://github.com/dejan/luka/releases/download/latest/latest.json"
       ],
