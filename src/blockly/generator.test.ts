@@ -416,3 +416,58 @@ describe('LED stick', () => {
     expect(code).toContain('pixels_5.setPixelColor(2, 0x00FFFF);');
   });
 });
+
+describe('tilt switch, RGB LED, distance sensor and motor', () => {
+  const n = (num: number) => ({ shadow: { type: 'math_number', fields: { NUM: num } } });
+  const forever = (...blocks: Record<string, unknown>[]) => {
+    const chain = (list: Record<string, unknown>[]): object => (list.length > 1 ? { ...list[0], next: { block: chain(list.slice(1)) } } : list[0]);
+    return { blocks: { languageVersion: 0, blocks: [{ type: 'arduino_loop', inputs: { DO: { block: chain(blocks) } } }] } };
+  };
+
+  test('the clever fan reads plainly: pins set up once, a helper for the distance', () => {
+    const code = sketchFor(examples.find((e) => e.id === 'clever-fan')!.workspace);
+    expect(code).toContain('long readDistance(int trigPin, int echoPin) {');
+    expect(code).toContain('return pulseIn(echoPin, HIGH, 30000) / 58;');
+    for (const line of ['pinMode(2, INPUT);', 'pinMode(7, OUTPUT);', 'pinMode(12, INPUT);', 'pinMode(5, OUTPUT);', 'pinMode(9, OUTPUT);']) expect(code).toContain(`  ${line}\n`);
+    // standing up joins pin 2 to 5V, so tilted reads LOW
+    expect(code).toContain('if (digitalRead(2) == LOW) {');
+    expect(code).toContain('} else if (readDistance(7, 12) < 20) {');
+    expect(code).toContain('    digitalWrite(3, HIGH);\n    digitalWrite(4, LOW);\n    analogWrite(5, map(constrain(100, 0, 100), 0, 100, 0, 255));');
+    expect(code).toContain('    analogWrite(5, 0);\n    digitalWrite(3, LOW);\n    digitalWrite(4, LOW);');
+    // a picked color is three plain numbers
+    expect(code).toContain('    analogWrite(9, 0);\n    analogWrite(10, 255);\n    analogWrite(11, 0);');
+    expect(code).not.toContain('setRgbLed');
+  });
+
+  test('a tilt switch on INPUT_PULLUP reads HIGH when tilted', () => {
+    const code = sketchFor(
+      forever({
+        type: 'controls_if',
+        inputs: { IF0: { block: { type: 'tilt_tilted', fields: { PIN: '4', WIRING: 'PULLUP' } } }, DO0: { block: { type: 'led_set', fields: { PIN: '13', STATE: 'HIGH' } } } },
+      }),
+    );
+    expect(code).toContain('pinMode(4, INPUT_PULLUP);');
+    expect(code).toContain('if (digitalRead(4) == HIGH) {');
+  });
+
+  test('backward swaps IN1 and IN2, and "motor pins" moves all three', () => {
+    const code = sketchFor(
+      forever({ type: 'motor_setup', fields: { EN: '6', IN1: '8', IN2: '13' } }, { type: 'motor_spin', fields: { DIR: 'BACKWARD' }, inputs: { VALUE: n(40) } }, { type: 'motor_stop' }),
+    );
+    for (const pin of [6, 8, 13]) expect(code).toContain(`pinMode(${pin}, OUTPUT);`);
+    expect(code).toContain('digitalWrite(8, LOW);\n  digitalWrite(13, HIGH);\n  analogWrite(6, map(constrain(40, 0, 100), 0, 100, 0, 255));');
+    expect(code).toContain('analogWrite(6, 0);');
+    expect(code).not.toContain('pinMode(5, OUTPUT);');
+  });
+
+  test('a color worked out while the program runs goes through setRgbLed', () => {
+    const code = sketchFor(
+      forever(
+        { type: 'variables_set', fields: { VAR: { id: 'c', name: 'color' } }, inputs: { VALUE: { shadow: { type: 'pixels_color', fields: { COLOR: '0xFF0000' } } } } },
+        { type: 'rgb_set', fields: { R: '3', G: '5', B: '6' }, inputs: { COLOR: { block: { type: 'variables_get', fields: { VAR: { id: 'c', name: 'color' } } } } } },
+      ),
+    );
+    expect(code).toContain('void setRgbLed(');
+    expect(code).toContain('setRgbLed(3, 5, 6, color);');
+  });
+});

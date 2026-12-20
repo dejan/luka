@@ -25,11 +25,13 @@ const RESERVED =
   'struct,union,enum,public,private,protected,this,auto,register,typedef,namespace,using,' +
   'pinMode,digitalWrite,digitalRead,analogRead,analogWrite,delay,millis,micros,tone,noTone,' +
   'map,constrain,random,randomSeed,abs,min,max,pow,sqrt,Serial,Servo,LiquidCrystal,lcd,Adafruit_NeoPixel,' +
-  'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature,' +
+  'IrReceiver,irCode,irFresh,irAt,irPoll,irAnyPressed,irPressed,readTemperature,readDistance,setRgbLed,pulseIn,delayMicroseconds,' +
   'serialMessage,serialReceived,fillLeds,melodyNote,melodyPitch,melodyStep,melodyMs,pgm_read_word,PROGMEM';
 
 export const DEFAULT_IR_PIN = '11';
 export const DEFAULT_LCD_PINS = { RS: '12', EN: '11', D4: '5', D5: '4', D6: '3', D7: '2' };
+/** How the starter kits wire a motor driver: EN (speed) on a pin with ~, IN1 and IN2 (direction) next to it. */
+export const DEFAULT_MOTOR_PINS = { EN: '5', IN1: '3', IN2: '4' };
 
 export class ArduinoGenerator extends Blockly.CodeGenerator {
   /** Keyed lines that go at the top of the sketch (#include, globals). */
@@ -144,6 +146,31 @@ g.forBlock['led_brightness'] = (block: B) => {
   return `analogWrite(${pin}, map(constrain(${v}, 0, 100), 0, 100, 0, 255));\n`;
 };
 
+/** One number for a color (0xRRGGBB) onto an RGB LED's three pins. Only made when the color isn't known until the program runs. */
+const SET_RGB_LED = `// Shows a color (0xRRGGBB) on an RGB LED: its red, green and blue parts go to the three pins.
+void setRgbLed(int redPin, int greenPin, int bluePin, unsigned long color) {
+  analogWrite(redPin, (color >> 16) & 255);
+  analogWrite(greenPin, (color >> 8) & 255);
+  analogWrite(bluePin, color & 255);
+}`;
+g.forBlock['rgb_set'] = (block: B) => {
+  const pins = ['R', 'G', 'B'].map((f) => String(block.getFieldValue(f)));
+  for (const pin of pins) g.setPinMode(pin, 'OUTPUT');
+  const color = block.getInputTargetBlock('COLOR');
+  // A color picked on the block is written out as its three numbers, so the code reads like a tutorial's.
+  let levels: string[] | null = null;
+  if (!color) levels = ['0', '0', '0'];
+  else if (color.type === 'pixels_color') {
+    const c = Number(color.getFieldValue('COLOR'));
+    levels = [c >> 16, c >> 8, c].map((n) => String(n & 255));
+  } else if (color.type === 'pixels_rgb') {
+    levels = ['R', 'G', 'B'].map((input) => `constrain(${value(color, input, Order.NONE)}, 0, 255)`);
+  }
+  if (levels) return pins.map((pin, i) => `analogWrite(${pin}, ${levels[i]});\n`).join('');
+  g.addGlobal('fn_setRgbLed', SET_RGB_LED);
+  return `setRgbLed(${pins.join(', ')}, ${value(block, 'COLOR', Order.NONE)});\n`;
+};
+
 // ── Pins ───────────────────────────────────────────────────────────────
 g.forBlock['pin_digital_write'] = (block: B) => {
   const pin = block.getFieldValue('PIN');
@@ -187,6 +214,34 @@ g.forBlock['sensor_read'] = (block: B) => {
   return [`analogRead(${pin})`, Order.POSTFIX];
 };
 
+g.forBlock['tilt_tilted'] = (block: B) => {
+  const pin = block.getFieldValue('PIN');
+  const pullup = block.getFieldValue('WIRING') === 'PULLUP';
+  g.setPinMode(pin, pullup ? 'INPUT_PULLUP' : 'INPUT');
+  // Standing up, the switch is closed, like a held button. Tilted, it is open.
+  return [`digitalRead(${pin}) == ${pullup ? 'HIGH' : 'LOW'}`, Order.EQUALITY];
+};
+g.forBlock['distance_read'] = (block: B) => {
+  const trig = block.getFieldValue('TRIG');
+  const echo = block.getFieldValue('ECHO');
+  g.setPinMode(trig, 'OUTPUT');
+  g.setPinMode(echo, 'INPUT');
+  g.addGlobal(
+    'fn_readDistance',
+    '// Sends a ping and times its echo. Gives centimetres, or 0 when nothing is in range.\n' +
+      'long readDistance(int trigPin, int echoPin) {\n' +
+      '  digitalWrite(trigPin, LOW);\n' +
+      '  delayMicroseconds(2);\n' +
+      '  digitalWrite(trigPin, HIGH);\n' +
+      '  delayMicroseconds(10);\n' +
+      '  digitalWrite(trigPin, LOW);\n' +
+      '  // Sound takes about 58 microseconds to go one centimetre and come back.\n' +
+      '  return pulseIn(echoPin, HIGH, 30000) / 58;\n' +
+      '}',
+  );
+  return [`readDistance(${trig}, ${echo})`, Order.POSTFIX];
+};
+
 // ── Time ───────────────────────────────────────────────────────────────
 g.forBlock['time_wait'] = (block: B) => {
   if (block.getFieldValue('UNIT') === 'S') {
@@ -206,6 +261,36 @@ g.forBlock['servo_write'] = (block: B) => {
   g.addGlobal(`servo_${pin}`, `Servo servo_${pin};`);
   g.addSetup(`servo_${pin}`, `servo_${pin}.attach(${pin});`);
   return `servo_${pin}.write(constrain(${value(block, 'ANGLE', Order.NONE, '90')}, 0, 180));\n`;
+};
+
+/** The pins the motor driver is on: a "motor driver pins" block anywhere in the program says, else the kit's. */
+export function motorPinsOf(workspace: Blockly.Workspace) {
+  const setup = workspace.getBlocksByType('motor_setup', false).find((b) => b.isEnabled());
+  const pin = (f: keyof typeof DEFAULT_MOTOR_PINS) => String(setup?.getFieldValue(f) ?? DEFAULT_MOTOR_PINS[f]);
+  return { EN: pin('EN'), IN1: pin('IN1'), IN2: pin('IN2') };
+}
+function useMotor(block: B) {
+  const pins = motorPinsOf(block.workspace);
+  for (const pin of Object.values(pins)) g.setPinMode(pin, 'OUTPUT');
+  return pins;
+}
+g.forBlock['motor_setup'] = (block: B) => {
+  useMotor(block);
+  return '';
+};
+g.forBlock['motor_spin'] = (block: B) => {
+  const { EN, IN1, IN2 } = useMotor(block);
+  const forward = block.getFieldValue('DIR') !== 'BACKWARD';
+  const v = value(block, 'VALUE', Order.NONE, '100');
+  return (
+    `digitalWrite(${IN1}, ${forward ? 'HIGH' : 'LOW'});\n` +
+    `digitalWrite(${IN2}, ${forward ? 'LOW' : 'HIGH'});\n` +
+    `analogWrite(${EN}, map(constrain(${v}, 0, 100), 0, 100, 0, 255));\n`
+  );
+};
+g.forBlock['motor_stop'] = (block: B) => {
+  const { EN, IN1, IN2 } = useMotor(block);
+  return `analogWrite(${EN}, 0);\ndigitalWrite(${IN1}, LOW);\ndigitalWrite(${IN2}, LOW);\n`;
 };
 
 // ── Color LEDs (WS2812 stick or ring) ──────────────────────────────────

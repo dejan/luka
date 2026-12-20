@@ -48,6 +48,60 @@ describe('parts from C++', () => {
   });
 });
 
+describe('a distance sensor in C++', () => {
+  test('the usual sketch: a pin named trig, and pulseIn on the echo pin', () => {
+    const parts = partsFromCode(`
+      const int trigPin = 9;
+      const int echoPin = 10;
+      void setup() {
+        pinMode(trigPin, OUTPUT);
+        pinMode(echoPin, INPUT);
+      }
+      void loop() {
+        digitalWrite(trigPin, LOW);
+        delayMicroseconds(2);
+        digitalWrite(trigPin, HIGH);
+        delayMicroseconds(10);
+        digitalWrite(trigPin, LOW);
+        long cm = pulseIn(echoPin, HIGH) / 58;
+      }
+    `);
+    // its two pins are the sensor's, not an LED and a button
+    expect(parts).toEqual([{ kind: 'ultrasonic', trig: 9, echo: 10 }]);
+  });
+
+  test('a helper that takes both pins, like the one the blocks write', () => {
+    const parts = partsFromCode(`
+      long readDistance(int trigPin, int echoPin) {
+        digitalWrite(trigPin, LOW);
+        delayMicroseconds(2);
+        digitalWrite(trigPin, HIGH);
+        delayMicroseconds(10);
+        digitalWrite(trigPin, LOW);
+        return pulseIn(echoPin, HIGH, 30000) / 58;
+      }
+      void setup() {
+        pinMode(7, OUTPUT);
+        pinMode(12, INPUT);
+        pinMode(13, OUTPUT);
+      }
+      void loop() {
+        if (readDistance(7, 12) < 20) {
+          digitalWrite(13, HIGH);
+        }
+      }
+    `);
+    expect(parts).toEqual([
+      { kind: 'led', pin: 13, color: 'red' },
+      { kind: 'ultrasonic', trig: 7, echo: 12 },
+    ]);
+  });
+
+  test('the NewPing library', () => {
+    expect(partsFromCode('#include <NewPing.h>\nNewPing sonar(4, 5, 200);\nvoid loop() { sonar.ping_cm(); }')).toEqual([{ kind: 'ultrasonic', trig: 4, echo: 5 }]);
+  });
+});
+
 describe('compiler output', () => {
   const output = [
     '/Users/x/Library/Caches/io.github.dejan.luka/sim/sim.ino: In function \'void loop()\':',

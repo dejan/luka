@@ -79,6 +79,12 @@ const brightness = (pin: string, value: { block?: BlockJson; shadow?: BlockJson 
   inputs: { VALUE: { ...n(0), ...value } },
 });
 const random = (from: number, to: number) => ({ block: { type: 'math_random_int', inputs: { FROM: n(from), TO: n(to) } } });
+/** RGB LED on pins 9, 10 and 11 set to a color from the list. */
+const rgb = (color: string): BlockJson => ({
+  type: 'rgb_set',
+  fields: { R: '9', G: '10', B: '11' },
+  inputs: { COLOR: { shadow: { type: 'pixels_color', fields: { COLOR: color } } } },
+});
 const waitMs = (ms: number): BlockJson => ({ type: 'time_wait', inputs: { AMOUNT: n(ms) }, fields: { UNIT: 'MS' } });
 const cursor = (col: number, row: number): BlockJson => ({ type: 'lcd_set_cursor', inputs: { COL: n(col), ROW: n(row) } });
 const lcdText = (text: string): BlockJson => ({ type: 'lcd_print', inputs: { TEXT: t(text) } });
@@ -382,6 +388,40 @@ export const examples: Example[] = [
             wait(1),
             { type: 'pixels_clear', fields: { PIN: '6' } },
             { type: 'time_wait', inputs: { AMOUNT: n(300) }, fields: { UNIT: 'MS' } },
+          ],
+        ),
+      },
+    },
+  },
+  {
+    id: 'clever-fan',
+    name: 'Clever fan',
+    description: 'A fan that spins while your hand is near and stops when it is knocked over. A motor, a distance sensor, a tilt switch and an RGB LED.',
+    workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: program(
+          [],
+          [
+            {
+              // Knocked over: stop, and show red. Something near: spin, and show green. Otherwise wait, in blue.
+              type: 'controls_if',
+              extraState: { elseIfCount: 1, hasElse: true },
+              inputs: {
+                IF0: { block: { type: 'tilt_tilted', fields: { PIN: '2', WIRING: 'PULLDOWN' } } },
+                DO0: chain({ type: 'motor_stop' }, rgb('0xFF0000'))!,
+                IF1: {
+                  block: {
+                    type: 'logic_compare',
+                    fields: { OP: 'LT' },
+                    inputs: { A: { ...n(0), block: { type: 'distance_read', fields: { TRIG: '7', ECHO: '12' } } }, B: n(20) },
+                  },
+                },
+                DO1: chain({ type: 'motor_spin', fields: { DIR: 'FORWARD' }, inputs: { VALUE: n(100) } }, rgb('0x00FF00'))!,
+                ELSE: chain({ type: 'motor_stop' }, rgb('0x0000FF'))!,
+              },
+            } as BlockJson,
+            waitMs(100),
           ],
         ),
       },

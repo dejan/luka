@@ -28,6 +28,7 @@ export const toolbox = {
         block('led_set'),
         block('led_set', undefined, { STATE: 'LOW' }),
         block('led_brightness', { VALUE: num(50) }),
+        block('rgb_set', { COLOR: color('0xFF0000') }),
       ],
     },
     {
@@ -59,13 +60,26 @@ export const toolbox = {
       kind: 'category',
       name: 'Buttons & Sensors',
       colour: COLORS.inputs,
-      contents: [block('button_pressed'), block('sensor_read'), block('sensor_read', undefined, { KIND: 'LIGHT' }), block('sensor_read', undefined, { KIND: 'TMP36' })],
+      contents: [
+        block('button_pressed'),
+        block('tilt_tilted'),
+        block('sensor_read'),
+        block('sensor_read', undefined, { KIND: 'LIGHT' }),
+        block('sensor_read', undefined, { KIND: 'TMP36' }),
+        block('distance_read'),
+      ],
     },
     {
       kind: 'category',
-      name: 'Servo',
+      name: 'Motors',
       colour: COLORS.motors,
-      contents: [block('servo_write', { ANGLE: num(90) })],
+      contents: [
+        block('servo_write', { ANGLE: num(90) }),
+        block('motor_spin', { VALUE: num(50) }),
+        block('motor_spin', { VALUE: num(50) }, { DIR: 'BACKWARD' }),
+        block('motor_stop'),
+        block('motor_setup'),
+      ],
     },
     {
       kind: 'category',

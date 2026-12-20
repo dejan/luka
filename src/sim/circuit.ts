@@ -54,7 +54,22 @@ export const UNO_PINS: Record<string, { x: number; z: number; label: string }> =
 export const unoPinName = (pin: number, analogOffset = 14) => (pin >= analogOffset ? `A${pin - analogOffset}` : `D${pin}`);
 
 // ── Parts ─────────────────────────────────────────────────────────────
-export type PartKind = 'led' | 'resistor' | 'button' | 'pot' | 'ldr' | 'tmp36' | 'buzzer' | 'ir' | 'servo' | 'lcd' | 'pixels';
+export type PartKind =
+  | 'led'
+  | 'rgb'
+  | 'resistor'
+  | 'button'
+  | 'tilt'
+  | 'pot'
+  | 'ldr'
+  | 'tmp36'
+  | 'buzzer'
+  | 'ir'
+  | 'servo'
+  | 'lcd'
+  | 'pixels'
+  | 'ultrasonic'
+  | 'motor';
 export type Hole = { c: number; r: number };
 export type PixelShape = 'stick' | 'ring' | 'strip';
 
@@ -84,6 +99,8 @@ export const emptyCircuit = (): Circuit => ({ parts: [], wires: [] });
 /** The legs of each breadboard part, as column offsets from `at` (rows, when turned). */
 export const LEGS: Partial<Record<PartKind, { name: string; dc: number; dr: number }[]>> = {
   led: [{ name: '+', dc: 0, dr: 0 }, { name: '−', dc: 1, dr: 0 }],
+  // An RGB LED is three LEDs in one, sharing the − leg (the longest one, second in the row).
+  rgb: [{ name: 'R', dc: 0, dr: 0 }, { name: '−', dc: 1, dr: 0 }, { name: 'G', dc: 2, dr: 0 }, { name: 'B', dc: 3, dr: 0 }],
   ldr: [{ name: '1', dc: 0, dr: 0 }, { name: '2', dc: 2, dr: 0 }],
   buzzer: [{ name: '+', dc: 0, dr: 0 }, { name: '−', dc: 3, dr: 0 }],
   pot: [{ name: '1', dc: 0, dr: 0 }, { name: 'wiper', dc: 1, dr: 0 }, { name: '3', dc: 2, dr: 0 }],
@@ -92,8 +109,10 @@ export const LEGS: Partial<Record<PartKind, { name: string; dc: number; dr: numb
   // A push button straddles the middle gap: legs 1a/1b are always joined, so are 2a/2b;
   // pressing joins side 1 to side 2.
   button: [{ name: '1a', dc: 0, dr: 0 }, { name: '1b', dc: 0, dr: 1 }, { name: '2a', dc: 2, dr: 0 }, { name: '2b', dc: 2, dr: 1 }],
+  // A tilt switch has a little ball inside: standing up, the ball joins the two legs; tipped over, it rolls away.
+  tilt: [{ name: '1', dc: 0, dr: 0 }, { name: '2', dc: 2, dr: 0 }],
 };
-export const TURNABLE: PartKind[] = ['led', 'ldr', 'buzzer'];
+export const TURNABLE: PartKind[] = ['led', 'ldr', 'buzzer', 'tilt'];
 
 /** Pads on the parts that sit off the breadboard. */
 export const PADS: Partial<Record<PartKind, string[]>> = {
@@ -101,10 +120,14 @@ export const PADS: Partial<Record<PartKind, string[]>> = {
   lcd: ['VSS', 'VDD', 'V0', 'RS', 'RW', 'E', 'D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'A', 'K'],
   // DOUT passes the data on, so more color LEDs can be chained after these.
   pixels: ['GND', 'DIN', '5V', 'DOUT'],
+  // The HC-SR04's four pins, in the order they are on the module.
+  ultrasonic: ['VCC', 'Trig', 'Echo', 'GND'],
+  // A motor on its driver board: EN sets the speed, IN1 and IN2 the direction.
+  motor: ['5V', 'GND', 'EN', 'IN1', 'IN2'],
 };
 
 /** Parts that sit on the desk next to the breadboard, wired by their pads, not pushed into holes. */
-export const DESK_KINDS: PartKind[] = ['servo', 'lcd', 'pixels'];
+export const DESK_KINDS: PartKind[] = ['servo', 'lcd', 'pixels', 'ultrasonic', 'motor'];
 export const isDeskPart = (kind: PartKind) => DESK_KINDS.includes(kind);
 
 /** The pads a program's pins go to, for each desk part. */
@@ -112,7 +135,12 @@ export const SIGNAL_PADS: Partial<Record<PartKind, string[]>> = {
   servo: ['signal'],
   lcd: ['RS', 'E', 'D4', 'D5', 'D6', 'D7'],
   pixels: ['DIN'],
+  ultrasonic: ['Trig', 'Echo'],
+  motor: ['EN', 'IN1', 'IN2'],
 };
+
+/** The distance sensor measures from 2 cm to 4 m; a new one starts with something 30 cm away. */
+export const DISTANCE = { min: 2, max: 400, start: 30 };
 
 /** How many colour LEDs the LED stick or ring (WS2812 "NeoPixels") has, and a new program's color LEDs. */
 export const PIXEL_COUNT = 8;
@@ -163,8 +191,10 @@ export function describeEnd(ref: string, circuit?: Circuit): string {
 
 export const PART_NAMES: Record<PartKind, string> = {
   led: 'LED',
+  rgb: 'RGB LED',
   resistor: 'resistor',
   button: 'button',
+  tilt: 'tilt switch',
   pot: 'knob',
   ldr: 'light sensor',
   tmp36: 'temperature sensor',
@@ -173,6 +203,8 @@ export const PART_NAMES: Record<PartKind, string> = {
   servo: 'servo',
   lcd: 'LCD screen',
   pixels: 'LED stick',
+  ultrasonic: 'distance sensor',
+  motor: 'motor',
 };
 
 /** A part's name: like PART_NAMES, but an LED ring is called a ring. */

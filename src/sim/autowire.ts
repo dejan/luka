@@ -104,6 +104,8 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
   /** How many columns each part's legs, resistor and wires take, and which half they are in. */
   const SPACE = {
     led: { half: 'top', used: 5, step: packed ? 5 : 6 },
+    rgb: { half: 'both', used: 4, step: packed ? 5 : 6 },
+    tilt: { half: 'bottom', used: 3, step: packed ? 4 : 5 },
     buzzer: { half: 'top', used: 4, step: packed ? 5 : 6 },
     button: { half: 'both', used: 3, step: packed ? 4 : 5 },
     sensor: { half: 'bottom', used: 3, step: packed ? 4 : 5 },
@@ -111,7 +113,7 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
   } as const;
 
   for (const p of parts) {
-    if (p.kind === 'servo' || p.kind === 'lcd' || p.kind === 'pixels') continue;
+    if (p.kind === 'servo' || p.kind === 'lcd' || p.kind === 'pixels' || p.kind === 'ultrasonic' || p.kind === 'motor') continue;
     const space = SPACE[p.kind];
     const half = packed ? space.half : 'both';
     const c = half === 'top' ? top : half === 'bottom' ? bottom : Math.max(top, bottom);
@@ -130,6 +132,31 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
         resistor(220, { c: c + 1, r: 3 }, { c: c + 4, r: 3 });
         toRail({ c: c + 4, r: 2 }, TOP_GND);
         topRails.gnd = true;
+        break;
+      }
+      case 'rgb': {
+        // Each color leg → a 220 Ω resistor across the middle gap → its pin; the long leg (−) → the top GND rail
+        legsTaken(part({ kind: 'rgb', at: { c, r: 4 } }));
+        const legs = [['R', c, WIRE.signal[0]], ['G', c + 2, WIRE.signal[1]], ['B', c + 3, WIRE.signal[2]]] as const;
+        for (const [leg, col, color] of legs) {
+          resistor(220, { c: col, r: 6 }, { c: col, r: 8 });
+          wire(`uno:${unoPinName(p.pins[leg], analogOffset)}`, holeRef(take({ c: col, r: 10 })), color);
+        }
+        toRail({ c: c + 1, r: 2 }, TOP_GND);
+        topRails.gnd = true;
+        break;
+      }
+      case 'tilt': {
+        legsTaken(part({ kind: 'tilt', at: { c, r: 8 } }));
+        toPin(p.pin, { c: c + 2, r: 7 });
+        if (p.pullup) {
+          // INPUT_PULLUP: standing up joins the pin to GND
+          toRail({ c, r: 10 }, BOTTOM_GND);
+        } else {
+          // wired like the kit's button: standing up joins the pin to 5V; a 10k resistor holds it at GND when tilted
+          toRail({ c, r: 10 }, BOTTOM_PLUS);
+          resistor(10000, { c: c + 2, r: 10 }, railHole(BOTTOM_GND, c + 2));
+        }
         break;
       }
       case 'buzzer': {
@@ -192,6 +219,31 @@ function build(parts: Part[], analogOffset: number, packed: boolean): { circuit:
     needsPlus = true;
     wire(padRef(s.id, '−'), holeRef(railHole(BOTTOM_GND, 2 + i * 15)), 0x5b3a1a);
   });
+
+  // Distance sensors and the motor stand in a row after the servos, in front of the breadboard.
+  let deskX = servos.length ? BB_X + 2 + (servos.length - 1) * 4 + 2 : BB_X + 0.4;
+  const onDesk = (kind: 'ultrasonic' | 'motor', width: number) => {
+    const made = part({ kind, pos: { x: deskX + width / 2, z: BB_D + 1.8 } });
+    // power goes straight across to the rail: the sensor's pins are in its middle, the driver board's at its start
+    const near = Math.round((deskX + (kind === 'motor' ? 0.5 : width / 2) - BB_X - 0.4) / 0.254);
+    deskX += width + 0.5;
+    wire(padRef(made.id, kind === 'motor' ? '5V' : 'VCC'), holeRef(railHole(BOTTOM_PLUS, near)), WIRE.red);
+    wire(padRef(made.id, 'GND'), holeRef(railHole(BOTTOM_GND, near)), WIRE.black);
+    needsPlus = true;
+    return (pad: string, pin: number) => wire(padRef(made.id, pad), `uno:${unoPinName(pin, analogOffset)}`, nextColor());
+  };
+  for (const p of parts) {
+    if (p.kind === 'ultrasonic') {
+      const toPad = onDesk('ultrasonic', 4.5);
+      toPad('Trig', p.trig);
+      toPad('Echo', p.echo);
+    } else if (p.kind === 'motor') {
+      const toPad = onDesk('motor', 4.6);
+      toPad('EN', p.pins.EN);
+      toPad('IN1', p.pins.IN1);
+      toPad('IN2', p.pins.IN2);
+    }
+  }
 
   // Color LEDs lie beside the Uno's digital pins, so the data wire is short; power comes from the top rails.
   // A chain stands in a row, each one's DIN end nearest the Uno and wired to the DOUT of the one before.

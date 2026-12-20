@@ -5,7 +5,7 @@ import { BlockRunner } from './interpreter';
 import { autoCircuit, autoCircuitReport, chainAnother } from './autowire';
 import { SimBoard } from './board';
 import { type Circuit, type CircuitPart, holeRef, legHoles, padRef } from './circuit';
-import { type Part, partsFromWorkspace, SENSOR_DEFAULTS, withPixelChains } from './parts';
+import { type Part, partPins, partsFromWorkspace, SENSOR_DEFAULTS, withPixelChains } from './parts';
 import { padPositions } from './draw';
 
 function loadWorkspace(json: object) {
@@ -104,7 +104,7 @@ describe('parts from blocks', () => {
 describe('wire it for me', () => {
   test.each(examples.map((e) => e.id))('%s has no wiring problems', (id) => {
     const { board } = wiredBoard(id);
-    board.setUsedPins(partsFromWorkspace(exampleWorkspace(id)).flatMap((p) => ('pin' in p ? [p.pin] : [])));
+    board.setUsedPins(partsFromWorkspace(exampleWorkspace(id)).flatMap(partPins));
     expect(board.electrics().issues).toEqual([]);
   });
 
@@ -701,6 +701,168 @@ describe('two LED rings on one pin', () => {
     expect(rings(autoCircuit([{ kind: 'pixels', pin: 6, count: 16, chain: two }])).length).toBe(2);
   });
 });
+
+describe('clever fan: tilt switch, distance sensor, motor and RGB LED', () => {
+  const fan = () => {
+    const { board, circuit } = wiredBoard('clever-fan');
+    const ids = { rgb: find(circuit, 'rgb').id, tilt: find(circuit, 'tilt').id, sonar: find(circuit, 'ultrasonic').id, motor: find(circuit, 'motor').id };
+    return { board, circuit, ...ids };
+  };
+  const hints = (board: SimBoard) => board.electrics().issues.map((i) => i.text).join('\n');
+
+  test('the example asks for the four parts on their pins', () => {
+    const parts = partsFromWorkspace(exampleWorkspace('clever-fan'));
+    expect(parts).toContainEqual({ kind: 'rgb', pins: { R: 9, G: 10, B: 11 } });
+    expect(parts).toContainEqual({ kind: 'tilt', pin: 2, pullup: false });
+    expect(parts).toContainEqual({ kind: 'ultrasonic', trig: 7, echo: 12 });
+    expect(parts).toContainEqual({ kind: 'motor', pins: { EN: 5, IN1: 3, IN2: 4 } });
+    // none of their pins is also taken for a plain LED or button
+    expect(parts.filter((p) => p.kind === 'led' || p.kind === 'button')).toEqual([]);
+  });
+
+  test('nothing near: the fan is off and the light is blue', async () => {
+    const { board, rgb, motor } = fan();
+    await runFor(board, exampleWorkspace('clever-fan'), 60);
+    expect(board.electrics().motor.get(motor)).toBe(0);
+    expect(board.electrics().rgb.get(rgb)).toBe(0x0000ff);
+  });
+
+  test('a hand in front of the sensor starts the fan and turns the light green', async () => {
+    const { board, rgb, motor, sonar } = fan();
+    board.setValue(sonar, 10);
+    await runFor(board, exampleWorkspace('clever-fan'), 60);
+    expect(board.electrics().motor.get(motor)).toBe(1);
+    expect(board.electrics().rgb.get(rgb)).toBe(0x00ff00);
+  });
+
+  test('knocked over, it stops and turns red, however near the hand is', async () => {
+    const { board, rgb, motor, sonar, tilt } = fan();
+    board.setValue(sonar, 10);
+    board.setPressed(tilt, true);
+    await runFor(board, exampleWorkspace('clever-fan'), 60);
+    expect(board.electrics().motor.get(motor)).toBe(0);
+    expect(board.electrics().rgb.get(rgb)).toBe(0xff0000);
+  });
+
+  test('the distance stays between 2 cm and 4 m', async () => {
+    const { board, sonar } = fan();
+    board.setValue(sonar, 9999);
+    expect(board.sonar.read(7, 12)).toBe(400);
+    board.setValue(sonar, -5);
+    expect(board.sonar.read(7, 12)).toBe(2);
+  });
+
+  test('a sensor without power, or on other pins, hears no echo', () => {
+    const { board, circuit, sonar } = fan();
+    board.setValue(sonar, 50);
+    expect(board.sonar.read(7, 12)).toBe(50);
+    expect(hints(board)).toBe('');
+    // a program with Trig and Echo the other way round from the wires
+    board.reset();
+    expect(board.sonar.read(12, 7)).toBe(0);
+    expect(hints(board)).toContain("The distance sensor's Trig is on pin 7 and Echo on pin 12, but the program uses pin 12 for Trig and pin 7 for Echo.");
+    board.reset();
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => w.a !== padRef(sonar, 'VCC')) });
+    expect(board.sonar.read(7, 12)).toBe(0);
+    expect(hints(board)).toContain('distance sensor');
+  });
+
+  test('a sensor with no wire on Echo says so', () => {
+    const { board, circuit, sonar } = fan();
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => w.a !== padRef(sonar, 'Echo')) });
+    expect(hints(board)).toContain("The distance sensor's Echo pad needs a wire to a pin.");
+  });
+
+  test('the motor turns backward, at the speed asked for', async () => {
+    const { board, motor } = fan();
+    const ws = loadWorkspace(program([{ type: 'motor_spin', fields: { DIR: 'BACKWARD' }, inputs: { VALUE: { shadow: { type: 'math_number', fields: { NUM: 50 } } } } }]));
+    await runFor(board, ws, 40);
+    expect(board.electrics().motor.get(motor)!).toBeCloseTo(-0.5, 1);
+  });
+
+  test('a motor without power, or with EN loose, stands still and says why', async () => {
+    const { board, circuit, motor } = fan();
+    const ws = loadWorkspace(program([{ type: 'motor_spin', fields: { DIR: 'FORWARD' }, inputs: { VALUE: { shadow: { type: 'math_number', fields: { NUM: 100 } } } } }]));
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => w.a !== padRef(motor, '5V')) });
+    await runFor(board, ws, 40);
+    expect(board.electrics().motor.get(motor)).toBeNull();
+    expect(hints(board)).toContain('motor');
+    board.reset();
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => w.a !== padRef(motor, 'EN')) });
+    await runFor(board, ws, 40);
+    expect(board.electrics().motor.get(motor)).toBe(0);
+    expect(hints(board)).toContain("The motor's EN pad sets its speed: it needs a wire to a pin with a ~.");
+  });
+
+  test('"motor pins" moves the motor to other pins', async () => {
+    const blocks = [
+      { type: 'motor_setup', fields: { EN: '6', IN1: '8', IN2: '13' } },
+      { type: 'motor_spin', fields: { DIR: 'FORWARD' }, inputs: { VALUE: { shadow: { type: 'math_number', fields: { NUM: 100 } } } } },
+    ];
+    const ws = loadWorkspace(program(blocks));
+    const parts = partsFromWorkspace(ws);
+    expect(parts).toEqual([{ kind: 'motor', pins: { EN: 6, IN1: 8, IN2: 13 } }]);
+    const board = new SimBoard();
+    const circuit = autoCircuit(parts);
+    board.setCircuit(circuit);
+    await runFor(board, ws, 40);
+    expect(board.electrics().motor.get(find(circuit, 'motor').id)).toBe(1);
+    expect(hints(board)).toBe('');
+  });
+
+  test('the RGB LED mixes its three colors, and dims with PWM', async () => {
+    const { board, rgb } = fan();
+    await board.analogWrite(9, 255);
+    await board.analogWrite(10, 128);
+    await board.analogWrite(11, 0);
+    expect(board.electrics().rgb.get(rgb)).toBe(0xff8000);
+  });
+
+  test('an RGB LED without its resistors, or with its long leg loose, says so', () => {
+    const { board, circuit } = fan();
+    const bare = { ...circuit, parts: circuit.parts.filter((p) => !(p.kind === 'resistor' && p.ohms === 220)) };
+    board.setCircuit(bare);
+    expect(hints(board)).toContain('RGB LED');
+    // take away the wire from the long leg's row to the GND rail
+    const common = holeRef({ c: legHoles(find(circuit, 'rgb')).find((l) => l.name === '−')!.hole.c, r: 2 });
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => w.a !== common) });
+    expect(hints(board)).toContain("The RGB LED's longest leg (−) needs to go to GND.");
+  });
+
+  test('a tilt switch on INPUT_PULLUP needs no resistor', async () => {
+    const tilted = { type: 'tilt_tilted', fields: { PIN: '4', WIRING: 'PULLUP' } };
+    const ws = loadWorkspace(
+      program([
+        {
+          type: 'controls_if',
+          extraState: { hasElse: true },
+          inputs: {
+            IF0: { block: tilted },
+            DO0: { block: { type: 'led_set', fields: { PIN: '13', STATE: 'HIGH' } } },
+            ELSE: { block: { type: 'led_set', fields: { PIN: '13', STATE: 'LOW' } } },
+          },
+        },
+      ]),
+    );
+    const parts = partsFromWorkspace(ws);
+    expect(parts).toContainEqual({ kind: 'tilt', pin: 4, pullup: true });
+    const circuit = autoCircuit(parts);
+    expect(circuit.parts.some((p) => p.kind === 'resistor' && p.ohms === 10000)).toBe(false);
+    const board = new SimBoard();
+    board.setCircuit(circuit);
+    await runFor(board, ws, 40);
+    expect(board.snapshot().levels[13] ?? 0).toBe(0);
+    board.setPressed(find(circuit, 'tilt').id, true);
+    await runFor(board, ws, 40);
+    expect(board.snapshot().levels[13]).toBe(255);
+    expect(hints(board)).toBe('');
+  });
+});
+
+/** A program that runs these blocks forever. */
+function program(blocks: object[]) {
+  return { blocks: { languageVersion: 0, blocks: [{ type: 'arduino_loop', x: 0, y: 0, inputs: { DO: chainOf(blocks) } }] } };
+}
 
 /** Blocks joined one after another, for a statement input. */
 function chainOf(blocks: object[]): { block: object } {

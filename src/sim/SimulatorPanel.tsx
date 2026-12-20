@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { autoCircuitReport, chainAnother, WIRE } from './autowire';
 import { Board2D, type Board2DHandle, type Tool } from './Board2D';
 import type { SimBoard } from './board';
-import { type Circuit, type CircuitPart, describeEnd, MAX_PIXELS, padRef, partName, pixelCount, STRIP_COUNT, TURNABLE } from './circuit';
+import { type Circuit, type CircuitPart, describeEnd, DISTANCE, MAX_PIXELS, padRef, partName, pixelCount, STRIP_COUNT, TURNABLE } from './circuit';
 import { hex, PartShape, partBounds } from './draw';
 import { type Part, REMOTES, SENSOR_DEFAULTS, withPixelChains } from './parts';
 
@@ -38,15 +38,23 @@ const DEFAULT_VALUES: Partial<Record<CircuitPart['kind'], number>> = {
   pot: SENSOR_DEFAULTS.POT,
   ldr: SENSOR_DEFAULTS.LIGHT,
   tmp36: SENSOR_DEFAULTS.TMP36,
+  ultrasonic: DISTANCE.start,
 };
 
 type TrayItem = { label: string; short: string; tool: Tool; preview: CircuitPart };
 const at = { c: 10, r: 4 };
-const place = (label: string, short: string, kind: Exclude<CircuitPart['kind'], 'led' | 'resistor' | 'servo' | 'lcd' | 'pixels'>): TrayItem => ({
+const place = (label: string, short: string, kind: Exclude<CircuitPart['kind'], 'led' | 'resistor' | 'servo' | 'lcd' | 'pixels' | 'ultrasonic' | 'motor'>): TrayItem => ({
   label,
   short,
   tool: { kind: 'place', part: { kind } },
   preview: { id: 'p', kind, at: kind === 'button' ? { c: 10, r: 6 } : at },
+});
+/** A part that sits on the desk, wired by its pads. */
+const desk = (label: string, short: string, kind: 'servo' | 'lcd' | 'ultrasonic' | 'motor'): TrayItem => ({
+  label,
+  short,
+  tool: { kind: 'place', part: { kind } },
+  preview: { id: 'p', kind, pos: { x: 0, z: 0 } },
 });
 const resistor = (label: string, short: string, ohms: number): TrayItem => ({
   label,
@@ -58,28 +66,34 @@ const resistor = (label: string, short: string, ohms: number): TrayItem => ({
 const TRAY: { name: string; items: TrayItem[] }[] = [
   {
     name: 'LEDs',
-    items: (['red', 'yellow', 'green', 'blue'] as const).map((color) => {
-      const name = `${color[0].toUpperCase()}${color.slice(1)}`;
-      return { label: `${name} LED`, short: name, tool: { kind: 'place', part: { kind: 'led', color } }, preview: { id: 'p', kind: 'led', color, at } };
-    }),
+    items: [
+      ...(['red', 'yellow', 'green', 'blue'] as const).map((color): TrayItem => {
+        const name = `${color[0].toUpperCase()}${color.slice(1)}`;
+        return { label: `${name} LED`, short: name, tool: { kind: 'place', part: { kind: 'led', color } }, preview: { id: 'p', kind: 'led', color, at } };
+      }),
+      place('RGB LED', 'RGB', 'rgb'),
+    ],
   },
   { name: 'Resistors', items: [resistor('220 Ω resistor', '220 Ω', 220), resistor('10k resistor', '10 kΩ', 10000)] },
   {
     name: 'Inputs',
     items: [
       place('Button', 'Button', 'button'),
+      place('Tilt switch', 'Tilt', 'tilt'),
       place('Knob', 'Knob', 'pot'),
       place('Light sensor', 'Light', 'ldr'),
       place('Temperature', 'Temp', 'tmp36'),
       place('IR receiver', 'IR', 'ir'),
+      desk('Distance sensor (ultrasonic, HC-SR04)', 'Distance', 'ultrasonic'),
     ],
   },
   {
     name: 'Outputs',
     items: [
       place('Buzzer', 'Buzzer', 'buzzer'),
-      { label: 'Servo', short: 'Servo', tool: { kind: 'place', part: { kind: 'servo' } }, preview: { id: 'p', kind: 'servo', pos: { x: 0, z: 0 } } },
-      { label: 'LCD screen', short: 'LCD', tool: { kind: 'place', part: { kind: 'lcd' } }, preview: { id: 'p', kind: 'lcd', pos: { x: 0, z: 0 } } },
+      desk('Servo', 'Servo', 'servo'),
+      desk('Motor with its driver board', 'Motor', 'motor'),
+      desk('LCD screen', 'LCD', 'lcd'),
       { label: 'LED stick (8 WS2812 LEDs)', short: 'LED stick', tool: { kind: 'place', part: { kind: 'pixels' } }, preview: { id: 'p', kind: 'pixels', pos: { x: 0, z: 0 } } },
       { label: 'LED ring (8 WS2812 LEDs)', short: 'LED ring', tool: { kind: 'place', part: { kind: 'pixels', shape: 'ring' } }, preview: { id: 'p', kind: 'pixels', shape: 'ring', pos: { x: 0, z: 0 } } },
       {
@@ -203,10 +217,11 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
 
   const parts = circuit.parts;
   const buttons = parts.filter((p) => p.kind === 'button');
-  const sensors = parts.filter((p) => p.kind === 'pot' || p.kind === 'ldr' || p.kind === 'tmp36');
+  const tilts = parts.filter((p) => p.kind === 'tilt');
+  const sensors = parts.filter((p) => p.kind === 'pot' || p.kind === 'ldr' || p.kind === 'tmp36' || p.kind === 'ultrasonic');
   const ir = parts.find((p) => p.kind === 'ir');
-  /** Something on the board can be pressed, turned or set by hand. */
-  const hasControls = buttons.length + sensors.length > 0 || !!ir;
+  /** Something on the board can be pressed, tipped, turned or set by hand. */
+  const hasControls = buttons.length + tilts.length + sensors.length > 0 || !!ir;
   const remote = blockParts.find((p) => p.kind === 'ir');
   const issues = snap.electrics.issues;
   const selectedPart = parts.find((p) => p.id === selected);
@@ -219,7 +234,7 @@ export function useSimEditor({ board, circuit, setCircuit, blockParts }: EditorP
   return {
     board, circuit, setCircuit, blockParts, view, snap, tool, setTool, wireColor, setWireColor,
     selected, hover, setHover, setSelected, setPending, remove, turn, setCount, chain, wireForMe, clearAll, mode3d, setMode3d,
-    parts, buttons, sensors, ir, hasControls, remote, issues, selectedPart, selectedWire, numbered,
+    parts, buttons, tilts, sensors, ir, hasControls, remote, issues, selectedPart, selectedWire, numbered,
   };
 }
 
@@ -370,7 +385,7 @@ export function PartsActions({ ed }: { ed: SimEditor }) {
 
 /** The Controls tab: what your hands would do to the real parts. One row for each. */
 export function ControlsPanel({ ed }: { ed: SimEditor }) {
-  const { board, snap, buttons, sensors, ir, remote, numbered } = ed;
+  const { board, snap, buttons, tilts, sensors, ir, remote, numbered } = ed;
   const title = (p: CircuitPart) => {
     const name = numbered(p);
     return `${name[0].toUpperCase()}${name.slice(1)}`;
@@ -400,9 +415,28 @@ export function ControlsPanel({ ed }: { ed: SimEditor }) {
           </button>
         </Row>
       ))}
+      {tilts.map((t) => {
+        const tilted = snap.pressed.has(t.id);
+        return (
+          <Row key={t.id} name={title(t)}>
+            <button
+              aria-label={`Tilt ${numbered(t)}`}
+              aria-pressed={tilted}
+              onClick={() => board.setPressed(t.id, !tilted)}
+              className={cn(
+                'flex h-7 select-none items-center gap-1.5 rounded-md border px-2.5 font-medium',
+                tilted ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-accent',
+              )}
+            >
+              <RotateCw className="size-3.5" /> {tilted ? 'Tilted. Stand it up' : 'Tilt it'}
+            </button>
+          </Row>
+        );
+      })}
       {sensors.map((s) => {
         const raw = snap.values.get(s.id) ?? 0;
         const temp = s.kind === 'tmp36';
+        const distance = s.kind === 'ultrasonic';
         const value = temp ? celsiusFromRaw(raw) : raw;
         return (
           <Row key={s.id} name={title(s)}>
@@ -411,8 +445,8 @@ export function ControlsPanel({ ed }: { ed: SimEditor }) {
               type="range"
               aria-label={numbered(s)}
               className="min-w-0 flex-1 accent-[var(--primary)]"
-              min={temp ? -10 : 0}
-              max={temp ? 50 : 1023}
+              min={temp ? -10 : distance ? DISTANCE.min : 0}
+              max={temp ? 50 : distance ? DISTANCE.max : 1023}
               value={value}
               onChange={(e) => {
                 const v = Number(e.target.value);
@@ -420,7 +454,7 @@ export function ControlsPanel({ ed }: { ed: SimEditor }) {
               }}
             />
             {s.kind === 'ldr' && <Sun className="size-3.5 shrink-0 text-muted-foreground" aria-label="bright" />}
-            <span className="w-12 shrink-0 text-right font-mono whitespace-nowrap text-muted-foreground">{temp ? `${value} °C` : value}</span>
+            <span className="w-12 shrink-0 text-right font-mono whitespace-nowrap text-muted-foreground">{temp ? `${value} °C` : distance ? `${value} cm` : value}</span>
           </Row>
         );
       })}
@@ -576,6 +610,15 @@ function Tip({ label, side, children }: { label: string; side?: 'top' | 'right';
 
 /** A small drawing of a part, for the tray. */
 function PartIcon({ part }: { part: CircuitPart }) {
+  // An RGB LED is clear until it is lit, which says nothing at this size: show its three colors instead.
+  if (part.kind === 'rgb')
+    return (
+      <svg viewBox="0 0 24 24" className="size-6 shrink-0">
+        <circle cx={12} cy={8.5} r={5.5} fill="#e5484d" opacity={0.9} />
+        <circle cx={8} cy={15} r={5.5} fill="#30a46c" opacity={0.85} />
+        <circle cx={16} cy={15} r={5.5} fill="#3e7bfa" opacity={0.85} />
+      </svg>
+    );
   const b = partBounds(part)!;
   const size = Math.max(b.w, b.h);
   return (

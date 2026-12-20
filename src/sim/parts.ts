@@ -3,7 +3,7 @@
  * the breadboard and wire them up without the user building the circuit.
  */
 import type * as BlocklyTypes from 'blockly/core';
-import { DEFAULT_IR_PIN, DEFAULT_LCD_PINS } from '@/blockly/generator';
+import { DEFAULT_IR_PIN, DEFAULT_LCD_PINS, motorPinsOf } from '@/blockly/generator';
 import { MINI_REMOTE_BUTTONS, KIT_REMOTE_BUTTONS } from '@/blockly/blocks';
 import { analogPinOffset, type Circuit, type CircuitPart, MAX_PIXELS, PIXEL_COUNT, pixelCount, type PixelShape } from './circuit';
 import { type ChipState, type Controls, evaluate } from './electrics';
@@ -11,10 +11,15 @@ import { type ChipState, type Controls, evaluate } from './electrics';
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue' | 'white';
 export type SensorKind = 'POT' | 'LIGHT' | 'TMP36';
 export type LcdPins = { RS: number; EN: number; D4: number; D5: number; D6: number; D7: number };
+export type MotorPins = { EN: number; IN1: number; IN2: number };
 
 export type Part =
   | { kind: 'led'; pin: number; color: LedColor }
+  | { kind: 'rgb'; pins: { R: number; G: number; B: number } }
   | { kind: 'button'; pin: number; pullup: boolean }
+  | { kind: 'tilt'; pin: number; pullup: boolean }
+  | { kind: 'ultrasonic'; trig: number; echo: number }
+  | { kind: 'motor'; pins: MotorPins }
   | { kind: 'sensor'; pin: number; sensor: SensorKind; label: string }
   | { kind: 'servo'; pin: number }
   | { kind: 'buzzer'; pin: number }
@@ -38,13 +43,15 @@ export const SENSOR_DEFAULTS: Record<SensorKind, number> = { POT: 512, LIGHT: 60
 
 export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:avr:uno'): Part[] {
   const offset = analogPinOffset(fqbn);
-  const pinOf = (b: BlocklyTypes.Block, field = 'PIN') => {
-    const v = String(b.getFieldValue(field));
-    return /^A\d+$/i.test(v) ? offset + Number(v.slice(1)) : Number(v);
-  };
+  const toPin = (v: string) => (/^A\d+$/i.test(v) ? offset + Number(v.slice(1)) : Number(v));
+  const pinOf = (b: BlocklyTypes.Block, field = 'PIN') => toPin(String(b.getFieldValue(field)));
 
   const leds = new Set<number>();
   const buttons = new Map<number, boolean>();
+  const tilts = new Map<number, boolean>();
+  const rgbs = new Map<string, { R: number; G: number; B: number }>();
+  const sonars = new Map<string, { trig: number; echo: number }>();
+  let usesMotor = false;
   const sensors = new Map<number, SensorKind>();
   const servos = new Set<number>();
   const buzzers = new Set<number>();
@@ -65,8 +72,26 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
       case 'pin_analog_write':
         leds.add(pinOf(b));
         break;
+      case 'rgb_set': {
+        const pins = { R: pinOf(b, 'R'), G: pinOf(b, 'G'), B: pinOf(b, 'B') };
+        rgbs.set(`${pins.R},${pins.G},${pins.B}`, pins);
+        break;
+      }
       case 'button_pressed':
         buttons.set(pinOf(b), b.getFieldValue('WIRING') === 'PULLUP');
+        break;
+      case 'tilt_tilted':
+        tilts.set(pinOf(b), b.getFieldValue('WIRING') === 'PULLUP');
+        break;
+      case 'distance_read': {
+        const pins = { trig: pinOf(b, 'TRIG'), echo: pinOf(b, 'ECHO') };
+        sonars.set(`${pins.trig},${pins.echo}`, pins);
+        break;
+      }
+      case 'motor_setup':
+      case 'motor_spin':
+      case 'motor_stop':
+        usesMotor = true;
         break;
       case 'pin_digital_read':
         if (!buttons.has(pinOf(b))) buttons.set(pinOf(b), false);
@@ -122,16 +147,30 @@ export function partsFromWorkspace(ws: BlocklyTypes.Workspace, fqbn = 'arduino:a
   }
 
   const parts: Part[] = [];
+  const motorPins = motorPinsOf(ws);
+  const motor: MotorPins | null = usesMotor ? { EN: toPin(motorPins.EN), IN1: toPin(motorPins.IN1), IN2: toPin(motorPins.IN2) } : null;
+  // A pin that belongs to an RGB LED, a tilt switch, a distance sensor or the motor driver is not also a plain LED or button.
+  const taken = new Set<number>([
+    ...[...rgbs.values()].flatMap((p) => [p.R, p.G, p.B]),
+    ...tilts.keys(),
+    ...[...sonars.values()].flatMap((p) => [p.trig, p.echo]),
+    ...(motor ? Object.values(motor) : []),
+  ]);
   // Highest pin first, so a traffic light on 4, 3, 2 comes out red, yellow, green.
   [...leds]
+    .filter((pin) => !taken.has(pin))
     .sort((a, b) => b - a)
     .forEach((pin, i) => parts.push({ kind: 'led', pin, color: LED_COLORS[i % LED_COLORS.length] }));
-  for (const [pin, pullup] of [...buttons].sort((a, b) => a[0] - b[0])) parts.push({ kind: 'button', pin, pullup });
+  for (const pins of rgbs.values()) parts.push({ kind: 'rgb', pins });
+  for (const [pin, pullup] of [...buttons].sort((a, b) => a[0] - b[0])) if (!taken.has(pin)) parts.push({ kind: 'button', pin, pullup });
+  for (const [pin, pullup] of [...tilts].sort((a, b) => a[0] - b[0])) parts.push({ kind: 'tilt', pin, pullup });
   for (const [pin, sensor] of [...sensors].sort((a, b) => a[0] - b[0])) {
     parts.push({ kind: 'sensor', pin, sensor, label: `A${pin - offset}` });
   }
   for (const pin of [...servos].sort((a, b) => a - b)) parts.push({ kind: 'servo', pin });
   for (const pin of [...buzzers].sort((a, b) => a - b)) parts.push({ kind: 'buzzer', pin });
+  for (const pins of sonars.values()) parts.push({ kind: 'ultrasonic', ...pins });
+  if (motor) parts.push({ kind: 'motor', pins: motor });
   if (lcd || usesLcd) {
     const d = DEFAULT_LCD_PINS;
     parts.push({ kind: 'lcd', pins: lcd ?? { RS: +d.RS, EN: +d.EN, D4: +d.D4, D5: +d.D5, D6: +d.D6, D7: +d.D7 } });
@@ -212,6 +251,14 @@ const IDLE_CHIP: ChipState = {
   analogOffset: 14,
 };
 const NO_CONTROLS: Controls = { pressed: new Set<string>(), values: new Map<string, number>() };
+
+/** The pins a part is wired to, for the hint about pins with nothing plugged in. The LCD has hints of its own. */
+export function partPins(p: Part): number[] {
+  if (p.kind === 'rgb') return [p.pins.R, p.pins.G, p.pins.B];
+  if (p.kind === 'ultrasonic') return [p.trig, p.echo];
+  if (p.kind === 'motor') return [p.pins.EN, p.pins.IN1, p.pins.IN2];
+  return 'pin' in p ? [p.pin] : [];
+}
 
 /** A stable key, to tell when the parts really change. */
 export const partsKey = (parts: Part[]) => JSON.stringify(parts);
