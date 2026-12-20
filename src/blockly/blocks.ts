@@ -87,7 +87,11 @@ const DEFAULT_PINS: Record<string, Record<string, string>> = {
   pin_digital_read: { PIN: '2' },
   button_pressed: { PIN: '2' },
   pin_analog_write: { PIN: '9' },
+  tilt_tilted: { PIN: '2' },
+  rgb_set: { R: '9', G: '10', B: '11' },
+  distance_read: { TRIG: '7', ECHO: '12' },
   servo_write: { PIN: '9' },
+  motor_setup: { EN: '5', IN1: '3', IN2: '4' },
   tone_play: { PIN: '8' },
   tone_stop: { PIN: '8' },
   tone_melody: { PIN: '8' },
@@ -148,6 +152,16 @@ const definitions = [
     nextStatement: null,
     colour: COLORS.lights,
     tooltip: 'Sets how bright an LED is, from 0% (off) to 100% (full). Only pins with ~ work.',
+  },
+  {
+    type: 'rgb_set',
+    message0: 'RGB LED on pins R %1 G %2 B %3 set to %4',
+    args0: [pin('R', PWM_PINS), pin('G', PWM_PINS), pin('B', PWM_PINS), { type: 'input_value', name: 'COLOR', check: ['Colour', 'Number'] }],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.lights,
+    tooltip: 'Lights an RGB LED in a color. It is three LEDs in one, red, green and blue, each on its own pin with a ~. "off" turns it off.',
   },
 
   // ── Pins ──────────────────────────────────────────────────────────
@@ -230,6 +244,33 @@ const definitions = [
     tooltip: 'Reads a sensor. Knob and light give 0 to 1023, temperature gives degrees Celsius.',
   },
 
+  {
+    type: 'tilt_tilted',
+    message0: 'tilt switch on pin %1 is tilted %2',
+    args0: [
+      pin(),
+      {
+        type: 'field_dropdown',
+        name: 'WIRING',
+        options: [
+          ['(wired to 5V)', 'PULLDOWN'],
+          ['(wired to GND)', 'PULLUP'],
+        ],
+      },
+    ],
+    output: 'Boolean',
+    colour: COLORS.inputs,
+    tooltip: 'True while the tilt switch is tipped over or shaken, false while it stands upright. It is wired like a button.',
+  },
+  {
+    type: 'distance_read',
+    message0: 'distance in cm (Trig pin %1 Echo pin %2)',
+    args0: [pin('TRIG'), pin('ECHO')],
+    output: 'Number',
+    colour: COLORS.inputs,
+    tooltip: 'How far away the nearest thing in front of an ultrasonic distance sensor (HC-SR04) is, in centimetres, from 2 to 400. 0 means nothing is in range.',
+  },
+
   // ── Time ──────────────────────────────────────────────────────────
   {
     type: 'time_wait',
@@ -269,6 +310,36 @@ const definitions = [
     nextStatement: null,
     colour: COLORS.motors,
     tooltip: 'Moves a servo motor to an angle from 0 to 180 degrees.',
+  },
+  {
+    type: 'motor_spin',
+    message0: 'spin motor %1 at speed %2 %%',
+    args0: [
+      { type: 'field_dropdown', name: 'DIR', options: [['forward', 'FORWARD'], ['backward', 'BACKWARD']] },
+      { type: 'input_value', name: 'VALUE', check: 'Number' },
+    ],
+    inputsInline: true,
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.motors,
+    tooltip: 'Spins a motor that is wired through a motor driver, from 0% (stopped) to 100% (full speed). It keeps spinning until another block changes it.',
+  },
+  {
+    type: 'motor_stop',
+    message0: 'stop motor',
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.motors,
+    tooltip: 'Stops the motor.',
+  },
+  {
+    type: 'motor_setup',
+    message0: 'motor driver pins EN %1 IN1 %2 IN2 %3',
+    args0: [pin('EN', PWM_PINS), pin('IN1'), pin('IN2')],
+    previousStatement: null,
+    nextStatement: null,
+    colour: COLORS.motors,
+    tooltip: 'Optional: tells Arduino how the motor driver is wired. EN sets the speed and needs a pin with ~; IN1 and IN2 set the direction. Without it, pins 5, 3 and 4 are used.',
   },
 
   // ── Color LEDs (WS2812 stick or ring) ─────────────────────────────────────────────────────

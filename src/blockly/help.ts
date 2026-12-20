@@ -68,6 +68,19 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
     code: 'analogWrite(9, map(50, 0, 100, 0, 255));',
   },
 
+  rgb_set: {
+    title: 'RGB LED on pins R … G … B … set to …',
+    about: 'Lights an RGB LED in a color. Inside it are three tiny LEDs, red, green and blue, and mixing their light makes any color.',
+    how: [
+      'The LED has four legs. The longest one goes to GND. The other three are red, green and blue: wire each to its own pin through a 220 Ω resistor. Seen with the longest leg second from the left, they are red, GND, green, blue.',
+      'Use pins with a ~ (3, 5, 6, 9, 10, 11), so each color can be dimmed. The block says which pin is which color.',
+      'Pick a color from the list, or mix your own with "color red … green … blue …", each from 0 to 255. "off" turns the LED off.',
+      'This is for the kind where the legs share GND (common cathode), which is what starter kits have.',
+    ],
+    example: 'In "forever": set the RGB LED to red, wait 1 second, to green, wait 1 second, to blue, wait 1 second.',
+    code: 'analogWrite(9, 255);   // red\nanalogWrite(10, 96);   // green\nanalogWrite(11, 0);    // blue: together, orange',
+  },
+
   // ── Wait ────────────────────────────────────────────────────────────
   time_wait: {
     title: 'wait … seconds / milliseconds',
@@ -116,7 +129,35 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
     code: 'analogRead(A0)  // 0 to 1023',
   },
 
-  // ── Servo ───────────────────────────────────────────────────────────
+  tilt_tilted: {
+    title: 'tilt switch on pin … is tilted',
+    about: 'True while the tilt switch is tipped over, false while it stands upright. Use it in "if" to notice when something is tipped, shaken or turned upside down.',
+    how: [
+      'Inside the little can is a metal ball. Standing up, the ball rests on both legs and joins them, like a held button. Tipped over, it rolls away and lets go.',
+      'It is wired like a button. "Wired to 5V": one leg to 5V, the other to the pin and through a 10 kΩ resistor to GND. "Wired to GND": one leg to GND, the other straight to the pin.',
+      'The ball bounces as it rolls, so the switch flickers for a moment when it tips. A short "wait" after it changes skips the flicker.',
+      'On the virtual Arduino, click the switch to tip it over and again to stand it up, or use the Controls tab.',
+    ],
+    example: 'In "forever": if tilt switch on pin 2 is tilted, play note 880 Hz on pin 8 for 200 ms. Now it beeps for as long as it is knocked over.',
+    code: 'digitalRead(2) == LOW   // wired to 5V\ndigitalRead(2) == HIGH  // wired to GND (INPUT_PULLUP)',
+  },
+  distance_read: {
+    title: 'distance in cm (Trig pin … Echo pin …)',
+    about: 'How far away the nearest thing in front of an ultrasonic distance sensor (HC-SR04) is, in centimetres.',
+    how: [
+      'The sensor works like a bat: one "eye" sends a click too high to hear, the other listens for it to bounce back. The longer the echo takes, the further away the thing is.',
+      'It has four pins: VCC to 5V, GND to GND, Trig and Echo to two pins of your choice. Pick the same two pins on the block.',
+      'It measures from about 2 cm to 4 m. When nothing is in range, the block gives 0.',
+      'Soft things (a sweater, a curtain) and things at a slant can swallow or turn away the sound, so the number may jump. Reading a few times a second is plenty: put a short "wait" in the loop.',
+      'On the virtual Arduino, set the distance with the slider in the Controls tab.',
+    ],
+    example: 'A parking sensor. In "forever": if distance in cm < 20, turn LED on pin 13 ON, else turn it OFF. Then wait 100 milliseconds.',
+    code:
+      'long readDistance(int trigPin, int echoPin) {\n  digitalWrite(trigPin, LOW);\n  delayMicroseconds(2);\n  digitalWrite(trigPin, HIGH);  // send a ping\n  delayMicroseconds(10);\n  digitalWrite(trigPin, LOW);\n' +
+      '  return pulseIn(echoPin, HIGH, 30000) / 58;  // time the echo\n}\n\nreadDistance(7, 12)',
+  },
+
+  // ── Motors ──────────────────────────────────────────────────────────
   servo_write: {
     title: 'turn servo on pin … to angle … °',
     about: 'Turns a servo motor\'s arm to an angle from 0 to 180 degrees, and holds it there.',
@@ -127,6 +168,38 @@ export const BLOCK_HELP: Record<string, BlockHelp> = {
     ],
     example: 'In "forever": turn servo on pin 9 to angle "map read knob on pin A0 from 0–1023 to 0–180". The arm follows the knob.',
     code: '#include <Servo.h>\nServo servo_9;\nservo_9.attach(9);  // in setup\nservo_9.write(90);',
+  },
+
+  motor_spin: {
+    title: 'spin motor forward / backward at speed … %',
+    about: 'Spins a small DC motor, the kind that turns a fan or a wheel, forward or backward, from 0% (stopped) to 100% (full speed).',
+    how: [
+      'A motor needs more power than a pin can give, so it is wired through a motor driver: a chip or small board (L293D, L298N, TB6612) that switches the motor\'s power when the Arduino tells it to. Never wire a motor straight to a pin.',
+      'The driver has three wires to the Arduino. EN sets the speed and goes to a pin with a ~. IN1 and IN2 set the direction. Without a "motor driver pins" block, they are pins 5, 3 and 4.',
+      'The motor keeps spinning until a "spin motor" block changes it or "stop motor" stops it. Add a "wait" to say for how long.',
+      'Below about 30% a real motor may only hum without turning. Give it a push or more speed.',
+      'A real motor is best powered from its own batteries, wired to the driver, with the batteries\' − joined to the Arduino\'s GND.',
+    ],
+    example: 'In "forever": spin motor forward at speed 100 %, wait 2 seconds, stop motor, wait 1 second, spin motor backward at speed 50 %, wait 2 seconds.',
+    code: 'digitalWrite(3, HIGH);  // IN1 and IN2: which way\ndigitalWrite(4, LOW);\nanalogWrite(5, map(50, 0, 100, 0, 255));  // EN: how fast',
+  },
+  motor_stop: {
+    title: 'stop motor',
+    about: 'Stops the motor.',
+    how: ['The motor coasts to a stop: a fan or a wheel takes a moment to slow down.', 'To turn it the other way, there is no need to stop first: use "spin motor backward".'],
+    example: 'If button on pin 2 is pressed, spin motor forward at speed 80 %, else stop motor. The fan runs while you hold the button.',
+    code: 'analogWrite(5, 0);\ndigitalWrite(3, LOW);\ndigitalWrite(4, LOW);',
+  },
+  motor_setup: {
+    title: 'motor driver pins EN … IN1 … IN2 …',
+    about: 'Tells the Arduino which pins the motor driver is wired to. Only needed when they aren\'t the usual 5, 3 and 4.',
+    how: [
+      'Put it in "when Arduino starts". It doesn\'t do anything by itself: it tells the "spin motor" and "stop motor" blocks where to send their signals.',
+      'EN (sometimes ENA, EN1 or PWMA on the board) sets the speed, so it needs a pin with a ~: 3, 5, 6, 9, 10 or 11.',
+      'IN1 and IN2 (sometimes 1A and 2A, or AIN1 and AIN2) set the direction and can be any pins. If the motor turns the wrong way, swap them here, or swap the motor\'s two wires.',
+    ],
+    example: 'A servo already uses pin 9 and an LCD uses 5, 4, 3 and 2? Use "motor driver pins EN 6 IN1 7 IN2 8".',
+    code: 'pinMode(5, OUTPUT);  // EN\npinMode(3, OUTPUT);  // IN1\npinMode(4, OUTPUT);  // IN2',
   },
 
   // ── Color LEDs ──────────────────────────────────────────────────────

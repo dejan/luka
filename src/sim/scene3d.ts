@@ -471,6 +471,45 @@ function buildLed(part: CircuitPart): Built {
   };
 }
 
+/** An RGB LED: a clear dome on four legs that takes the color its three pins mix. */
+function buildRgb(part: CircuitPart): Built {
+  const g = new THREE.Group();
+  const holes = legHoles(part).map((l) => holePos(l.hole));
+  const center = centerOf(holes.map((v) => v.clone()));
+  const lens = new THREE.MeshPhysicalMaterial({ color: 0xf1f1ec, emissive: 0x000000, emissiveIntensity: 0, transparent: true, opacity: 0.8, roughness: 0.25 });
+  const body = new THREE.Group();
+  const shell = cyl(0.25, 0.5, lens);
+  shell.position.y = 0.25;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.25, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), lens);
+  dome.position.y = 0.5;
+  body.add(shell, dome, cyl(0.29, 0.08, lens));
+  body.position.set(center.x, BB_H + 0.7, center.z);
+  const top = BB_H + 0.66;
+  for (const h of holes) g.add(bentLeg(h, new THREE.Vector3(center.x + (h.x - center.x) * 0.25, top, center.z + (h.z - center.z) * 0.25)));
+  const halo = glowSprite(0xffffff);
+  halo.position.set(center.x, BB_H + 1.05, center.z);
+  g.add(body, halo);
+  const level = { v: 0 };
+  const tint = new THREE.Color(0xffffff);
+  return {
+    group: g,
+    glow: { at: new THREE.Vector3(center.x, BB_H + 1.3, center.z), color: tint, level },
+    update: (s) => {
+      const c = s.electrics.rgb.get(part.id) ?? 0;
+      const peak = Math.max((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff) / 255;
+      // Like the color LEDs: the hue at full strength, and how bright it looks (a dim LED looks brighter than its share).
+      if (peak > 0) tint.setRGB(((c >> 16) & 0xff) / 255 / peak, ((c >> 8) & 0xff) / 255 / peak, (c & 0xff) / 255 / peak, THREE.SRGBColorSpace);
+      level.v += (Math.sqrt(peak) - level.v) * 0.5;
+      lens.emissive.copy(tint);
+      lens.emissiveIntensity = level.v * 2.2;
+      lens.opacity = 0.75 + level.v * 0.25;
+      const halo_ = halo.material as THREE.SpriteMaterial;
+      halo_.color.copy(tint);
+      halo_.opacity = level.v * 0.9;
+    },
+  };
+}
+
 function buildResistor(part: CircuitPart): Built {
   const g = new THREE.Group();
   const holes = legHoles(part).map((l) => holePos(l.hole));
@@ -544,7 +583,7 @@ function buildInline(part: CircuitPart): Built {
   const angle = angleOf(legs[0], legs[legs.length - 1]);
   const body = new THREE.Group();
   let update: Built['update'];
-  const legHeight = { pot: 0.1, tmp36: 0.55, ir: 0.35, ldr: 0.6, buzzer: 0.15 }[part.kind as string] ?? 0.3;
+  const legHeight = { pot: 0.1, tmp36: 0.55, ir: 0.35, ldr: 0.6, buzzer: 0.15, tilt: 0.25 }[part.kind as string] ?? 0.3;
   for (const l of legs) g.add(leg(l, legHeight));
 
   if (part.kind === 'pot') {
@@ -623,6 +662,25 @@ function buildInline(part: CircuitPart): Built {
         lastFlash = s.irFlash;
       }
       (flash.material as THREE.MeshStandardMaterial).emissiveIntensity = t < flashUntil ? 3 : 0;
+    };
+  } else if (part.kind === 'tilt') {
+    // A little brass can. It leans over on its legs when tipped; clicking it tips it and stands it up again.
+    const can = new THREE.Group();
+    const brass = mat(0xc9a03a, { metalness: 0.7, roughness: 0.35 });
+    const tube = cyl(0.22, 0.75, brass);
+    tube.position.y = 0.375;
+    const cap = cyl(0.22, 0.06, mat(0xe2c877, { metalness: 0.7, roughness: 0.3 }));
+    cap.position.y = 0.78;
+    can.add(tube, cap);
+    can.position.y = 0.25;
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, 1.1), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = 0.6;
+    for (const o of [tube, cap, hit]) o.userData.tilt = part.id;
+    body.add(can, hit);
+    const lean = { v: 0 };
+    update = (s) => {
+      lean.v += ((s.pressed.has(part.id) ? 1.15 : 0) - lean.v) * 0.35;
+      can.rotation.x = lean.v;
     };
   } else if (part.kind === 'buzzer') {
     const shell = cyl(0.6, 0.45, mat(0x161616, { roughness: 0.5 }), 32);
@@ -715,6 +773,170 @@ function buildServo(part: CircuitPart): Built {
       if (target === null || target === undefined) return;
       angle.v += Math.max(-10, Math.min(10, target - angle.v)); // a real servo swings, it doesn't jump
       horn.rotation.y = (angle.v - 90) * (Math.PI / 180);
+    },
+  };
+}
+
+/** A row of pad names printed flat on a board, one under each pad. */
+function padLegend(names: string[], step: number, ink: string) {
+  const w = names.length * step;
+  const plane = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, 0.3),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      map: canvasTexture(names.length * 96, 48, (ctx) => {
+        ctx.fillStyle = ink;
+        ctx.font = 'bold 26px Nunito Variable, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        names.forEach((n, i) => ctx.fillText(n, (i + 0.5) * 96, 24));
+      }),
+    }),
+  );
+  return plane;
+}
+
+const SONAR_W = 4.5;
+const SONAR_H = 2.0;
+/** The HC-SR04 distance sensor: a board standing on its edge with two round "eyes" looking out. */
+function buildSonar(part: CircuitPart): Built {
+  const g = new THREE.Group();
+  const { x, z } = part.pos ?? { x: BB_X + 4, z: BB_D + 1.8 };
+  const board = new THREE.Group();
+  board.add(box(SONAR_W, SONAR_H, 0.16, mat(0x1f5fbf, { roughness: 0.5 })));
+  const steel = mat(0xc9ccd0, { metalness: 0.8, roughness: 0.3 });
+  for (const dx of [-1.35, 1.35]) {
+    const can = cyl(0.8, 1.2, steel, 32);
+    can.rotation.x = Math.PI / 2;
+    can.position.set(dx, 0.1, 0.68);
+    const mesh = cyl(0.62, 0.02, mat(0x2b2e33, { roughness: 0.8 }), 32);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(dx, 0.1, 1.285);
+    board.add(can, mesh);
+  }
+  const crystal = box(1.0, 0.35, 0.3, steel);
+  crystal.position.set(0, 0.75, 0.2);
+  board.add(crystal);
+  // What it sees, printed between the eyes like the 2D view does.
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 96;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const readout = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.42), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  readout.position.set(0, -0.55, 0.085);
+  board.add(readout);
+  // It stands on a little foot, leaning back a touch, with its pins along the bottom at the back.
+  const stand = box(1.6, 0.3, 0.9, mat(0x9aa3ad));
+  stand.position.set(0, -SONAR_H / 2 - 0.02, -0.25);
+  board.add(stand);
+  board.position.set(x, SONAR_H / 2 + 0.2, z);
+  board.rotation.x = -0.12;
+  g.add(board);
+  board.updateMatrixWorld(true);
+  const names = PADS.ultrasonic!;
+  const pads: Record<string, THREE.Vector3> = {};
+  const header = box(names.length * PITCH * 1.5 + 0.1, 0.25, 0.3, mat(0x111111));
+  header.position.set(x, 0.125, z - 0.95);
+  g.add(header);
+  names.forEach((name, i) => {
+    const at = new THREE.Vector3(x + (i - 1.5) * PITCH * 1.5, 0.28, z - 0.95);
+    pads[name] = at;
+    g.add(padMesh(padRef(part.id, name), at));
+  });
+  const legend = padLegend(names, PITCH * 1.5, '#5b6170');
+  legend.rotation.x = -Math.PI / 2;
+  legend.position.set(x, 0.006, z - 1.35);
+  g.add(legend);
+
+  let shown = -1;
+  return {
+    group: g,
+    pads,
+    update: (s) => {
+      const cm = Math.round(s.values.get(part.id) ?? -1);
+      if (cm === shown) return;
+      shown = cm;
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, 256, 96);
+      if (cm >= 0) {
+        ctx.fillStyle = '#dbe8ff';
+        ctx.font = 'bold 54px Nunito Variable, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${cm} cm`, 128, 50);
+      }
+      tex.needsUpdate = true;
+    },
+  };
+}
+
+/** A small motor standing on end beside its driver board, with a propeller on top so its spin shows. */
+function buildMotor(part: CircuitPart): Built {
+  const g = new THREE.Group();
+  const { x, z } = part.pos ?? { x: BB_X + 10, z: BB_D + 1.8 };
+  const names = PADS.motor!;
+  const pads: Record<string, THREE.Vector3> = {};
+  // the driver board, lying flat on little feet
+  const bx = x - 1.2;
+  const pcb = box(2.2, 0.12, 2.2, mat(0xb3262b, { roughness: 0.5 }));
+  pcb.position.set(bx, 0.3, z);
+  const chip = box(1.2, 0.3, 0.7, mat(0x1d1d1d, { roughness: 0.4 }));
+  chip.position.set(bx, 0.5, z + 0.35);
+  g.add(pcb, chip);
+  for (const dx of [-0.9, 0.9]) {
+    const foot = box(0.25, 0.24, 1.8, mat(0x111111));
+    foot.position.set(bx + dx, 0.12, z);
+    g.add(foot);
+  }
+  names.forEach((name, i) => {
+    const at = new THREE.Vector3(bx + (i - 2) * PITCH * 1.5, 0.4, z - 0.85);
+    pads[name] = at;
+    g.add(padMesh(padRef(part.id, name), at));
+  });
+  const legend = padLegend(names, PITCH * 1.5, '#ffe3e3');
+  legend.rotation.x = -Math.PI / 2;
+  legend.position.set(bx, 0.366, z - 0.5);
+  g.add(legend);
+  // the motor: a metal can on a holder, its shaft pointing up
+  const mx = x + 1.15;
+  const holder = box(1.5, 0.3, 1.5, mat(0x9aa3ad));
+  holder.position.set(mx, 0.15, z);
+  const can = cyl(0.62, 1.5, mat(0xc9ccd0, { metalness: 0.8, roughness: 0.3 }), 32);
+  can.position.set(mx, 1.05, z);
+  const endCap = cyl(0.5, 0.12, mat(0xe9e4d4));
+  endCap.position.set(mx, 1.86, z);
+  const shaft = cyl(0.06, 0.45, mat(0xd8dbe0, { metalness: 0.9, roughness: 0.2 }), 12);
+  shaft.position.set(mx, 2.1, z);
+  g.add(holder, can, endCap, shaft);
+  for (const [dz, color] of [[0.2, 0xd62828], [0.45, 0x1b1b1b]] as const) {
+    g.add(wireMesh(new THREE.Vector3(bx + 0.9, 0.45, z + dz), new THREE.Vector3(mx - 0.5, 0.5, z + dz * 0.6), color, -0.25));
+  }
+  const prop = new THREE.Group();
+  const yellow = mat(0xf2c230, { roughness: 0.45 });
+  for (let i = 0; i < 3; i++) {
+    const blade = box(1.0, 0.04, 0.42, yellow);
+    blade.position.x = 0.55;
+    blade.rotation.x = 0.35;
+    const arm = new THREE.Group();
+    arm.add(blade);
+    arm.rotation.y = (i * 2 * Math.PI) / 3;
+    prop.add(arm);
+  }
+  prop.add(cyl(0.16, 0.16, mat(0x5b6170)));
+  prop.position.set(mx, 2.3, z);
+  g.add(prop);
+
+  let last = 0;
+  return {
+    group: g,
+    pads,
+    update: (s, t) => {
+      const speed = s.electrics.motor.get(part.id) ?? 0;
+      const dt = last ? Math.min(100, t - last) : 0;
+      last = t;
+      // Four turns a second at full speed, the same as the 2D view: fast enough to look busy, slow enough to see.
+      prop.rotation.y -= speed * 4 * 2 * Math.PI * (dt / 1000);
     },
   };
 }
@@ -966,6 +1188,12 @@ function buildPart(part: CircuitPart): Built {
   switch (part.kind) {
     case 'led':
       return buildLed(part);
+    case 'rgb':
+      return buildRgb(part);
+    case 'ultrasonic':
+      return buildSonar(part);
+    case 'motor':
+      return buildMotor(part);
     case 'resistor':
       return buildResistor(part);
     case 'button':
@@ -1001,7 +1229,7 @@ function disposeTree(root: THREE.Object3D) {
 
 /** One of every kind of part, plain and as a see-through ghost, to compile their shaders ahead of time. */
 function warmParts(): THREE.Object3D[] {
-  const kinds: PartKind[] = ['led', 'resistor', 'button', 'pot', 'ldr', 'tmp36', 'buzzer', 'ir', 'servo', 'lcd', 'pixels'];
+  const kinds: PartKind[] = ['led', 'rgb', 'resistor', 'button', 'tilt', 'pot', 'ldr', 'tmp36', 'buzzer', 'ir', 'servo', 'lcd', 'pixels', 'ultrasonic', 'motor'];
   const at = { c: 10, r: 3 };
   const groups: THREE.Object3D[] = [];
   for (const kind of kinds) {
@@ -1473,10 +1701,10 @@ export class SimScene {
     return null;
   }
 
-  private objectUnder(): { partId?: string; wireId?: string; button?: string; knob?: string } | null {
+  private objectUnder(): { partId?: string; wireId?: string; button?: string; knob?: string; tilt?: string } | null {
     for (const hit of this.raycaster.intersectObjects(this.circuitGroup.children, true)) {
       const d = hit.object.userData;
-      if (d.button || d.knob || d.partId || d.wireId) return d;
+      if (d.button || d.knob || d.tilt || d.partId || d.wireId) return d;
     }
     return null;
   }
@@ -1515,6 +1743,12 @@ export class SimScene {
         e.stopPropagation();
         this.drag = { kind: 'knob', id: hit.knob, startY: e.clientY, startValue: this.callbacks.getValue(hit.knob) };
         if (this.mode === 'edit') this.callbacks.onSelect(hit.knob);
+        return;
+      } else if (hit?.tilt) {
+        // A click tips a tilt switch over; another stands it up again.
+        e.stopPropagation();
+        this.callbacks.onPress(hit.tilt, !this.snapshot?.pressed.has(hit.tilt));
+        if (this.mode === 'edit') this.callbacks.onSelect(hit.tilt);
         return;
       }
       if (this.mode === 'play') return;
@@ -1605,7 +1839,7 @@ export class SimScene {
     }
     if (this.mode === 'play') {
       const hit = this.objectUnder();
-      this.renderer.domElement.style.cursor = hit?.button || hit?.knob ? 'pointer' : 'grab';
+      this.renderer.domElement.style.cursor = hit?.button || hit?.knob || hit?.tilt ? 'pointer' : 'grab';
       return;
     }
     const end = this.endUnder();

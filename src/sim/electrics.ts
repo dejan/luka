@@ -4,7 +4,7 @@
  * full electrical simulation, just enough to behave like the kit and to
  * explain mistakes in words a kid understands.
  */
-import { type Circuit, type CircuitPart, holeRef, isDeskPart, legHoles, padRef, partName, parseHole, pixelCount, SIGNAL_PADS } from './circuit';
+import { type Circuit, type CircuitPart, DISTANCE, holeRef, isDeskPart, legHoles, padRef, partName, parseHole, pixelCount, SIGNAL_PADS } from './circuit';
 
 export type ChipState = {
   modes: string[];
@@ -16,9 +16,12 @@ export type ChipState = {
   irPin: number;
   /** The LCD pins the program uses. */
   lcdPins: { RS: number; EN: number; D4: number; D5: number; D6: number; D7: number };
+  /** The pins the program has pinged a distance sensor on. */
+  sonarPins?: { trig: number; echo: number }[];
   analogOffset: number;
 };
 
+/** Held buttons and tipped tilt switches (pressed), and knob, sensor and distance settings (values). */
 export type Controls = { pressed: Set<string>; values: Map<string, number> };
 
 export type Issue = { partId?: string; level: 'error' | 'warn'; text: string };
@@ -27,22 +30,35 @@ export type LcdView = { power: boolean; backlight: boolean; text: 'ok' | 'garbag
 
 export type Electrics = {
   led: Map<string, number>;
+  /** The colour each RGB LED shows (0xRRGGBB), black when it is off. */
+  rgb: Map<string, number>;
   buzzing: Set<string>;
   /** The angle a servo is being told to go to, or null when it isn't working. */
   servo: Map<string, number | null>;
   lcd: Map<string, LcdView>;
   /** The colours each LED stick shows (0xRRGGBB), or null when it has no power. */
   pixels: Map<string, number[] | null>;
+  /** How fast each motor spins, from −1 (full speed backward) to 1 (full speed forward), or null when it has no power. */
+  motor: Map<string, number | null>;
   /** The IR receiver is wired up and on the pin the program listens to. */
   irOk: boolean;
   /**
    * The pins the first LCD's pads, the first IR receiver's S leg and every chain of color
    * LEDs are wired to, whatever the program says, and the parts in each chain, in order.
+   * Also the distance sensors that are wired up and powered, with the pins their Trig and Echo are on.
    */
-  wired: { lcd: Partial<LcdPinsWired> | null; ir: number | null; pixels: number[]; chains: { pin: number; ids: string[] }[] };
+  wired: {
+    lcd: Partial<LcdPinsWired> | null;
+    ir: number | null;
+    pixels: number[];
+    chains: { pin: number; ids: string[] }[];
+    sonars: { id: string; trig: number; echo: number }[];
+  };
   issues: Issue[];
   readDigital(pin: number, pullup: boolean): boolean;
   readAnalog(pin: number): number;
+  /** What a distance sensor with these pins measures, in cm; 0 when there isn't one (no echo comes back). */
+  readDistance(trig: number, echo: number): number;
 };
 
 type LcdPinsWired = { RS: number; EN: number; D4: number; D5: number; D6: number; D7: number };
@@ -101,6 +117,8 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
       nets.join(legNode(part, '2a'), legNode(part, '2b'));
       if (controls.pressed.has(part.id)) nets.join(legNode(part, '1a'), legNode(part, '2a'));
     }
+    // Standing up, a tilt switch's ball joins its legs; tipped over (kept in `pressed`), it doesn't.
+    if (part.kind === 'tilt' && !controls.pressed.has(part.id)) nets.join(legNode(part, '1'), legNode(part, '2'));
   }
   for (const w of circuit.wires) nets.join(baseNode(w.a, off), baseNode(w.b, off));
 
@@ -211,6 +229,44 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     led.set(part.id, lowPath.length && !shortNets.has(a) ? level / 255 : 0);
   }
 
+  // ── RGB LEDs ────────────────────────────────────────────────────────
+  // Three LEDs in one: each colour leg is lit by its pin, and they share the − leg.
+  const rgb = new Map<string, number>();
+  for (const part of circuit.parts.filter((p) => p.kind === 'rgb')) {
+    rgb.set(part.id, 0);
+    const k = netOf(part, '−');
+    const down = reach(k);
+    const legs = (['R', 'G', 'B'] as const).map((leg, i) => ({ net: netOf(part, leg), up: reach(netOf(part, leg)), shift: 16 - i * 8 }));
+    if (new Set([k, ...legs.map((l) => l.net)]).size < 4) {
+      issues.push({ partId: part.id, level: 'warn', text: 'Two legs of the RGB LED are in the same row. Give each of its four legs a row of its own.' });
+      continue;
+    }
+    const fed = legs.filter((l) => l.up.some((e) => e.kind !== 'GND'));
+    if (!fed.length && !down.length) {
+      issues.push({ partId: part.id, level: 'warn', text: 'The RGB LED isn\'t wired up yet.' });
+      continue;
+    }
+    if (!down.some((e) => e.kind === 'GND' || e.kind === 'pin')) {
+      issues.push({ partId: part.id, level: 'warn', text: 'The RGB LED\'s longest leg (−) needs to go to GND.' });
+      continue;
+    }
+    if (!fed.length) {
+      issues.push({ partId: part.id, level: 'warn', text: 'The RGB LED\'s R, G and B legs each need a wire to a pin, through a resistor.' });
+      continue;
+    }
+    const lowPath = down.filter(isLow);
+    const downR = Math.min(...(lowPath.length ? lowPath : down).map((e) => e.resistors));
+    let color = 0;
+    let bare = false;
+    for (const l of fed) {
+      const sources = l.up.filter((e) => highLevel(e) > 0 || e.kind === 'pin');
+      if (sources.length && Math.min(...sources.map((e) => e.resistors)) + downR === 0) bare = true;
+      if (lowPath.length && !shortNets.has(l.net)) color |= Math.max(0, ...l.up.map(highLevel)) << l.shift;
+    }
+    if (bare) issues.push({ partId: part.id, level: 'warn', text: 'The RGB LED needs a 220 Ω resistor on each color leg so it doesn\'t burn out.' });
+    rgb.set(part.id, color);
+  }
+
   // ── Buzzers ─────────────────────────────────────────────────────────
   const buzzing = new Set<string>();
   for (const part of circuit.parts.filter((p) => p.kind === 'buzzer')) {
@@ -252,7 +308,55 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
     if (ok && driving !== undefined) servo.set(part.id, chip.servos.get(driving)!);
   }
 
-  const wired: Electrics['wired'] = { lcd: null, ir: null, pixels: [], chains: [] };
+  // ── Motors ──────────────────────────────────────────────────────────
+  // The driver board turns the motor one way with IN1 high and IN2 low, the other way with
+  // them swapped, and not at all when they are the same. EN says how fast, from 0 to 255.
+  const motor = new Map<string, number | null>();
+  for (const part of circuit.parts.filter((p) => p.kind === 'motor')) {
+    motor.set(part.id, null);
+    const ok = powered(part, '5V', 'GND', true);
+    const level = (pad: string) => Math.max(0, ...reach(padNet(part, pad)).filter((e) => e.resistors === 0).map(highLevel)) / 255;
+    const toPin = (pad: string) => pinsIn(reach(padNet(part, pad)), 0).length > 0;
+    if (!toPin('EN') && !has(reach(padNet(part, 'EN')), '5V', 0)) {
+      issues.push({ partId: part.id, level: 'warn', text: 'The motor\'s EN pad sets its speed: it needs a wire to a pin with a ~.' });
+    }
+    const loose = ['IN1', 'IN2'].filter((pad) => !toPin(pad));
+    if (loose.length) {
+      issues.push({ partId: part.id, level: 'warn', text: `The motor's ${loose.join(' and ')} ${loose.length > 1 ? 'pads set its direction: they each need' : 'pad needs'} a wire to a pin.` });
+    }
+    if (ok) motor.set(part.id, level('EN') * (level('IN1') - level('IN2')));
+  }
+
+  const wired: Electrics['wired'] = { lcd: null, ir: null, pixels: [], chains: [], sonars: [] };
+
+  // ── Distance sensors ────────────────────────────────────────────────
+  const sonarParts: { part: CircuitPart; trig: number; echo: number }[] = [];
+  for (const part of circuit.parts.filter((p) => p.kind === 'ultrasonic')) {
+    const ok = powered(part, 'VCC', 'GND', true);
+    const [trig, echo] = ['Trig', 'Echo'].map((pad) => pinsIn(reach(padNet(part, pad)), 0));
+    for (const [pad, pins] of [['Trig', trig], ['Echo', echo]] as const) {
+      if (!pins.length) issues.push({ partId: part.id, level: 'warn', text: `The distance sensor's ${pad} pad needs a wire to a pin.` });
+    }
+    if (!trig.length || !echo.length) continue;
+    sonarParts.push({ part, trig: trig[0], echo: echo[0] });
+    if (ok) wired.sonars.push({ id: part.id, trig: trig[0], echo: echo[0] });
+  }
+  // The program pings pins no sensor is on: most often Trig and Echo are swapped.
+  const same = (a: { trig: number; echo: number }, b: { trig: number; echo: number }) => a.trig === b.trig && a.echo === b.echo;
+  const unanswered = (chip.sonarPins ?? []).filter((asked) => !sonarParts.some((s) => same(s, asked)));
+  for (const s of sonarParts) {
+    const want = unanswered[0];
+    if (!want || (chip.sonarPins ?? []).some((asked) => same(s, asked))) continue;
+    issues.push({
+      partId: s.part.id,
+      level: 'warn',
+      text: `The distance sensor's Trig is on ${pinName(s.trig)} and Echo on ${pinName(s.echo)}, but the program uses ${pinName(want.trig)} for Trig and ${pinName(want.echo)} for Echo.`,
+    });
+  }
+  const readDistance = (trig: number, echo: number) => {
+    const sonar = wired.sonars.find((s) => s.trig === trig && s.echo === echo);
+    return sonar ? Math.max(DISTANCE.min, Math.min(DISTANCE.max, controls.values.get(sonar.id) ?? DISTANCE.start)) : 0;
+  };
 
   // ── Color LEDs (sticks, rings, strips) ──────────────────────────────
   // Each one keeps the first LEDs' worth of data and passes the rest on from DOUT, so a part
@@ -440,6 +544,13 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
         issues.push({ partId: part.id, level: 'warn', text: 'One side of the button needs a wire to a pin.' });
       }
     }
+    if (part.kind === 'tilt') {
+      // Standing up, both legs are one net: look at what either reaches.
+      const sides = [reach(netOf(part, '1')), reach(netOf(part, '2'))];
+      if (!sides.some((s) => pinsIn(s, 0).length)) {
+        issues.push({ partId: part.id, level: 'warn', text: 'One leg of the tilt switch needs a wire to a pin.' });
+      }
+    }
   }
 
   // ── Pins the program uses that have nothing on them ────────────────
@@ -456,5 +567,5 @@ export function evaluate(circuit: Circuit, chip: ChipState, controls: Controls, 
   const seen = new Set<string>();
   const unique = issues.filter((i) => (seen.has(i.text + i.partId) ? false : (seen.add(i.text + i.partId), true)));
 
-  return { led, buzzing, servo, lcd, pixels, irOk, wired, issues: unique, readDigital, readAnalog };
+  return { led, rgb, buzzing, servo, lcd, pixels, motor, irOk, wired, issues: unique, readDigital, readAnalog, readDistance };
 }

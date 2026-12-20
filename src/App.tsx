@@ -74,7 +74,7 @@ import { SimBoard } from '@/sim/board';
 import { type Circuit, emptyCircuit } from '@/sim/circuit';
 import { AvrRunner } from '@/sim/avr/runner';
 import { BlockRunner } from '@/sim/interpreter';
-import { type LedColor, type Part, partsFromWorkspace, partsKey, withLedColors, withPixelChains } from '@/sim/parts';
+import { type LedColor, type Part, partPins, partsFromWorkspace, partsKey, withLedColors, withPixelChains } from '@/sim/parts';
 import { onSimInput, sendSimSerial, sendToSim } from '@/sim/serial';
 import { autoCircuitReport } from '@/sim/autowire';
 import { serialLog, useMcpBridge } from '@/mcp/bridge';
@@ -281,7 +281,7 @@ export default function App() {
     // The parts the blocks use: for "Assemble it for me" and the virtual Arduino's hints.
     const parts = partsFromWorkspace(ws);
     setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
-    simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
+    simBoard.setUsedPins(parts.flatMap(partPins));
   }, [simBoard]);
 
   // ── Ports ─────────────────────────────────────────────────────────
@@ -363,7 +363,7 @@ export default function App() {
     if (language !== 'cpp') return;
     const parts = partsFromCode(cppCode, simBoard.analogOffset);
     setBlockParts((prev) => (partsKey(prev) === partsKey(parts) ? prev : parts));
-    simBoard.setUsedPins(parts.flatMap((p) => ('pin' in p ? [p.pin] : [])));
+    simBoard.setUsedPins(parts.flatMap(partPins));
   }, [language, cppCode, simBoard]);
   /** What was last written, so an unchanged project isn't written again. */
   const lastSaved = useRef<string | null>(null);

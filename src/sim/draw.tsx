@@ -51,6 +51,14 @@ export const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 // ── Off-breadboard parts ──────────────────────────────────────────────
 export const SERVO = { w: 2.3, h: 1.2 };
 export const LCD = { w: 8, h: 3.6 };
+/** The HC-SR04 distance sensor: a 45 mm by 20 mm board with two round "eyes", its pins toward the breadboard. */
+export const SONAR = { w: 2.0, h: 4.5 };
+/** A motor driver board with its motor under it, and a propeller on the motor so you can see it spin. */
+export const MOTOR = { w: 2.4, h: 4.6 };
+/** The driver board is the top of the part. */
+const MOTOR_BOARD = { x: -MOTOR.w / 2, y: -MOTOR.h / 2, w: MOTOR.w, h: 2.2 };
+/** Where the motor's shaft is, measured from the part's middle. */
+const MOTOR_HUB = { x: 0, y: 1.15 };
 /** The WS2812 stick: a strip of board 53 mm by 10 mm with 8 LEDs along it. */
 /** The 8-LED ring, 32 mm across, with its 3-wire lead ending in a plug at the left. */
 const RING_C = { x: 0.8, y: 0 };
@@ -60,12 +68,12 @@ const onRing = (eighths: number): Pt => {
   const a = -Math.PI / 2 + (eighths * 2 * Math.PI) / PIXEL_COUNT;
   return { x: RING_C.x + Math.cos(a) * (RING_R - 0.42), y: RING_C.y + Math.sin(a) * (RING_R - 0.42) };
 };
-type DeskShape = 'servo' | 'lcd' | 'pixels' | 'ring';
+type DeskShape = 'servo' | 'lcd' | 'pixels' | 'ring' | 'ultrasonic' | 'motor';
 const deskShape = (part: Pick<CircuitPart, 'kind' | 'shape'>): DeskShape =>
   part.kind === 'pixels' && part.shape === 'ring' ? 'ring' : (part.kind as DeskShape);
 const deskSize = (part: Pick<CircuitPart, 'kind' | 'shape' | 'count'>) => {
   const kind = deskShape(part);
-  return kind === 'pixels' ? pixelBar(part) : kind === 'ring' ? RING : kind === 'servo' ? SERVO : LCD;
+  return kind === 'pixels' ? pixelBar(part) : kind === 'ring' ? RING : kind === 'servo' ? SERVO : kind === 'ultrasonic' ? SONAR : kind === 'motor' ? MOTOR : LCD;
 };
 
 /**
@@ -88,6 +96,10 @@ function deskPads(part: Pick<CircuitPart, 'kind' | 'shape' | 'count'>): Record<s
   }
   // the ring's lead ends in a 3-pin plug; DOUT is a pad on the ring, between LEDs 3 and 4
   else if (kind === 'ring') pads.forEach((pad, i) => (out[pad] = pad === 'DOUT' ? onRing(2.5) : { x: -RING.w / 2 + 0.2, y: (i - 1) * PITCH }));
+  // a column of pins between the sensor's eyes, on the edge nearest the breadboard
+  else if (kind === 'ultrasonic') pads.forEach((pad, i) => (out[pad] = { x: SONAR.w / 2 - 0.2, y: (i - 1.5) * PITCH * 1.5 }));
+  // down the driver board's edge nearest the breadboard
+  else if (kind === 'motor') pads.forEach((pad, i) => (out[pad] = { x: MOTOR.w / 2 - 0.2, y: MOTOR_BOARD.y + 0.34 + i * PITCH * 1.5 }));
   // along the LCD's top edge, nearest the Uno, so wires don't cross the screen
   else pads.forEach((pad, i) => (out[pad] = { x: -LCD.w / 2 + 0.6 + i * 0.381, y: -LCD.h / 2 + 0.25 }));
   return out;
@@ -138,7 +150,7 @@ export function partBounds(part: CircuitPart): Box | null {
   }
   const legs = legHoles(part).map((l) => holePos(l.hole));
   if (legs.length === 0) return null;
-  const pad = part.kind === 'buzzer' ? 0.62 : part.kind === 'pot' ? 0.5 : 0.32;
+  const pad = part.kind === 'buzzer' ? 0.62 : part.kind === 'pot' ? 0.5 : part.kind === 'rgb' ? 0.4 : 0.32;
   const xs = legs.map((p) => p.x);
   const ys = legs.map((p) => p.y);
   const x0 = Math.min(...xs) - pad;
@@ -318,11 +330,17 @@ export type PartState = {
   irFlash?: boolean;
   /** An LED stick's colours (0xRRGGBB), or null with no power. */
   pixels?: number[] | null;
+  /** An RGB LED's colour (0xRRGGBB). */
+  rgb?: number;
+  /** A motor's speed, −1 to 1, or null with no power. */
+  motor?: number | null;
 };
 
 export function PartShape({ part, state = {} }: { part: CircuitPart; state?: PartState }) {
   if (part.kind === 'servo' && part.pos) return <Servo part={part} angle={state.servo} />;
   if (part.kind === 'lcd' && part.pos) return <Lcd part={part} view={state.lcd} rows={state.lcdRows} />;
+  if (part.kind === 'ultrasonic' && part.pos) return <Sonar part={part} cm={state.value} />;
+  if (part.kind === 'motor' && part.pos) return <Motor part={part} speed={state.motor} />;
   if (part.kind === 'pixels' && part.pos) {
     return part.shape === 'ring' ? <PixelRing part={part} colors={state.pixels} /> : <PixelStick part={part} colors={state.pixels} />;
   }
@@ -368,6 +386,48 @@ export function PartShape({ part, state = {} }: { part: CircuitPart; state?: Par
           <text x={-len / 2} y={0.42} fontSize={0.2} fontWeight={700} fill="#d64545" textAnchor="middle" transform={`rotate(${-angle} ${-len / 2} 0.42)`}>
             +
           </text>
+        </g>
+      );
+    }
+    case 'rgb': {
+      // One clear dome over four legs; the dots say which leg is which color.
+      const { hue, level } = pixelLook(state.rgb ?? 0);
+      const dot: Record<string, string> = { R: '#e5484d', G: '#30a46c', B: '#3e7bfa', '−': '#8b9096' };
+      return (
+        <g>
+          {legs.map((l) => (
+            <circle key={l.name} cx={l.at.x} cy={l.at.y} r={0.07} fill={dot[l.name]} />
+          ))}
+          <g transform={`translate(${cx} ${cy})`}>
+            {level > 0 && <circle r={0.8} fill={hue} opacity={0.2 + 0.5 * level} filter="url(#pixel-glow)" />}
+            <circle r={0.33} fill="#d9d9d4" opacity={0.6} />
+            <circle r={0.29} fill="#f4f4f0" stroke="rgba(0,0,0,.25)" strokeWidth={0.02} />
+            {level > 0 && <circle r={0.29} fill={hue} opacity={0.5 + 0.5 * level} />}
+            <circle cx={-0.08} cy={-0.09} r={0.08} fill="#fff" opacity={0.6} />
+          </g>
+        </g>
+      );
+    }
+    case 'tilt': {
+      // A little metal can. Standing up it is seen from above, as a circle; tipped over, it lies on its side.
+      const tilted = !!state.pressed;
+      return (
+        <g>
+          {legDots}
+          <g transform={`translate(${cx} ${cy}) rotate(${angle})`}>
+            {tilted ? (
+              <>
+                <rect x={-0.24} y={-1.0} width={0.48} height={1.1} rx={0.12} fill="#b98b2e" stroke="#7d5c17" strokeWidth={0.03} />
+                <rect x={-0.24} y={-1.0} width={0.48} height={0.2} rx={0.1} fill="#d9b44a" />
+                <circle cx={0} cy={-0.72} r={0.1} fill="#f0e2b0" opacity={0.9} />
+              </>
+            ) : (
+              <>
+                <circle r={0.27} fill="#b98b2e" stroke="#7d5c17" strokeWidth={0.03} />
+                <circle r={0.17} fill="#d9b44a" />
+              </>
+            )}
+          </g>
         </g>
       );
     }
@@ -470,6 +530,84 @@ function Servo({ part, angle }: { part: CircuitPart; angle?: number | null }) {
       <g transform={`rotate(${turn} ${hub.x} ${hub.y})`} opacity={angle === null ? 0.7 : 1}>
         <path d={`M${hub.x - 0.12} ${hub.y} L${hub.x - 0.06} ${hub.y - 0.95} h0.12 L${hub.x + 0.12} ${hub.y} z`} fill="#f3f3f3" stroke="#bbb" strokeWidth={0.02} />
         <circle cx={hub.x} cy={hub.y} r={0.2} fill="#f3f3f3" stroke="#bbb" strokeWidth={0.02} />
+      </g>
+    </g>
+  );
+}
+
+/** A gold pad on a desk part's right edge, with its name beside it. */
+function EdgePad({ at, name, ink }: { at: Pt; name: string; ink: string }) {
+  return (
+    <g>
+      <circle cx={at.x} cy={at.y} r={0.09} fill="#d9b44a" />
+      <circle cx={at.x} cy={at.y} r={0.045} fill="#222" />
+      <text x={at.x - 0.16} y={at.y} fontSize={0.15} fontWeight={600} fill={ink} textAnchor="end" dominantBaseline="central" fontFamily="ui-sans-serif, system-ui">
+        {name}
+      </text>
+    </g>
+  );
+}
+
+/** The HC-SR04: one eye sends a ping too high to hear, the other listens for it to come back. */
+function Sonar({ part, cm }: { part: CircuitPart; cm?: number }) {
+  const eye = (y: number) => (
+    <g>
+      <circle cx={-0.1} cy={y} r={0.8} fill="#c9ccd0" stroke="#8b9096" strokeWidth={0.03} />
+      <circle cx={-0.1} cy={y} r={0.62} fill="#33363b" />
+      <circle cx={-0.1} cy={y} r={0.62} fill="none" stroke="#4b4f56" strokeWidth={0.05} strokeDasharray="0.06 0.06" />
+    </g>
+  );
+  return (
+    <g transform={deskTurn(part)}>
+      <rect x={-SONAR.w / 2} y={-SONAR.h / 2} width={SONAR.w} height={SONAR.h} rx={0.1} fill="#1f5fbf" stroke="#174a96" strokeWidth={0.03} />
+      {eye(-1.38)}
+      {eye(1.38)}
+      {cm !== undefined && (
+        <text x={-0.42} y={0} fontSize={0.24} fontWeight={700} fill="#dbe8ff" textAnchor="middle" dominantBaseline="central" fontFamily="ui-sans-serif, system-ui">
+          {Math.round(cm)} cm
+        </text>
+      )}
+      {Object.entries(deskPads({ kind: 'ultrasonic' })).map(([pad, p]) => (
+        <EdgePad key={pad} at={p} name={pad} ink="#dbe8ff" />
+      ))}
+    </g>
+  );
+}
+
+/** How long one turn of the propeller takes on screen, in seconds: 4 turns a second at full speed. */
+const spinSeconds = (speed: number) => Math.min(8, 0.25 / Math.max(0.03, Math.abs(speed)));
+
+function Motor({ part, speed }: { part: CircuitPart; speed?: number | null }) {
+  const board = MOTOR_BOARD;
+  const hub = MOTOR_HUB;
+  const spinning = !!speed && Math.abs(speed) > 0.01;
+  const foot = board.y + board.h - 0.1;
+  return (
+    <g transform={deskTurn(part)}>
+      {/* the driver board, with its chip */}
+      <rect x={board.x} y={board.y} width={board.w} height={board.h} rx={0.1} fill="#b3262b" stroke="#8a1c21" strokeWidth={0.03} />
+      <rect x={board.x + 0.2} y={board.y + 0.75} width={1.15} height={0.7} rx={0.04} fill="#1d1d1d" />
+      <text x={board.x + 0.775} y={board.y + 1.1} fontSize={0.2} fill="#bbb" textAnchor="middle" dominantBaseline="central" fontFamily="ui-sans-serif, system-ui" fontWeight={700}>
+        DRIVER
+      </text>
+      {Object.entries(deskPads({ kind: 'motor' })).map(([pad, p]) => (
+        <EdgePad key={pad} at={p} name={pad} ink="#ffe3e3" />
+      ))}
+      {/* the two wires from the board to the motor */}
+      <path d={`M-0.75 ${foot} C-0.75 ${foot + 0.4} -0.55 ${hub.y - 1.0} -0.45 ${hub.y - 0.6}`} fill="none" stroke="#d62828" strokeWidth={0.07} />
+      <path d={`M-0.5 ${foot} C-0.5 ${foot + 0.4} -0.35 ${hub.y - 1.0} -0.25 ${hub.y - 0.7}`} fill="none" stroke="#1b1b1b" strokeWidth={0.07} />
+      {/* the motor, seen from its shaft end */}
+      <circle cx={hub.x} cy={hub.y} r={0.78} fill="#c9ccd0" stroke="#8b9096" strokeWidth={0.03} />
+      <circle cx={hub.x} cy={hub.y} r={0.3} fill="#e7e9ec" stroke="#8b9096" strokeWidth={0.02} />
+      <g transform={`translate(${hub.x} ${hub.y})`} opacity={speed === null ? 0.7 : 1}>
+        <g className={spinning ? 'sim-spin' : undefined} style={spinning ? { animationDuration: `${spinSeconds(speed!)}s`, animationDirection: speed! < 0 ? 'reverse' : 'normal' } : undefined}>
+          {/* an unseen circle keeps the middle of the blades at the shaft, whatever way they point */}
+          <circle r={1.08} fill="none" />
+          {[0, 120, 240].map((a) => (
+            <path key={a} d="M0 0 C0.35 -0.25 0.55 -0.8 0.12 -1.05 C-0.2 -0.85 -0.15 -0.35 0 0 Z" fill="#f2c230" stroke="#b98b2e" strokeWidth={0.02} transform={`rotate(${a})`} />
+          ))}
+          <circle r={0.14} fill="#5b6170" />
+        </g>
       </g>
     </g>
   );

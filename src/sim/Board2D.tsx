@@ -255,6 +255,8 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
     const d = drag.current;
     drag.current = null;
     if (d?.kind === 'move' && d.pressed) board.setPressed(d.part.id, false);
+    // A click on a tilt switch tips it over, and another stands it up again.
+    if (d?.kind === 'move' && !d.moved && d.part.kind === 'tilt') board.setPressed(d.part.id, !board.snapshot().pressed.has(d.part.id));
     if (d?.kind === 'move' && d.moved) {
       const moved = d.moved;
       onChange({ ...circuit, parts: circuit.parts.map((p) => (p.id === moved.id ? moved : p)) });
@@ -278,6 +280,8 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
     lcd: el.lcd.get(p.id),
     lcdRows: snap.lcd.rows,
     pixels: el.pixels.get(p.id),
+    rgb: el.rgb.get(p.id),
+    motor: el.motor.get(p.id),
     irFlash: false,
   });
   const draft = drag.current?.kind === 'move' ? drag.current.moved : null;
@@ -291,7 +295,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
   const pendingAt = pending ? endPos(pending, circuit) : null;
   const hoverAt = hoverEnd ? endPos(hoverEnd, circuit) : null;
   const target = hoverAt ?? pointer;
-  const turnable = new Set(['pot', 'ldr', 'tmp36']);
+  const turnable = new Set(['pot', 'ldr', 'tmp36', 'ultrasonic']);
   const cursor = tool.kind === 'select' ? 'default' : hoverEnd || tool.kind === 'place' ? 'crosshair' : 'grab';
 
   return (
@@ -320,7 +324,7 @@ export const Board2D = forwardRef<Board2DHandle, Props>(function Board2D(
             key={p.id}
             data-part={p.id}
             data-turn={turnable.has(p.kind) ? p.id : undefined}
-            className={tool.kind !== 'select' ? undefined : p.kind === 'button' ? 'cursor-pointer' : 'cursor-move'}
+            className={tool.kind !== 'select' ? undefined : p.kind === 'button' || p.kind === 'tilt' ? 'cursor-pointer' : 'cursor-move'}
           >
             <PartShape part={p} state={stateOf(p)} />
             {/* an invisible hit area, so small parts are easy to grab */}

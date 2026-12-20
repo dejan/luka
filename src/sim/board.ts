@@ -5,7 +5,7 @@
  */
 import type { SimPins } from './pins';
 import { DEFAULT_LCD_PINS } from '@/blockly/generator';
-import { analogPinOffset, type Circuit, emptyCircuit, MAX_PIXELS, PIXEL_COUNT } from './circuit';
+import { analogPinOffset, type Circuit, DISTANCE, emptyCircuit, MAX_PIXELS, PIXEL_COUNT } from './circuit';
 import { type Electrics, evaluate } from './electrics';
 
 export type PinMode = 'unset' | 'output' | 'pwm' | 'servo' | 'input' | 'pullup' | 'analog';
@@ -65,6 +65,8 @@ export class SimBoard implements SimPins {
   private serialQueue: string[] = [];
   private serialLast = '';
   private irPin = 11;
+  /** The pins the program has pinged a distance sensor on. */
+  private sonarPins: { trig: number; echo: number }[] = [];
   private irState = { code: 0, fresh: false, at: 0, flash: 0 };
   private circuit: Circuit = emptyCircuit();
   private usedPins: number[] = [];
@@ -108,6 +110,7 @@ export class SimBoard implements SimPins {
         tone: this.currentTone,
         irPin: this.irPin,
         lcdPins: this.lcdPins,
+        sonarPins: this.sonarPins,
         analogOffset: this.analogOffset,
       },
       { pressed: this.pressed, values: this.values },
@@ -143,6 +146,7 @@ export class SimBoard implements SimPins {
     this.lcdPins = lcdDefaults();
     this.pixelData.clear();
     this.pixelShown.clear();
+    this.sonarPins = [];
     this.irState.fresh = false;
     this.serialQueue = [];
     this.serialLast = '';
@@ -177,9 +181,11 @@ export class SimBoard implements SimPins {
     else this.pressed.delete(partId);
     this.changed();
   }
-  /** Knob position, light level or temperature reading of a part (0–1023). */
+  /** Knob position, light level or temperature reading of a part (0–1023), or what a distance sensor sees, in cm. */
   setValue(partId: string, value: number) {
-    this.values.set(partId, Math.max(0, Math.min(1023, Math.round(value))));
+    const distance = this.circuit.parts.some((p) => p.id === partId && p.kind === 'ultrasonic');
+    const [low, high] = distance ? [DISTANCE.min, DISTANCE.max] : [0, 1023];
+    this.values.set(partId, Math.max(low, Math.min(high, Math.round(value))));
     this.changed();
   }
   hasValue(partId: string) {
@@ -379,6 +385,21 @@ export class SimBoard implements SimPins {
       return true;
     },
     message: () => this.serialLast,
+  };
+
+  sonar = {
+    read: (trig: number, echo: number) => {
+      // Like the uploaded program: Trig is an output that sends the ping, Echo an input that hears it.
+      if (!this.sonarPins.some((s) => s.trig === trig && s.echo === echo)) {
+        this.sonarPins = [...this.sonarPins, { trig, echo }];
+        this.modes[trig] = 'output';
+        this.levels[trig] = 0;
+        this.modes[echo] = 'input';
+        this.levels[echo] = 0;
+        this.changed();
+      }
+      return this.electrics().readDistance(trig, echo);
+    },
   };
 
   private irFresh() {

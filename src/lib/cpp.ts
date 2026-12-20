@@ -17,7 +17,7 @@ function stripped(code: string) {
 
 /**
  * The parts a sketch uses, read off its calls: pinMode, digitalWrite, analogRead, tone,
- * Servo attach, LiquidCrystal, IrReceiver and Adafruit_NeoPixel. A guess from the text, good enough to build
+ * Servo attach, LiquidCrystal, IrReceiver, Adafruit_NeoPixel and pulseIn. A guess from the text, good enough to build
  * a starting circuit; pins worked out while the program runs can't be seen here.
  */
 export function partsFromCode(source: string, analogOffset = 14): Part[] {
@@ -66,7 +66,35 @@ export function partsFromCode(source: string, analogOffset = 14): Part[] {
     pixelCounts.set(pin, count && count > 0 ? Math.min(count, MAX_PIXELS) : PIXEL_COUNT);
   }
   const pixels = new Set(pixelCounts.keys());
-  const taken = new Set<number>([...servos, ...buzzers, ...pixels, ...(lcd ? Object.values(lcd) : []), ...(irPin !== null ? [irPin] : [])]);
+  // A distance sensor: the pin pulseIn listens on is its Echo. Its Trig is the pin with "trig" in its
+  // name, which is what nearly every sketch calls it. NewPing names both: NewPing sonar(trig, echo).
+  const sonars: { trig: number; echo: number }[] = [];
+  const trigPin = [...names].find(([name, pin]) => /trig/i.test(name) && ok(pin))?.[1];
+  const echoPin = pinsOf(/\bpulseIn(?:Long)?\s*\(\s*(\w+)/g)[0];
+  if (trigPin !== undefined && echoPin !== undefined && trigPin !== echoPin) sonars.push({ trig: trigPin, echo: echoPin });
+  for (const m of code.matchAll(/\bNewPing\s+\w+\s*\(\s*(\w+)\s*,\s*(\w+)/g)) {
+    const [trig, echo] = [literal(m[1]), literal(m[2])];
+    if (ok(trig) && ok(echo) && !sonars.some((s) => s.trig === trig)) sonars.push({ trig, echo });
+  }
+  // A helper that takes both pins, as Luka's own readDistance(trigPin, echoPin) does: each call names a sensor.
+  for (const def of code.matchAll(/\b([A-Za-z_]\w*)\s*\(([^()]*)\)\s*\{/g)) {
+    const params = def[2].split(',').map((p) => p.trim().split(/\s+/).pop() ?? '');
+    const [t, e] = [params.findIndex((p) => /trig/i.test(p)), params.findIndex((p) => /echo/i.test(p))];
+    if (t < 0 || e < 0) continue;
+    for (const call of code.matchAll(new RegExp(`\\b${def[1]}\\s*\\(([^()]*)\\)(?!\\s*\\{)`, 'g'))) {
+      const args = call[1].split(',').map(literal);
+      const [trig, echo] = [args[t] ?? null, args[e] ?? null];
+      if (ok(trig) && ok(echo) && trig !== echo && !sonars.some((s) => s.trig === trig && s.echo === echo)) sonars.push({ trig, echo });
+    }
+  }
+  const taken = new Set<number>([
+    ...servos,
+    ...buzzers,
+    ...pixels,
+    ...(lcd ? Object.values(lcd) : []),
+    ...(irPin !== null ? [irPin] : []),
+    ...sonars.flatMap((s) => [s.trig, s.echo]),
+  ]);
 
   const buttons = new Map<number, boolean>();
   for (const pin of pinsOf(/\bpinMode\s*\(\s*(\w+)\s*,\s*INPUT_PULLUP\b/g)) buttons.set(pin, true);
@@ -91,6 +119,7 @@ export function partsFromCode(source: string, analogOffset = 14): Part[] {
   }
   for (const pin of [...servos].sort((a, b) => a - b)) parts.push({ kind: 'servo', pin });
   for (const pin of [...buzzers].sort((a, b) => a - b)) parts.push({ kind: 'buzzer', pin });
+  for (const s of sonars) parts.push({ kind: 'ultrasonic', ...s });
   for (const pin of [...pixels].sort((a, b) => a - b)) {
     const count = pixelCounts.get(pin)!;
     parts.push(count !== PIXEL_COUNT ? { kind: 'pixels', pin, count } : { kind: 'pixels', pin });

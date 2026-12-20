@@ -343,6 +343,18 @@ html.linux-window.window-filled body::after {
   }
 }
 
+/* The virtual Arduino's motor: its propeller turns, faster or slower with the speed. */
+.sim-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sim-spin 1s linear infinite;
+}
+@keyframes sim-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Upload to a real board: pulses run along the USB cable, the L LED flickers. */
 .usb-upload path {
   animation: usb-upload 0.7s linear infinite;

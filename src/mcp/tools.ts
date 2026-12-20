@@ -9,7 +9,7 @@ import { parseDiagnostics } from '@/lib/cpp';
 import type { Language } from '@/lib/project';
 import { melodyWarning } from '@/lib/melody';
 import type { SimBoard } from '@/sim/board';
-import { type Circuit, type CircuitPart, describeEnd, PADS, PART_NAMES, partName, parseCircuit, pixelCount, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
+import { type Circuit, type CircuitPart, describeEnd, DISTANCE, PADS, PART_NAMES, partName, parseCircuit, pixelCount, ROW_NAMES, UNO_PINS } from '@/sim/circuit';
 import { type LedColor, type Part, REMOTES } from '@/sim/parts';
 import { BLOCK_FORMAT_NOTES, blockCatalog } from './catalog';
 
@@ -214,10 +214,12 @@ Rows 0/13 are the + (5V) rails, 1/12 the − (GND) rails (every 6th rail hole, c
 Rows a–e (2–6) of one column are joined, so are f–j (7–11); the gap between e and f is not.
 Parts: {"id", "kind", "at": {"c","r"}, ...}. Legs go along the columns from "at" (down the rows if "turned"):
 led: + (anode) at c, − at c+1 (color red|yellow|green|blue|white). ldr: c, c+2. buzzer: + c, − c+3.
+rgb (RGB LED, common cathode): R at c, − (to GND) c+1, G c+2, B c+3; each color leg needs its own 220 Ω resistor to a PWM pin. tilt (tilt switch): c, c+2; its legs are joined while it stands upright, wire it like a button.
 pot (knob): 1 c, wiper c+1, 3 c+2. tmp36: + c, out c+1, − c+2. ir: S c, + c+1, − c+2.
 button: straddles the gap: 1a at (c, 6), 1b (c, 7), 2a (c+2, 6), 2b (c+2, 7); place it with "at": {"c": n, "r": 6}.
 resistor: "at" and "to" holes, "ohms" (220 for LEDs).
 servo, lcd and pixels (WS2812 color LEDs: an 8-LED stick, a ring with "shape": "ring", or a strip with "shape": "strip" and "count": 1–300 LEDs, default 30) sit on the desk: "pos": {"x","z"} in cm (try servo {x: 20, z: 2}, lcd {x: 10, z: -5}, pixels {x: 19, z: 9}); wire to their pads.
+ultrasonic (HC-SR04 distance sensor) and motor (a DC motor on its driver board) sit on the desk too (try ultrasonic {x: 11, z: 7.3}, motor {x: 16, z: 7.3}). ultrasonic: VCC to 5V, GND to GND, Trig and Echo to the pins of the distance_read block. motor: 5V and GND for power, EN to a PWM pin (speed), IN1 and IN2 to any pins (direction); the motor blocks use EN 5, IN1 3, IN2 4 unless a motor_setup block says otherwise.
 Color LEDs chain: wire one's DOUT pad to the next one's DIN; the next shows the LEDs after the first's. Blocks: pixels_setup gives the pin's total LED count (e.g. two rings = 16, ring + 30-LED strip = 38); pixels_fill_range (FROM, TO, counted from 1) colors one ring of a chain, e.g. 9–16 for the second.
 Pads: ${Object.entries(PADS).map(([k, v]) => `${k}: ${v!.join(' ')}`).join('; ')}.
 Wires: {"id", "a", "b", "color"} with ends "bb:<c>:<r>", "uno:<pin>" or "pad:<part id>:<pad>". "color" is optional (an RGB number, e.g. 16347926 for orange).
@@ -260,6 +262,11 @@ function boardState(app: AppControl) {
     if (p.kind === 'buzzer') s.buzzing = e.buzzing.has(p.id);
     if (e.servo.has(p.id)) s.angle = e.servo.get(p.id);
     if (p.kind === 'button') s.pressed = snap.pressed.has(p.id);
+    if (p.kind === 'tilt') s.tilted = snap.pressed.has(p.id);
+    if (e.rgb.has(p.id)) s.color = `#${e.rgb.get(p.id)!.toString(16).padStart(6, '0')}`;
+    // −1 is full speed backward, 1 full speed forward, null no power.
+    if (e.motor.has(p.id)) s.speed = e.motor.get(p.id);
+    if (p.kind === 'ultrasonic') s.cm = snap.values.get(p.id) ?? DISTANCE.start;
     if (snap.values.has(p.id)) s.value = snap.values.get(p.id);
     if (e.lcd.has(p.id)) s.screen = e.lcd.get(p.id);
     if (e.pixels.has(p.id)) {
@@ -550,7 +557,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'wire_for_me',
     title: 'Assemble it for me',
-    description: 'Builds the breadboard circuit the program needs on the virtual Arduino (like the "Assemble it for me" button), replacing the circuit there. For a C++ project the parts are read off its calls (pinMode, analogRead, tone, Servo attach, LiquidCrystal, IrReceiver.begin).',
+    description: 'Builds the breadboard circuit the program needs on the virtual Arduino (like the "Assemble it for me" button), replacing the circuit there. For a C++ project the parts are read off its calls (pinMode, analogRead, tone, Servo attach, LiquidCrystal, IrReceiver.begin, pulseIn).',
     inputSchema: obj(),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     run: async (_args, app) => {
@@ -569,7 +576,7 @@ export const TOOLS: Tool[] = [
     name: 'get_board_state',
     title: 'Look at the virtual Arduino',
     description:
-      'What the virtual Arduino is doing now: pins in use, which LEDs are lit, LED stick and ring colors, servo angles, the LCD text, the sound playing, buttons held, knob and sensor values, and wiring problems.',
+      'What the virtual Arduino is doing now: pins in use, which LEDs are lit, RGB LED, LED stick and ring colors, servo angles, motor speeds (−1 to 1), the LCD text, the sound playing, buttons held, tilt switches tipped, knob, sensor and distance values, and wiring problems.',
     inputSchema: obj(),
     annotations: readOnly,
     run: (_args, app) => boardState(app),
@@ -598,24 +605,45 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'tilt_switch',
+    title: 'Tip a tilt switch',
+    description: 'Tips a tilt switch on the virtual Arduino\'s breadboard over (tilted: true) or stands it back up (false). It stays that way.',
+    inputSchema: obj(
+      {
+        part_id: { type: 'string', description: 'The tilt switch\'s id (from get_circuit). Not needed with only one.' },
+        tilted: { type: 'boolean' },
+      },
+      ['tilted'],
+    ),
+    annotations: { idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    run: (args, app) => {
+      requireVirtual(app);
+      const part = findPart(app, args.part_id, ['tilt']);
+      app.simBoard.setPressed(part.id, args.tilted === true);
+      return { ok: true, id: part.id, tilted: args.tilted === true };
+    },
+  },
+  {
     name: 'set_sensor',
     title: 'Turn a knob or set a sensor',
     description:
-      'Sets a knob (pot), light sensor (ldr) or temperature sensor (tmp36) on the virtual Arduino. value is 0–1023 as analogRead sees it; for tmp36 you can give celsius instead.',
+      'Sets a knob (pot), light sensor (ldr), temperature sensor (tmp36) or distance sensor (ultrasonic) on the virtual Arduino. value is 0–1023 as analogRead sees it; for tmp36 you can give celsius instead. For the distance sensor give cm (2–400): how far away the thing in front of it is.',
     inputSchema: obj({
       part_id: { type: 'string', description: 'The part\'s id (from get_circuit). Not needed with only one.' },
       value: { type: 'number', description: '0–1023.' },
       celsius: { type: 'number', description: 'tmp36 only: the temperature.' },
+      cm: { type: 'number', description: 'ultrasonic only: the distance, 2–400.' },
     }),
     annotations: { idempotentHint: true, destructiveHint: false, openWorldHint: false },
     run: (args, app) => {
-      const part = findPart(app, args.part_id, ['pot', 'ldr', 'tmp36']);
+      const part = findPart(app, args.part_id, typeof args.cm === 'number' ? ['ultrasonic'] : ['pot', 'ldr', 'tmp36']);
       let raw: number;
-      if (typeof args.celsius === 'number') {
+      if (typeof args.cm === 'number') raw = args.cm;
+      else if (typeof args.celsius === 'number') {
         if (part.kind !== 'tmp36') fail('celsius is only for the temperature sensor.');
         raw = Math.round(((args.celsius / 100 + 0.5) * 1024) / 5);
       } else if (typeof args.value === 'number') raw = args.value;
-      else return fail('Give value (0–1023) or celsius.');
+      else return fail('Give value (0–1023), celsius or cm.');
       app.simBoard.setValue(part.id, raw);
       return { ok: true, id: part.id, value: app.simBoard.getValue(part.id) };
     },

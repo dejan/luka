@@ -5,6 +5,7 @@
  */
 import type * as BlocklyTypes from 'blockly/core';
 import { noteMs, parseMelody } from '@/lib/melody';
+import { motorPinsOf } from '@/blockly/generator';
 import type { SimPins } from './pins';
 
 type Block = BlocklyTypes.Block;
@@ -35,7 +36,8 @@ const toText = (v: Value) => (typeof v === 'boolean' ? (v ? '1' : '0') : String(
 const isTruthy = (v: Value) => (typeof v === 'string' ? v.length > 0 : Boolean(v));
 
 /** Blocks that need a part the board might not have. */
-const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound' | 'pixels'; what: string }> = {
+const NEEDS: Record<string, { part: 'lcd' | 'ir' | 'sound' | 'pixels' | 'sonar'; what: string }> = {
+  distance_read: { part: 'sonar', what: 'The distance sensor' },
   lcd_setup: { part: 'lcd', what: 'The LCD screen' },
   lcd_print: { part: 'lcd', what: 'The LCD screen' },
   lcd_set_cursor: { part: 'lcd', what: 'The LCD screen' },
@@ -198,8 +200,33 @@ export class BlockRunner {
       }
       case 'pin_analog_write':
         return board.analogWrite(pin(), Math.min(255, Math.max(0, await this.num(b, 'VALUE'))));
+      case 'rgb_set': {
+        const color = Math.trunc(await this.num(b, 'COLOR'));
+        const p = (f: string) => board.pinNumber(b.getFieldValue(f));
+        await board.analogWrite(p('R'), (color >> 16) & 255);
+        await board.analogWrite(p('G'), (color >> 8) & 255);
+        return board.analogWrite(p('B'), color & 255);
+      }
       case 'servo_write':
         return board.servoWrite(pin(), Math.min(180, Math.max(0, await this.num(b, 'ANGLE', 90))));
+      case 'motor_setup':
+        return;
+      case 'motor_spin':
+      case 'motor_stop': {
+        // Step for step what the uploaded program does (see the generator).
+        const pins = motorPinsOf(b.workspace);
+        const [en, in1, in2] = [pins.EN, pins.IN1, pins.IN2].map((p) => board.pinNumber(p));
+        if (b.type === 'motor_stop') {
+          await board.analogWrite(en, 0);
+          await board.digitalWrite(in1, false);
+          return board.digitalWrite(in2, false);
+        }
+        const forward = b.getFieldValue('DIR') !== 'BACKWARD';
+        const pct = Math.min(100, Math.max(0, await this.num(b, 'VALUE', 100)));
+        await board.digitalWrite(in1, forward);
+        await board.digitalWrite(in2, !forward);
+        return board.analogWrite(en, arduinoMap(pct, 0, 100, 0, 255));
+      }
       case 'time_wait': {
         const amount = await this.num(b, 'AMOUNT', 1);
         return this.wait(b.getFieldValue('UNIT') === 'S' ? amount * 1000 : amount);
@@ -381,6 +408,14 @@ export class BlockRunner {
         const high = await board.digitalRead(pin(), pullup);
         return pullup ? !high : high;
       }
+      case 'tilt_tilted': {
+        // Standing up, the switch joins its legs, like a held button; tilted, it lets go.
+        const pullup = b.getFieldValue('WIRING') === 'PULLUP';
+        const high = await board.digitalRead(pin(), pullup);
+        return pullup ? high : !high;
+      }
+      case 'distance_read':
+        return board.sonar!.read(board.pinNumber(b.getFieldValue('TRIG')), board.pinNumber(b.getFieldValue('ECHO')));
       case 'pin_analog_read':
         return board.analogRead(pin());
       case 'sensor_read': {

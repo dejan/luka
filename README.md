@@ -17,14 +17,15 @@ then send them to a real board with one click.
 
 ## Highlights
 
-- **Coding with blocks.** Lights, color LEDs (WS2812 sticks, rings and strips, chained on one pin), buttons,
-  knobs, sensors, servos, an LCD screen, an IR remote and sound, each with its own colourful blocks. Peek at
-  the real Arduino code the blocks make at any time.
+- **Coding with blocks.** Lights, RGB LEDs, color LEDs (WS2812 sticks, rings and strips, chained on one pin),
+  buttons, tilt switches, knobs, light, temperature and distance sensors, servos, motors, an LCD screen, an IR
+  remote and sound, each with its own colourful blocks. Peek at the real Arduino code the blocks make at any time.
 - **A virtual Arduino.** Try a program without any hardware. Build the circuit
-  on a breadboard with LEDs, resistors, buttons, a servo, an LCD and more, or
+  on a breadboard with LEDs, resistors, buttons, a distance sensor, a servo, a motor, an LCD and more, or
   press **Assemble it for me** and let Luka wire it up. The program runs live
-  and starts again as you change it. Press buttons, turn knobs and point the
-  remote from the **Controls** tab.
+  and starts again as you change it. Press buttons, turn knobs, tip the tilt
+  switch, move your hand toward the distance sensor and point the remote from
+  the **Controls** tab.
 - **One Upload button.** Plug in your board and Luka finds it: Uno, Mega,
   Leonardo, Nano and the common clones. Press Upload and you're done.
 - **Examples and help for every block.** Each example opens with its

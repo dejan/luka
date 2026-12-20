@@ -9,7 +9,8 @@
  * reads the letters off its data lines (see lcd.ts), and an LED stick reads
  * the colours off its data line (see ws2812.ts). The other way round,
  * buttons and knobs set what the input pins read, the remote sends real NEC
- * pulses to the IR receiver's pin, and typed messages arrive on the serial port.
+ * pulses to the IR receiver's pin, a distance sensor answers a ping on Trig with a pulse
+ * on Echo as long as the sound's trip, and typed messages arrive on the serial port.
  */
 import {
   ADCMuxInputType,
@@ -51,6 +52,10 @@ const MAX_FRAME_MS = 50;
 const STEADY_MS = 60;
 /** A change in pitch smaller than this is the pin wobbling, not a new note: a semitone is 6%. */
 const PITCH_WOBBLE = 0.02;
+/** How long after its trigger a distance sensor takes to send its burst of sound and start listening. */
+const SONAR_BURST_US = 450;
+/** Sound goes 343 metres a second: a centimetre there and a centimetre back takes this many microseconds. */
+const SONAR_US_PER_CM = 58.3;
 
 /** Which port and bit each Uno pin is: 0–7 on port D, 8–13 on port B, A0–A5 (14–19) on port C. */
 const PIN_PORT: ['B' | 'C' | 'D', number][] = Array.from({ length: PIN_COUNT }, (_, pin) =>
@@ -88,6 +93,11 @@ export class AvrRunner {
   /** The LED sticks, by the pin their DIN is wired to. */
   private sticks = new Map<number, { chip: Ws2812; shown: number }>();
   private irHigh = true;
+  /** The distance sensors that are wired up, and what each one's Echo pin reads right now. */
+  private sonars: { id: string; trig: number; echo: number }[] = [];
+  private echoHigh = new Map<number, boolean>();
+  /** Echo pins of the sensors whose sound is on its way out. */
+  private pinging = new Set<number>();
   private serialOut = '';
   private serialIn: number[] = [];
   private analogPins = new Set<number>();
@@ -198,6 +208,8 @@ export class AvrRunner {
       if (pin >= PIN_COUNT) continue;
       const high = !!(value & (1 << bit));
       if (this.lcdPins && pin === this.lcdPins.EN && !high) this.strobeLcd();
+      // The end of the pulse on Trig sets a distance sensor off.
+      if (!high) for (const sonar of this.sonars) if (sonar.trig === pin) this.ping(sonar);
       // An LED stick's data line flips far too fast to watch like the other pins.
       const stick = this.sticks.get(pin);
       if (stick) {
@@ -322,7 +334,38 @@ export class AvrRunner {
     const sticks = new Set(wired.pixels);
     for (const pin of this.sticks.keys()) if (!sticks.has(pin)) this.sticks.delete(pin);
     for (const pin of sticks) if (!this.sticks.has(pin)) this.sticks.set(pin, { chip: new Ws2812(MAX_PIXELS), shown: 0 });
+    if (JSON.stringify(wired.sonars) !== JSON.stringify(this.sonars)) {
+      this.sonars = wired.sonars;
+      this.echoHigh = new Map(wired.sonars.map((s) => [s.echo, false]));
+    }
     this.readInputs();
+  }
+
+  /**
+   * A distance sensor's answer to a ping: a moment after Trig drops it raises Echo, and holds
+   * it up for as long as sound takes to reach whatever is in front of it and come back.
+   * The program times that with pulseIn().
+   */
+  private ping(sonar: { trig: number; echo: number }) {
+    const { echo } = sonar;
+    const cm = this.board.electrics().readDistance(sonar.trig, echo);
+    // No answer without power, and one ping at a time.
+    if (cm <= 0 || this.echoHigh.get(echo) !== false || this.pinging.has(echo)) return;
+    const [port, bit] = PIN_PORT[echo];
+    const cycles = (us: number) => Math.round((us * CLOCK_HZ) / 1e6);
+    const set = (high: boolean) => {
+      // The circuit changed while the sound was on its way: this sensor is gone.
+      if (this.stopped || !this.echoHigh.has(echo)) return false;
+      this.echoHigh.set(echo, high);
+      this.ports[port].setPin(bit, high);
+      return true;
+    };
+    this.pinging.add(echo);
+    this.cpu.addClockEvent(() => {
+      this.pinging.delete(echo);
+      // Half a centimetre further than the slider says, so a whole number isn't on the edge between two readings.
+      if (set(true)) this.cpu.addClockEvent(() => set(false), cycles((cm + 0.5) * SONAR_US_PER_CM));
+    }, cycles(SONAR_BURST_US));
   }
 
   private readInputs() {
@@ -331,7 +374,7 @@ export class AvrRunner {
       const [port, bit] = PIN_PORT[pin];
       const state = this.ports[port].pinState(bit);
       if (state !== PinState.Input && state !== PinState.InputPullUp) continue;
-      const high = pin === this.irPin ? this.irHigh : e.readDigital(pin, state === PinState.InputPullUp);
+      const high = pin === this.irPin ? this.irHigh : (this.echoHigh.get(pin) ?? e.readDigital(pin, state === PinState.InputPullUp));
       this.ports[port].setPin(bit, high);
     }
   }

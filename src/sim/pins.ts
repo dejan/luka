@@ -36,6 +36,11 @@ export interface SimPins {
     /** 0–255, like the Adafruit library's setBrightness. */
     brightness(pin: number, level: number): void;
   };
+  /** An ultrasonic distance sensor (HC-SR04), by the pins its Trig and Echo are on. */
+  sonar?: {
+    /** The distance in cm, like the uploaded program's readDistance(); 0 when no echo comes back. */
+    read(trig: number, echo: number): number;
+  };
   ir?: {
     setup(pin: number): void;
     /** True once per press, like the uploaded program's irAnyPressed(). */

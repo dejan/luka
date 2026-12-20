@@ -193,6 +193,34 @@ describe('mcp tools', () => {
     expect(state.parts.find((p: { kind: string }) => p.kind === 'button').pressed).toBe(true);
   });
 
+  test('the clever fan: tip the tilt switch, set the distance, read the motor and the RGB LED', async () => {
+    const { app, simBoard } = fakeApp();
+    expect((await callTool('load_example', { id: 'clever-fan' }, app)).isError).toBeUndefined();
+    const wired = json(await callTool('wire_for_me', {}, app));
+    const kinds = wired.parts.map((p: { kind: string }) => p.kind);
+    for (const kind of ['rgb', 'tilt', 'ultrasonic', 'motor']) expect(kinds).toContain(kind);
+    type Row = { kind: string; tilted?: boolean; cm?: number; speed?: number | null; color?: string };
+    const partState = async (kind: string): Promise<Row> => json(await callTool('get_board_state', {}, app)).parts.find((p: Row) => p.kind === kind);
+
+    expect(json(await callTool('tilt_switch', { tilted: true }, app)).tilted).toBe(true);
+    expect((await partState('tilt')).tilted).toBe(true);
+    await callTool('tilt_switch', { tilted: false }, app);
+    expect((await partState('tilt')).tilted).toBe(false);
+
+    expect((await callTool('set_sensor', { cm: 12 }, app)).isError).toBeUndefined();
+    expect((await partState('ultrasonic')).cm).toBe(12);
+    expect(simBoard.sonar.read(7, 12)).toBe(12);
+    // out of range is held at the sensor's limits
+    await callTool('set_sensor', { cm: 5000 }, app);
+    expect((await partState('ultrasonic')).cm).toBe(400);
+
+    // what the program would do with a hand in front: spin forward, light green
+    for (const [pin, level] of [[3, 255], [4, 0], [5, 255], [9, 0], [10, 255], [11, 0]]) await simBoard.analogWrite(pin, level);
+    expect((await partState('motor')).speed).toBe(1);
+    expect((await partState('rgb')).color).toBe('#00ff00');
+    expect(json(await callTool('get_board_state', {}, app)).problems ?? []).toEqual([]);
+  });
+
   test('get_project gives the project its own name on either device', async () => {
     const { app, state } = fakeApp();
     state.name = 'Traffic light';

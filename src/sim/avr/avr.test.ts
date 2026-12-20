@@ -142,6 +142,22 @@ describe('C++ on the emulated chip', () => {
     expect(Math.abs(board.electrics().servo.get(servo.id)! - 135)).toBeLessThanOrEqual(1);
   });
 
+  test('pulseIn times a distance sensor\'s echo', () => {
+    const { board, runner, serial } = boot('distance', [{ kind: 'ultrasonic', trig: 7, echo: 12 }]);
+    const sensor = board.snapshot().circuit.parts.find((p) => p.kind === 'ultrasonic')!;
+    const last = () => Number(serial().trim().split('\n').pop());
+    for (const cm of [5, 30, 150, 400]) {
+      board.setValue(sensor.id, cm);
+      run(runner, 300);
+      expect(Math.abs(last() - cm)).toBeLessThanOrEqual(1);
+    }
+    // With its power wire pulled out, no echo comes back, and the program reads 0.
+    const circuit = board.snapshot().circuit;
+    board.setCircuit({ ...circuit, wires: circuit.wires.filter((w) => !w.a.endsWith(':VCC') && !w.b.endsWith(':VCC')) });
+    run(runner, 300);
+    expect(last()).toBe(0);
+  });
+
   test('IRremote decodes the remote', () => {
     const { board, runner, serial } = boot('ir', [{ kind: 'ir', pin: 11, remote: 'mini' }]);
     run(runner, 100);

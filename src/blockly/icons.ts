@@ -35,7 +35,7 @@ export const CATEGORY_ICONS: Record<string, IconShape[]> = {
     ['circle', { cx: '12', cy: '12', r: '10' }],
   ],
   // cog
-  'Servo': [
+  'Motors': [
     ['path', { d: 'M11 10.27 7 3.34' }],
     ['path', { d: 'm11 13.73-4 6.93' }],
     ['path', { d: 'M12 22v-2' }],
