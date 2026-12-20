@@ -12,6 +12,9 @@
  *   bun run setup:arduino               # once
  *   bun run build:appimage              # for this computer
  *   bun run build:appimage --target x86_64-unknown-linux-gnu
+ *
+ * With TAURI_SIGNING_PRIVATE_KEY set, as in the release build, it also writes the
+ * signature the updater checks (<image>.sig).
  */
 import { $ } from 'bun';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, chmodSync } from 'node:fs';
@@ -24,7 +27,7 @@ const APPIMAGETOOL = 'https://github.com/AppImage/appimagetool/releases/download
 const root = path.resolve(import.meta.dir, '..');
 const tauriDir = path.join(root, 'src-tauri');
 const arduinoData = path.join(tauriDir, 'resources', 'arduino-data');
-const productName: string = (await Bun.file(path.join(tauriDir, 'tauri.conf.json')).json()).productName;
+const { productName, version }: { productName: string; version: string } = await Bun.file(path.join(tauriDir, 'tauri.conf.json')).json();
 
 const args = process.argv.slice(2);
 const targetArg = args.indexOf('--target');
@@ -73,8 +76,17 @@ try {
   await Bun.write(tool, res);
   chmodSync(tool, 0o755);
   rmSync(imagePath);
+  // A signature Tauri made in step 1 is for the image without the tools.
+  rmSync(`${imagePath}.sig`, { force: true });
   await $`${tool} --no-appstream ${appDir} ${imagePath}`.env({ ...process.env, ARCH: 'x86_64' });
 } finally {
   rmSync(work, { recursive: true, force: true });
+}
+
+// ── 4. Sign it for the updater (docs/updates.md), when the release build has the key ──
+if (process.env.TAURI_SIGNING_PRIVATE_KEY) {
+  console.log('▸ Signing the AppImage for the updater');
+  // Bound to the version, so a tampered latest.json can't offer it as another one.
+  await $`bun tauri signer sign --app-version ${version} ${imagePath}`.cwd(root).quiet();
 }
 console.log(`✔ ${path.relative(root, imagePath)}`);

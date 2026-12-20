@@ -57,6 +57,10 @@ Download the file for your computer from the
 | Ubuntu, Debian, Mint, Pop!_OS | `Luka_<version>_amd64.deb` |
 | Any other 64-bit Linux | `Luka_<version>_amd64.AppImage` |
 
+Once installed, Luka keeps itself up to date: it downloads new versions in the
+background and starts the new one the next time it opens (or right away, with
+**Restart to update** in the top bar). **Settings → About** has the switch.
+
 The Mac app is signed and notarized by Apple. The Windows installer isn't
 signed yet, so Windows warns you the first time you open it; the steps below
 get you past that once.
@@ -247,6 +251,8 @@ the installed app and `bun tauri dev`) so the next launch is a first start.
 
 The Build workflow signs and notarizes the Mac app when the Apple secrets are
 set; [docs/macos-signing.md](docs/macos-signing.md) explains how to set them up.
+With the updater key set as well, it signs the updates and publishes the
+`latest.json` installed copies look for; see [docs/updates.md](docs/updates.md).
 
 ## Credits
 

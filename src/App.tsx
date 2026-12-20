@@ -25,6 +25,7 @@ import { Messages } from '@/components/Messages';
 import { ProjectMenu } from '@/components/ProjectMenu';
 import { SettingsPage } from '@/components/SettingsPage';
 import { PanelBar, PanelTabs } from '@/components/PanelTabs';
+import { UpdateButton } from '@/components/UpdateButton';
 import { UsbDeviceView } from '@/components/UsbDeviceView';
 import { drawsWindowControls, WindowControls } from '@/components/WindowControls';
 import { Button } from '@/components/ui/button';
@@ -1279,6 +1280,10 @@ export default function App() {
               onDelete={deleteProject}
             />
           )}
+          {/* Once a newer Luka has been downloaded (src/lib/updates.ts). */}
+          <div className={cn('absolute inset-y-0 flex items-center', drawsWindowControls && view === 'settings' ? 'right-36' : 'right-2')}>
+            <UpdateButton />
+          </div>
           {/* Settings hides the device panel, so on Windows and Linux the window's buttons move up here. */}
           {drawsWindowControls && view === 'settings' && <WindowControls className="absolute inset-y-0 right-0" />}
         </header>
